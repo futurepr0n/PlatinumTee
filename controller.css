@@ -59,3 +59,399 @@ body {
 #join-error {
     color: #fca5a5;
 }
+
+#join-form button.secondary {
+    margin-top: 8px;
+    background: transparent;
+    color: var(--fg);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+#session-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 700;
+}
+
+#captain-badge {
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #111;
+    font-size: 0.85rem;
+}
+
+#start-button {
+    width: 100%;
+    padding: 14px;
+    font-size: 1.2rem;
+    font-weight: 700;
+    background: var(--accent);
+    border: 0;
+    border-radius: 10px;
+}
+
+#watch-notice:empty {
+    display: none;
+}
+
+#reload-button {
+    width: 100%;
+    padding: 12px;
+    font-size: 1.1rem;
+}
+
+#input-picker {
+    display: flex;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+#input-picker button {
+    flex: 1;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    background: transparent;
+    color: var(--fg);
+}
+
+#input-picker button[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #111;
+    font-weight: 700;
+}
+
+#swipe-pad[hidden],
+#classic-meter[hidden] {
+    display: none;
+}
+
+#classic-meter .meter-label {
+    margin-top: 12px;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+#classic-meter .meter-track {
+    position: relative;
+    height: 36px;
+    border-radius: 8px;
+    background: linear-gradient(90deg, #ef4444, #f59e0b, #10b981);
+}
+
+#classic-meter .meter-track.accuracy {
+    background: linear-gradient(90deg, #ef4444, #f59e0b 30%, #10b981 45%, #10b981 55%, #f59e0b 70%, #ef4444);
+}
+
+#classic-meter .meter-marker {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 4px;
+    margin-left: -2px;
+    background: #000;
+}
+
+#classic-button {
+    width: 100%;
+    margin-top: 20px;
+    padding: 24px;
+    font-size: 1.4rem;
+    font-weight: 700;
+    border-radius: 12px;
+    border: 0;
+    background: var(--accent);
+}
+
+#classic-button:disabled {
+    opacity: 0.4;
+}
+
+/* Live watch view (js/watch) */
+#watch-root {
+    height: 38vh;
+    min-height: 200px;
+    margin: 8px 0;
+    border-radius: 12px;
+}
+
+#watch-full-link {
+    color: var(--fg);
+    font-size: 0.9rem;
+}
+
+.chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.chip-row button,
+#calibration-list button,
+#calibration-back {
+    flex: 1;
+    min-height: 42px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    background: transparent;
+    color: var(--fg);
+}
+
+.chip-row button:disabled,
+#calibration-list button:disabled {
+    opacity: 0.5;
+}
+
+#profile-prompt {
+    margin: 8px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+}
+
+#profile-prompt p {
+    margin: 0 0 4px;
+    font-weight: 700;
+}
+
+#prompt-calibrate {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #111;
+    font-weight: 700;
+}
+
+#motion-sensor-status,
+#calibration-context,
+#calibration .note {
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+#calibration-screen[hidden],
+#profile-prompt[hidden] {
+    display: none;
+}
+
+#calibration-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 8px;
+}
+
+#calibration-list li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+#calibration-list .profile-status {
+    text-align: right;
+    font-weight: 700;
+}
+
+#calibration-list .profile-status.calibrated { color: #86efac; }
+#calibration-list .profile-status.missing { color: #fca5a5; }
+
+/* Calibration dialog, ported from putt's #calibration */
+#calibration {
+    background: #153d23;
+    color: #fff;
+    border: 1px solid #77a986;
+    width: min(92vw, 390px);
+    border-radius: 20px;
+    padding: 16px 20px;
+    max-height: 94vh;
+    overflow: auto;
+}
+
+#calibration::backdrop { background: #04160dd9; }
+#calibration progress { width: 100%; height: 10px; accent-color: var(--accent); }
+#cal-title { font-size: 1.3rem; margin: 8px 0; }
+#cal-status { color: var(--accent); min-height: 36px; font-size: 1.3rem; font-weight: 700; margin: 10px 0; }
+#cal-guide { margin: 10px 0; min-height: 42px; line-height: 1.4; }
+#cal-live { min-height: 20px; font-size: 0.9rem; color: rgba(255, 255, 255, 0.75); margin: 4px 0 12px; }
+#calibration label { display: flex; justify-content: space-between; align-items: center; }
+#calibration select { font-size: 16px; padding: 5px; }
+
+#cal-action {
+    width: 100%;
+    padding: 16px;
+    margin-bottom: 12px;
+    border: 0;
+    border-radius: 14px;
+    font-size: 1.1rem;
+    font-weight: 700;
+    background: var(--accent);
+    color: #182e11;
+}
+
+#cal-action:disabled { display: none; }
+#cal-skip { flex: 2; }
+
+#cal-demo { margin-top: 12px; background: #092e1a; border-radius: 14px; overflow: hidden; }
+#cal-demo[hidden] { display: none; }
+#cal-demo svg { display: block; width: 100%; height: clamp(90px, 20vh, 160px); }
+#cal-demo[data-side="left"] svg { transform: scaleX(-1); }
+#cal-demo[data-step="turn"] .swinging,
+#cal-demo:not([data-step="turn"]) .turning,
+#cal-demo[data-step="back"] .through,
+#cal-demo[data-kind="putt"] .full,
+#cal-demo:not([data-kind="putt"]) .putter,
+#cal-demo[data-kind="driver"] .iron-club,
+#cal-demo[data-kind="iron"] .driver-club { display: none; }
+
+#cal-demo .pendulum {
+    transform-origin: 160px -40px;
+    animation: putt-demo 2.6s ease-in-out infinite;
+}
+
+#cal-demo .hinge { transform-origin: 160px 65px; }
+#cal-demo[data-step="back"] .pendulum { animation-name: back-demo; }
+
+/* Iron and driver: wider arc from the shoulders, plus a wrist hinge at the hands */
+#cal-demo:not([data-kind="putt"]) .pendulum { transform-origin: 160px 0; animation-name: full-demo; }
+#cal-demo:not([data-kind="putt"]) .hinge { animation: hinge-demo 2.6s ease-in-out infinite; }
+#cal-demo[data-kind="driver"] .pendulum,
+#cal-demo[data-kind="driver"] .hinge { animation-duration: 3s; }
+#cal-demo:not([data-kind="putt"])[data-step="back"] .pendulum { animation-name: back-demo; }
+#cal-demo:not([data-kind="putt"])[data-step="back"] .hinge { animation-name: hinge-back-demo; }
+
+#cal-demo[data-phase="settling"] .pendulum,
+#cal-demo[data-phase="settling"] .hinge,
+#cal-demo[data-phase="settling"] .twisting { animation: none; transform: none; }
+
+#cal-demo .twisting {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: turn-demo 2.6s ease-in-out infinite;
+}
+
+@keyframes putt-demo {
+    0%, 12%, 100% { transform: rotate(0); }
+    42% { transform: rotate(calc(-1 * var(--reach, 24deg))); }
+    75% { transform: rotate(var(--reach, 24deg)); }
+}
+
+@keyframes back-demo {
+    0%, 10%, 95%, 100% { transform: rotate(0); }
+    45%, 65% { transform: rotate(calc(-1 * var(--reach, 28deg))); }
+}
+
+@keyframes full-demo {
+    0%, 12%, 100% { transform: rotate(0); }
+    45% { transform: rotate(calc(-1 * var(--reach, 55deg))); }
+    62% { transform: rotate(0); }
+    80% { transform: rotate(calc(0.8 * var(--reach, 55deg))); }
+}
+
+@keyframes hinge-demo {
+    0%, 15%, 58%, 100% { transform: rotate(0); }
+    45% { transform: rotate(-50deg); }
+    80% { transform: rotate(35deg); }
+}
+
+@keyframes hinge-back-demo {
+    0%, 15%, 95%, 100% { transform: rotate(0); }
+    45%, 65% { transform: rotate(-50deg); }
+}
+
+@keyframes turn-demo {
+    0%, 10%, 95%, 100% { transform: perspective(160px) rotateY(0deg); }
+    43%, 65% { transform: perspective(160px) rotateY(56deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #cal-demo .pendulum,
+    #cal-demo .hinge,
+    #cal-demo .twisting { animation: none !important; }
+    #cal-demo .pendulum { transform: rotate(calc(-1 * var(--reach, 24deg))); }
+    #cal-demo:not([data-kind="putt"]) .hinge { transform: rotate(-50deg); }
+    #cal-demo .twisting { transform: perspective(160px) rotateY(44deg); }
+}
+
+#motion-surface[hidden],
+#motion-tools[hidden],
+#motion-reason:empty { display: none; }
+
+#motion-label {
+    margin: 4px 0;
+    font-weight: 700;
+    text-align: center;
+}
+
+#aim-row output {
+    flex: 2;
+    align-self: center;
+    text-align: center;
+    font-weight: 700;
+}
+
+#motion-swing {
+    width: 100%;
+    margin-top: 8px;
+    padding: 36px 12px;
+    font-size: 1.4rem;
+    font-weight: 700;
+    border: 0;
+    border-radius: 16px;
+    background: #43b05c;
+    color: #fff;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+#motion-swing.active {
+    background: var(--accent);
+    color: #2a2000;
+}
+
+#motion-swing:disabled { opacity: 0.4; }
+
+#motion-power {
+    margin-top: 8px;
+    height: 12px;
+    overflow: hidden;
+}
+
+#motion-power .meter-fill {
+    height: 100%;
+    width: 0;
+    background: rgba(0, 0, 0, 0.55);
+    margin-left: auto;
+}
+
+#motion-tap[aria-pressed="true"],
+#motion-practice[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #111;
+}
+
+#motion-feedback {
+    min-height: 1.4em;
+    text-align: center;
+    font-weight: 700;
+}
+
+#motion-reason {
+    font-size: 0.85rem;
+    color: #fca5a5;
+    margin: 4px 0;
+}
+
+#motion-beta-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+}

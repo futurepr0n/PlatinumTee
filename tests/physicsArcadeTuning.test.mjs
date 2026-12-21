@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 
 import { HOLE_RADIUS_VISUAL } from '../js/course.js';
 import { BallPhysics, HOLE_RADIUS, YARDS_TO_UNITS } from '../js/physics.js';
-import { calculateRecommendedPower, getClub, recommendClub } from '../js/clubs.js';
+import { calculateRecommendedPower, getClub, getClubReach, recommendClub } from '../js/clubs.js';
+import { buildTravelTable, travelYards } from './helpers/clubTravel.mjs';
 
 function makeBall() {
     return {
@@ -35,10 +36,54 @@ test('putter power remains player-controlled across the expanded green', () => {
     assert.ok(Math.abs(softPutt.velocity.z) < 0.08);
 });
 
-test('expanded green recommends putter from farther out with usable power suggestions', () => {
-    assert.equal(recommendClub(40 * YARDS_TO_UNITS), 'putter');
-    assert.equal(recommendClub(46 * YARDS_TO_UNITS), 'sandWedge');
-    assert.equal(calculateRecommendedPower('putter', 30 * YARDS_TO_UNITS), 70);
+test('a putter cannot reach 30 yards, so it is no longer recommended there', () => {
+    const { yards } = travelYards(getClub('putter'), 1);
+    assert.ok(yards < 10);
+    assert.notEqual(recommendClub(30 * YARDS_TO_UNITS), 'putter');
+    assert.equal(recommendClub(7 * YARDS_TO_UNITS), 'putter');
+    assert.equal(recommendClub(8 * YARDS_TO_UNITS), 'sandWedge');
+});
+
+test('committed travel table matches the current physics', () => {
+    const measured = buildTravelTable();
+    for (const [name, row] of Object.entries(measured)) {
+        assert.ok(Math.abs(getClubReach(name) - row[row.length - 1]) < 0.01, name);
+        for (let step = 0; step < row.length; step++) {
+            const power = calculateRecommendedPower(name, row[step] * YARDS_TO_UNITS);
+            assert.ok(Math.abs(power - step * 5) <= 1, `${name} ${row[step]} yd -> ${power}%`);
+        }
+    }
+});
+
+test('recommended club and power finish near every target', () => {
+    for (const target of [3, 7, 8, 30, 46, 100, 150, 250]) {
+        const clubName = recommendClub(target * YARDS_TO_UNITS);
+        const power = calculateRecommendedPower(clubName, target * YARDS_TO_UNITS) / 100;
+        const reachable = Math.min(target, getClubReach(clubName));
+        const { yards } = travelYards(getClub(clubName), power);
+        const tolerance = Math.max(1, reachable * 0.05);
+        assert.ok(Math.abs(yards - reachable) <= tolerance,
+            `${target} yd: ${clubName} at ${power} travelled ${yards.toFixed(2)} yd`);
+    }
+});
+
+test('above driver range the recommendation is a full drive', () => {
+    assert.equal(recommendClub(400 * YARDS_TO_UNITS), 'driver');
+    assert.equal(calculateRecommendedPower('driver', 400 * YARDS_TO_UNITS), 100);
+});
+
+test('recommended power on short putts captures the cup', () => {
+    for (const target of [1, 2, 3, 5, 7]) {
+        const power = calculateRecommendedPower('putter', target * YARDS_TO_UNITS) / 100;
+        const { inHole } = travelYards(getClub('putter'), power, { x: 0, y: 0, z: -target * YARDS_TO_UNITS });
+        assert.equal(inHole, true, `${target} yd putt at ${power}`);
+    }
+});
+
+test('invalid distances fall back to the shortest club and no power', () => {
+    assert.equal(recommendClub(Number.NaN), 'putter');
+    assert.equal(calculateRecommendedPower('putter', -5), 0);
+    assert.equal(calculateRecommendedPower('unknown', 10), 100);
 });
 
 test('arcade putts roll for several frames instead of stopping abruptly', () => {

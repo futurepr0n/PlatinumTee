@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { HostSession } from '../../js/net/HostSession.js';
-import { MSG, encode } from '../../js/net/protocol.js';
+import { MSG, PROTOCOL_VERSION, encode } from '../../js/net/protocol.js';
 import { CONTROL_MODES } from '../../js/shotControls/controlModes.js';
+import { generateHoleLayout } from '../../js/course.js';
+import { validateHole, validateBall } from '../../js/net/watchMessages.js';
 
 function fakeBus() {
     const handlers = {};
@@ -17,6 +19,8 @@ function fakeGame() {
     let snapshot = { x: 0, y: 0.1, z: 0, strokes: 0, holed: false };
     return {
         calls: [],
+        club: 'driver',
+        getCurrentClub() { return this.club; },
         land(next) { snapshot = { ...snapshot, ...next }; },
         setControlMode(mode) { this.calls.push(['mode', mode]); return true; },
         loadBallSnapshot(next) { this.calls.push(['load', next]); snapshot = { ...snapshot, ...next, holed: false }; return true; },
@@ -26,7 +30,7 @@ function fakeGame() {
     };
 }
 
-function setup() {
+function setup({ now } = {}) {
     const sent = [];
     const bus = fakeBus();
     const game = fakeGame();
@@ -34,18 +38,29 @@ function setup() {
         socket: { send: raw => sent.push(JSON.parse(raw)) },
         game,
         bus,
+        ...(now ? { now } : {}),
         requestNewHole: () => bus.emit('holeDataUpdated', { holeData: { currentHole: 2, par: 3, position: { x: 0, y: 0, z: -50 } } })
     });
     bus.emit('holeDataUpdated', { holeData: { currentHole: 1, par: 4, position: { x: 0, y: 0, z: -100 } } });
     const roster = players => session.handleMessage(encode(MSG.ROOM_PLAYERS, { players }));
-    const shot = (playerId, intent) => session.handleMessage(encode(MSG.PLAYER_SHOT, { playerId, intent }));
+    let shotCount = 0;
     const lastUpdate = () => sent.filter(m => m.type === MSG.GAME_UPDATE).at(-1)?.payload;
+    const request = (playerId, payload) => session.handleMessage(encode(MSG.PLAYER_SHOT, { playerId, ...payload }));
+    const shot = (playerId, intent, overrides = {}) => request(playerId, {
+        turnId: lastUpdate()?.turnId,
+        shotId: `s${++shotCount}`,
+        mode: 'trackball',
+        intent,
+        ...overrides
+    });
+    const results = () => sent.filter(m => m.type === MSG.SHOT_RESULT).map(m => m.payload);
+    const launches = () => game.calls.filter(([kind]) => kind === 'shot').length;
     const finishShot = async (event, landing) => {
         game.land(landing);
         bus.emit(event, {});
         await Promise.resolve();
     };
-    return { session, game, sent, roster, shot, lastUpdate, finishShot };
+    return { session, game, bus, sent, roster, shot, request, results, launches, lastUpdate, finishShot };
 }
 
 const A = { id: 'a', name: 'Ann', connected: true };
@@ -54,7 +69,7 @@ const B = { id: 'b', name: 'Bob', connected: true };
 test('open asks the server for a room', () => {
     const { session, sent } = setup();
     session.open();
-    assert.deepEqual(sent[0], { type: MSG.HOST_CREATE, payload: {} });
+    assert.deepEqual(sent[0], { type: MSG.HOST_CREATE, payload: { version: PROTOCOL_VERSION } });
 });
 
 test('startRound switches to remote control and gives the first player the tee', () => {
@@ -69,18 +84,28 @@ test('startRound switches to remote control and gives the first player the tee',
     assert.equal(lastUpdate().turnPlayerName, 'Ann');
 });
 
-test('only the current player can shoot, and garbage intents do not throw', () => {
-    const { session, game, roster, shot } = setup();
+test('only the current player can shoot, and garbage intents never fire', () => {
+    const { session, game, roster, shot, results, launches, lastUpdate } = setup();
     roster([A, B]);
     session.startRound();
+    const { turnId } = lastUpdate();
 
     shot('b', { power: 1 });
-    assert.equal(game.calls.some(([kind]) => kind === 'shot'), false);
+    assert.equal(launches(), 0);
+    assert.equal(results().at(-1).status, 'rejected');
+    assert.equal(results().at(-1).reason, 'NOT_YOUR_TURN');
 
-    assert.doesNotThrow(() => shot('a', null));
+    for (const intent of [null, 'x', {}, { power: 0 }, { power: 2 }, { power: 0.5, curve: 'left' }]) {
+        assert.doesNotThrow(() => shot('a', intent));
+        assert.equal(results().at(-1).reason, 'INVALID_SHOT');
+    }
+    assert.equal(launches(), 0);
+
+    shot('a', { power: 0.6, source: 'classic-meter' });
     const fired = game.calls.find(([kind]) => kind === 'shot')[1];
     assert.equal(fired.source, CONTROL_MODES.REMOTE);
-    assert.equal(fired.power, 0);
+    assert.equal(fired.power, 0.6);
+    assert.deepEqual(results().at(-1), { playerId: 'a', turnId, shotId: 's8', status: 'accepted' });
 });
 
 test('after a shot lands the next player tees off, and holing out by all ends the hole', async () => {
@@ -151,11 +176,51 @@ test('removing the current shooter from the roster passes the turn', () => {
     assert.equal(lastUpdate().turnPlayerId, 'b');
 });
 
-test('room:created joinHosts are exposed in the view', () => {
+test('room:created join details are exposed in the view', () => {
     const { session } = setup();
-    session.handleMessage(encode(MSG.ROOM_CREATED, { code: 'ABCD', joinHosts: ['192.168.1.5:8000'] }));
+    session.handleMessage(encode(MSG.ROOM_CREATED, { code: 'ABCD', joinHosts: ['192.168.1.5:8000'], publicOrigin: 'https://platinumtee.futurepr0n.com', lanOnly: false }));
     assert.deepEqual(session.view().joinHosts, ['192.168.1.5:8000']);
     assert.equal(session.view().code, 'ABCD');
+    assert.equal(session.view().publicOrigin, 'https://platinumtee.futurepr0n.com');
+
+    session.handleMessage(encode(MSG.ROOM_CREATED, { code: 'ABCD', publicOrigin: 'javascript:alert(1)' }));
+    assert.equal(session.view().publicOrigin, null);
+});
+
+test('the host-screen start asks the server, and the server-approved start begins the round', () => {
+    const { session, sent, roster, lastUpdate } = setup();
+    roster([A]);
+    session.requestStart();
+    assert.deepEqual(sent.at(-1), { type: MSG.ROOM_START, payload: {} });
+    assert.equal(session.phase, 'lobby');
+
+    session.handleMessage(encode(MSG.ROOM_START, {}));
+    assert.equal(lastUpdate().phase, 'aiming');
+    assert.deepEqual(sent.filter(m => m.type === MSG.ROOM_STARTED), [{ type: MSG.ROOM_STARTED, payload: {} }]);
+});
+
+test('a server start the host cannot honour is reported back instead of wedging the room', () => {
+    const { session, sent, roster } = setup();
+    session.handleMessage(encode(MSG.ROOM_START, {}));
+    assert.equal(sent.at(-1).type, MSG.ROOM_START_FAILED);
+
+    roster([A]);
+    session.holeInfo = null;
+    assert.doesNotThrow(() => session.handleMessage(encode(MSG.ROOM_START, {})));
+    assert.equal(sent.at(-1).type, MSG.ROOM_START_FAILED);
+    assert.equal(session.phase, 'lobby');
+    assert.equal(session.startHole(), false);
+});
+
+test('room:state gives the captain, spectator count and modes to the view and standings', () => {
+    const { session, roster, lastUpdate } = setup();
+    roster([{ ...A, captain: true, mode: 'classic' }, B]);
+    session.handleMessage(encode(MSG.ROOM_STATE, { phase: 'lobby', captainId: 'a', captainName: 'Ann', players: [], spectators: 2 }));
+    assert.equal(session.view().captainName, 'Ann');
+    assert.equal(session.view().spectators, 2);
+    assert.deepEqual(session.view().players.map(p => p.mode), ['classic', 'trackball']);
+    session.startRound();
+    assert.equal(lastUpdate().standings[0].mode, 'classic');
 });
 
 test('a throw while beginning the next turn parks the session in waiting', async () => {
@@ -179,4 +244,156 @@ test('a throw while beginning the next turn parks the session in waiting', async
     assert.equal(lastUpdate().phase, 'waiting');
     roster([A, B]);
     assert.equal(lastUpdate().phase, 'aiming');
+});
+
+test('each aiming opportunity gets a fresh turnId with club, swing kind and yards remaining', async () => {
+    const { session, game, roster, shot, lastUpdate, finishShot } = setup();
+    roster([A]);
+    session.startRound();
+    const first = lastUpdate();
+    assert.match(first.turnId, /^[A-Za-z0-9_-]+$/);
+    assert.equal(first.club, 'driver');
+    assert.equal(first.swingKind, 'driver');
+    assert.equal(first.yardsRemaining, 200);
+
+    roster([A]);
+    assert.equal(lastUpdate().turnId, first.turnId);
+
+    shot('a', { power: 0.5 });
+    assert.equal(lastUpdate().turnId, first.turnId);
+    game.club = 'putter';
+    await finishShot('shotComplete', { x: 0, z: -95, strokes: 1, holed: false });
+    const second = lastUpdate();
+    assert.equal(second.turnPlayerId, 'a');
+    assert.notEqual(second.turnId, first.turnId);
+    assert.equal(second.swingKind, 'putt');
+    assert.equal(second.yardsRemaining, 10);
+});
+
+test('a strike carrying an old turnId cannot count on the same player\'s next turn', async () => {
+    const { session, roster, shot, results, launches, lastUpdate, finishShot } = setup();
+    roster([A]);
+    session.startRound();
+    const oldTurn = lastUpdate().turnId;
+    shot('a', { power: 0.5 });
+    await finishShot('shotComplete', { x: 0, z: -60, strokes: 1, holed: false });
+
+    shot('a', { power: 0.5 }, { turnId: oldTurn });
+    assert.equal(launches(), 1);
+    assert.equal(results().at(-1).reason, 'STALE_TURN');
+    assert.equal(results().at(-1).turnId, oldTurn);
+});
+
+test('a duplicate shotId returns the cached result without replaying physics', () => {
+    const { session, roster, request, results, launches, lastUpdate } = setup();
+    roster([A]);
+    session.startRound();
+    const payload = { turnId: lastUpdate().turnId, shotId: 'dup', mode: 'classic', intent: { power: 0.7 } };
+    request('a', payload);
+    request('a', payload);
+    assert.equal(launches(), 1);
+    assert.equal(results().length, 2);
+    assert.deepEqual(results()[0], results()[1]);
+    assert.equal(results()[0].status, 'accepted');
+});
+
+test('a shot the game refuses is reported as rejected', () => {
+    const { session, game, roster, shot, results } = setup();
+    roster([A]);
+    session.startRound();
+    game.takeShotFromIntent = () => false;
+    shot('a', { power: 0.5 });
+    assert.equal(results().at(-1).status, 'rejected');
+    assert.equal(results().at(-1).reason, 'NOT_READY');
+    assert.equal(session.phase, 'aiming');
+});
+
+test('shots outside the aiming phase are rejected', () => {
+    const { session, roster, shot, results, launches } = setup();
+    roster([A]);
+    shot('a', { power: 0.5 }, { turnId: 'nothing' });
+    assert.equal(launches(), 0);
+    assert.equal(results().at(-1).status, 'rejected');
+});
+
+function seededHoleData(seed, currentHole) {
+    const layout = generateHoleLayout(seed);
+    return {
+        currentHole,
+        par: layout.par,
+        distance: layout.distance,
+        position: { x: layout.holePosition.x, y: 0, z: layout.holePosition.z },
+        seed
+    };
+}
+
+const watchMessages = (sent, type) => sent.filter(m => m.type === type).map(m => m.payload);
+
+test('game:hole carries the seed, and that seed rebuilds an identical layout', () => {
+    const { session, bus, sent, roster } = setup();
+    bus.emit('holeDataUpdated', { holeData: seededHoleData(4242, 1) });
+    session.handleMessage(encode(MSG.ROOM_CREATED, { code: 'ABCD' }));
+    assert.equal(watchMessages(sent, MSG.GAME_HOLE).at(-1).balls.length, 0);
+
+    roster([A, B]);
+    session.startRound();
+    const hole = watchMessages(sent, MSG.GAME_HOLE).at(-1);
+    assert.deepEqual(validateHole(hole), hole);
+    assert.equal(hole.seed, 4242);
+    assert.equal(hole.hole, 1);
+    assert.deepEqual(hole.tee, { x: 0, y: 0.1, z: 0 });
+    assert.deepEqual(hole.balls, [{ playerId: 'a', x: 0, y: 0.1, z: 0 }, { playerId: 'b', x: 0, y: 0.1, z: 0 }]);
+
+    const rebuilt = generateHoleLayout(hole.seed);
+    assert.deepEqual(rebuilt, generateHoleLayout(4242));
+    assert.equal(rebuilt.par, hole.par);
+    assert.equal(rebuilt.distance, hole.yards);
+    assert.equal(rebuilt.holePosition.x, hole.holePosition.x);
+    assert.equal(rebuilt.holePosition.z, hole.holePosition.z);
+});
+
+test('each new hole sends a fresh game:hole with every ball back on the tee', async () => {
+    const { session, bus, sent, roster, shot, finishShot } = setup();
+    bus.emit('holeDataUpdated', { holeData: seededHoleData(1, 1) });
+    session.requestNewHole = () => bus.emit('holeDataUpdated', { holeData: seededHoleData(2, 2) });
+    roster([A]);
+    session.startRound();
+    shot('a', { power: 1 });
+    await finishShot('holeComplete', { x: 1, z: -100, strokes: 1, holed: true });
+    session.nextHole();
+
+    const holes = watchMessages(sent, MSG.GAME_HOLE);
+    assert.deepEqual(holes.map(hole => [hole.seed, hole.hole]), [[1, 1], [2, 2]]);
+    assert.deepEqual(holes[1].balls, [{ playerId: 'a', x: 0, y: 0.1, z: 0 }]);
+});
+
+test('flight samples stream at about 15 Hz only in flight, then a rest sample and camera hints follow', async () => {
+    let clock = 1000;
+    const { session, bus, sent, roster, shot, finishShot, game } = setup({ now: () => clock });
+    bus.emit('holeDataUpdated', { holeData: seededHoleData(9, 1) });
+    roster([A, B]);
+    session.startRound();
+    assert.deepEqual(watchMessages(sent, MSG.GAME_CAMERA).at(-1), { mode: 'tee', playerId: 'a' });
+
+    session.sampleFlight({ x: 0, y: 0.1, z: 0 }, 1000);
+    assert.equal(watchMessages(sent, MSG.GAME_BALL).length, 0);
+
+    shot('a', { power: 1 });
+    assert.deepEqual(watchMessages(sent, MSG.GAME_CAMERA).at(-1), { mode: 'flight', playerId: 'a' });
+    for (let frame = 0; frame <= 60; frame++) session.sampleFlight({ x: 0, y: 5, z: -frame }, 1000 + frame * 1000 / 60);
+    const flight = watchMessages(sent, MSG.GAME_BALL);
+    assert.ok(flight.length >= 14 && flight.length <= 16, `got ${flight.length} samples in one second`);
+    assert.ok(flight.every(sample => validateBall(sample) && sample.playerId === 'a' && !sample.rest));
+    assert.deepEqual(flight.map(sample => sample.seq), [...flight.map(sample => sample.seq)].sort((x, y) => x - y));
+
+    clock = 2100;
+    game.club = 'putter';
+    await finishShot('shotComplete', { x: 3, y: 0.1, z: -150, strokes: 1, holed: false });
+    const rest = watchMessages(sent, MSG.GAME_BALL).at(-1);
+    assert.deepEqual(rest, { seq: flight.at(-1).seq + 1, t: 2100, playerId: 'a', x: 3, y: 0.1, z: -150, rest: true });
+    assert.deepEqual(watchMessages(sent, MSG.GAME_CAMERA).at(-1), { mode: 'putting', playerId: 'b' });
+
+    const count = watchMessages(sent, MSG.GAME_BALL).length;
+    session.sampleFlight({ x: 9, y: 9, z: 9 }, 5000);
+    assert.equal(watchMessages(sent, MSG.GAME_BALL).length, count);
 });

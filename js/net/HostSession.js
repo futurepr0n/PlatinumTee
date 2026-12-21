@@ -1,13 +1,29 @@
-import { MSG, encode, decode } from './protocol.js';
+import { MSG, PROTOCOL_VERSION, encode, decode } from './protocol.js';
 import { TurnManager } from './TurnManager.js';
 import { createAutoAdvance } from '../autoAdvance.js';
+import { validateShotRequest, isValidId } from './shotRequest.js';
+import { clubKind } from './clubKind.js';
 import { normalizeShotIntent } from '../shotControls/ShotIntent.js';
 import { CONTROL_MODES } from '../shotControls/controlModes.js';
+import { YARDS_TO_UNITS } from '../physics.js';
+import { validateHole } from './watchMessages.js';
 
 const TEE_POSITION = Object.freeze({ x: 0, y: 0.1, z: 0 });
+const FLIGHT_SAMPLE_INTERVAL_MS = 1000 / 15;
+const SAMPLE_JITTER_MS = 1;
 
 export class HostSession {
-    constructor({ socket, game, bus, requestNewHole, onChange = () => {}, turns = new TurnManager(), setTimer, clearTimer }) {
+    constructor({
+        socket,
+        game,
+        bus,
+        requestNewHole,
+        onChange = () => {},
+        turns = new TurnManager(),
+        setTimer,
+        clearTimer,
+        now = () => globalThis.performance?.now() ?? Date.now()
+    }) {
         this.socket = socket;
         this.game = game;
         this.requestNewHole = requestNewHole;
@@ -15,8 +31,18 @@ export class HostSession {
         this.turns = turns;
         this.code = null;
         this.joinHosts = [];
+        this.publicOrigin = null;
+        this.lanOnly = false;
+        this.captainName = null;
+        this.spectators = 0;
         this.phase = 'lobby';
         this.holeInfo = null;
+        this.turnId = null;
+        this.turnCounter = 0;
+        this.lastResults = new Map();
+        this.now = now;
+        this.ballSeq = 0;
+        this.lastSampleAt = null;
         this.autoAdvance = createAutoAdvance({
             onAdvance: () => this.nextHole(),
             ...(setTimer ? { setTimer } : {}),
@@ -29,19 +55,28 @@ export class HostSession {
     }
 
     open() {
-        this.socket.send(encode(MSG.HOST_CREATE));
+        this.socket.send(encode(MSG.HOST_CREATE, { version: PROTOCOL_VERSION }));
     }
 
     handleMessage(raw) {
         const message = decode(raw);
         if (!message) return;
 
+        const { payload } = message;
         if (message.type === MSG.ROOM_CREATED) {
-            this.code = message.payload.code;
-            this.joinHosts = Array.isArray(message.payload.joinHosts) ? message.payload.joinHosts : [];
+            this.code = payload.code;
+            this.joinHosts = Array.isArray(payload.joinHosts) ? payload.joinHosts : [];
+            this.publicOrigin = typeof payload.publicOrigin === 'string' && payload.publicOrigin.startsWith('https://') ? payload.publicOrigin : null;
+            this.lanOnly = payload.lanOnly === true;
+            this.sendHole();
         }
+        if (message.type === MSG.ROOM_STATE) {
+            this.captainName = typeof payload.captainName === 'string' ? payload.captainName : null;
+            this.spectators = Number.isInteger(payload.spectators) ? payload.spectators : 0;
+        }
+        if (message.type === MSG.ROOM_START) this.answerStart();
         if (message.type === MSG.ROOM_PLAYERS) this.handleRoster(message.payload.players);
-        if (message.type === MSG.PLAYER_SHOT) this.handleShot(message.payload.playerId, message.payload.intent);
+        if (message.type === MSG.PLAYER_SHOT) this.handleShot(message.payload.playerId, message.payload);
         this.onChange(this.view());
     }
 
@@ -54,18 +89,37 @@ export class HostSession {
         else this.broadcast();
     }
 
+    requestStart() {
+        this.socket.send(encode(MSG.ROOM_START));
+    }
+
+    /**
+     * The server holds the room in its lobby until the host says whether the round really began
+     */
+    answerStart() {
+        let started = false;
+        try {
+            started = this.startRound();
+        } catch (error) {
+            console.error('Failed to start the round', error);
+        }
+        this.socket.send(encode(started ? MSG.ROOM_STARTED : MSG.ROOM_START_FAILED));
+    }
+
     startRound() {
-        if (this.phase !== 'lobby' || !this.turns.hasActivePlayers()) return false;
+        if (this.phase !== 'lobby' || !this.turns.hasActivePlayers() || !this.holeInfo) return false;
 
         this.game.setControlMode(CONTROL_MODES.REMOTE);
-        this.startHole();
-        return true;
+        return this.startHole();
     }
 
     startHole() {
+        if (!this.holeInfo) return false;
         const { currentHole, par, position } = this.holeInfo;
         this.turns.startHole({ hole: currentHole, par, position, tee: TEE_POSITION });
+        this.sendHole();
         this.beginTurn();
+        return true;
     }
 
     beginTurn() {
@@ -77,24 +131,61 @@ export class HostSession {
         }
 
         this.game.loadBallSnapshot({ ...player.ball, strokes: player.strokes });
+        this.turnId = `t${++this.turnCounter}`;
         this.setPhase('aiming');
+        this.sendCamera(this.game.getCurrentClub() === 'putter' ? 'putting' : 'tee', player.id);
     }
 
-    handleShot(playerId, intent) {
-        if (this.phase !== 'aiming' || playerId !== this.turns.currentId) return;
+    handleShot(playerId, payload) {
+        if (typeof playerId !== 'string' || !isValidId(payload?.shotId)) return;
 
-        const safeIntent = intent && typeof intent === 'object' ? intent : {};
+        const cached = this.lastResults.get(playerId);
+        if (cached?.shotId === payload.shotId) {
+            this.socket.send(encode(MSG.SHOT_RESULT, cached));
+            return;
+        }
+
+        const reject = reason => this.sendShotResult(playerId, payload.turnId, payload.shotId, 'rejected', reason);
+        const validation = validateShotRequest(payload);
+        if (!validation.ok) return reject(validation.reason);
+        if (playerId !== this.turns.currentId) return reject('NOT_YOUR_TURN');
+        if (validation.request.turnId !== this.turnId) return reject('STALE_TURN');
+        if (this.phase !== 'aiming') return reject('NOT_AIMING');
+
         const fired = this.game.takeShotFromIntent({
-            ...normalizeShotIntent(safeIntent),
+            ...normalizeShotIntent(validation.request.intent),
             source: CONTROL_MODES.REMOTE
         });
-        if (fired) this.setPhase('in-flight');
+        if (!fired) return reject('NOT_READY');
+
+        this.sendShotResult(playerId, payload.turnId, payload.shotId, 'accepted');
+        this.lastSampleAt = null;
+        this.setPhase('in-flight');
+        this.sendCamera('flight', playerId);
+    }
+
+    sendShotResult(playerId, turnId, shotId, status, reason) {
+        const result = {
+            playerId,
+            turnId: isValidId(turnId) ? turnId : null,
+            shotId,
+            status,
+            ...(reason ? { reason } : {})
+        };
+        this.lastResults.set(playerId, result);
+        this.socket.send(encode(MSG.SHOT_RESULT, result));
+    }
+
+    yardsRemaining(player) {
+        if (!player?.ball || !this.turns.hole) return null;
+        return Math.round(this.turns.distanceToHole(player) / YARDS_TO_UNITS);
     }
 
     handleShotFinished() {
         if (this.phase !== 'in-flight') return;
 
         const snapshot = this.game.getBallSnapshot();
+        this.sendBall(snapshot, this.now(), { rest: true, ...(snapshot.holed ? { holed: true } : {}) });
         this.turns.recordShot(this.turns.currentId, {
             ball: snapshot,
             strokes: snapshot.strokes,
@@ -109,6 +200,60 @@ export class HostSession {
                 this.setPhase('waiting');
             }
         });
+    }
+
+    /**
+     * Called from the host's animation loop while the ball flies; sends about 15 samples a second
+     * @param {Object} position - Ball position {x, y, z}
+     * @param {number} now - Animation clock in ms
+     */
+    sampleFlight(position, now) {
+        if (this.phase !== 'in-flight' || !this.turns.currentId) return;
+        if (this.lastSampleAt !== null && now - this.lastSampleAt < FLIGHT_SAMPLE_INTERVAL_MS - SAMPLE_JITTER_MS) return;
+
+        this.lastSampleAt = now;
+        this.sendBall(position, now);
+    }
+
+    sendBall(position, now, flags = {}) {
+        this.socket.send(encode(MSG.GAME_BALL, {
+            seq: ++this.ballSeq,
+            t: Math.round(now),
+            playerId: this.turns.currentId,
+            x: position.x,
+            y: position.y,
+            z: position.z,
+            ...flags
+        }));
+    }
+
+    sendCamera(mode, playerId) {
+        this.socket.send(encode(MSG.GAME_CAMERA, { mode, playerId }));
+    }
+
+    /**
+     * Tells watchers which hole to build from its seed and where every ball lies
+     */
+    sendHole() {
+        const info = this.holeInfo;
+        if (!info) return;
+
+        const hole = validateHole({
+            seed: info.seed,
+            hole: info.currentHole,
+            par: info.par,
+            yards: info.distance,
+            tee: TEE_POSITION,
+            holePosition: info.position,
+            balls: this.turns.players.filter(player => player.ball).map(player => ({
+                playerId: player.id,
+                x: player.ball.x,
+                y: player.ball.y,
+                z: player.ball.z,
+                ...(player.holed ? { holed: true } : {})
+            }))
+        });
+        if (hole) this.socket.send(encode(MSG.GAME_HOLE, hole));
     }
 
     finishHole() {
@@ -131,17 +276,23 @@ export class HostSession {
 
     setPhase(phase) {
         this.phase = phase;
+        if (phase !== 'aiming' && phase !== 'in-flight') this.turnId = null;
         this.broadcast();
     }
 
     broadcast() {
         const current = this.turns.current();
+        const club = current ? this.game.getCurrentClub() : null;
         this.socket.send(encode(MSG.GAME_UPDATE, {
             phase: this.phase,
             hole: this.holeInfo?.currentHole ?? null,
             par: this.holeInfo?.par ?? null,
+            turnId: this.turnId,
             turnPlayerId: current?.id ?? null,
             turnPlayerName: current?.name ?? null,
+            club,
+            swingKind: clubKind(club),
+            yardsRemaining: this.yardsRemaining(current),
             standings: this.turns.standings()
         }));
         this.onChange(this.view());
@@ -151,6 +302,10 @@ export class HostSession {
         return {
             code: this.code,
             joinHosts: this.joinHosts,
+            publicOrigin: this.publicOrigin,
+            lanOnly: this.lanOnly,
+            captainName: this.captainName,
+            spectators: this.spectators,
             phase: this.phase,
             players: this.turns.standings(),
             currentId: this.turns.currentId

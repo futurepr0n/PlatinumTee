@@ -1,15 +1,42 @@
 import { ControllerClient } from './ControllerClient.js';
 import { interpretTrackballGesture } from '../shotControls/TrackballGesture.js';
+import { INPUT_MODE_LABELS } from '../net/protocol.js';
+import { ClassicMeter } from './ClassicMeter.js';
+import { ClassicMeterView } from './ClassicMeterView.js';
+import { InputModePicker } from './inputModes.js';
+import { WatchMount } from '../watch/WatchMount.js';
+import { createMotionUi } from './motionUi.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const ERROR_TEXT = {
     ROOM_NOT_FOUND: 'No room with that code.',
     ROOM_FULL: 'That room is full.',
     INVALID_NAME: 'Please enter a name.',
-    INVALID_TOKEN: 'Your previous seat expired. Join again.'
+    INVALID_TOKEN: 'Your previous seat expired. Join again.',
+    SPECTATORS_FULL: 'Too many people are watching this room.',
+    VERSION_MISMATCH: 'PlatinumTee was updated. Reload to join.'
+};
+const NOTICE_TEXT = {
+    START_FAILED: 'The round could not start. Try again.',
+    START_PENDING: 'Starting…',
+    NO_PLAYERS: 'Nobody is connected to play yet.',
+    ALREADY_STARTED: 'The round has already started.',
+    NOT_CAPTAIN: 'Only the captain can start the round.'
+};
+const SPECTATOR_TEXT = {
+    ROOM_FULL: 'The room is full, so you are watching.',
+    ROUND_STARTED: 'The round already started, so you are watching.'
+};
+const SHOT_TEXT = {
+    NOT_YOUR_TURN: 'Not your turn.',
+    STALE_TURN: 'That swing was for an earlier turn.',
+    NOT_AIMING: 'The ball is not ready yet.',
+    NOT_READY: 'The ball is not ready yet.',
+    RATE_LIMITED: 'Too fast. Swing again.',
+    INVALID_SHOT: 'Swing not recognized. Try again.'
 };
 const PHASE_TEXT = {
-    lobby: 'Waiting for the host to start…',
+    lobby: 'Waiting for the round to start…',
     waiting: 'Waiting for players to reconnect…',
     'hole-complete': 'Hole complete!',
     'round-complete': 'Round complete!'
@@ -20,12 +47,33 @@ const els = {
     room: document.getElementById('room-input'),
     name: document.getElementById('name-input'),
     error: document.getElementById('join-error'),
+    watchButton: document.getElementById('watch-button'),
+    session: document.getElementById('session'),
+    roomLabel: document.getElementById('room-label'),
+    captainBadge: document.getElementById('captain-badge'),
+    lobbyStatus: document.getElementById('lobby-status'),
+    startButton: document.getElementById('start-button'),
+    watchNotice: document.getElementById('watch-notice'),
     play: document.getElementById('play'),
     turn: document.getElementById('turn-status'),
     pad: document.getElementById('swipe-pad'),
+    picker: document.getElementById('input-picker'),
+    classic: document.getElementById('classic-meter'),
     standings: document.getElementById('standings'),
-    connection: document.getElementById('connection-status')
+    connection: document.getElementById('connection-status'),
+    reload: document.getElementById('reload-button')
 };
+
+// Live view of the host's hole for players and spectators; pause it during a motion swing
+const watchView = new WatchMount(document.getElementById('watch-root'));
+const watchLink = document.getElementById('watch-full-link');
+
+function mountWatchView(state) {
+    if (state.status !== 'joined') return;
+    watchView.mount();
+    watchLink.hidden = !state.code;
+    if (state.code) watchLink.href = `watch.html?room=${encodeURIComponent(state.code)}`;
+}
 
 function safeStorage() {
     try {
@@ -35,35 +83,110 @@ function safeStorage() {
     }
 }
 
-const client = new ControllerClient({ storage: safeStorage(), onChange: render });
+let points = [];
+let activePointerId = null;
+const storage = safeStorage();
+const classicMeter = new ClassicMeter({ onShot: intent => client.sendShot(intent, 'classic') });
+const picker = new InputModePicker({
+    storage,
+    caps: { secureContext: window.isSecureContext, motionVerified: false, motionEnabled: false },
+    surfaces: {
+        classic: classicMeter,
+        trackball: { cancel: () => { points = []; activePointerId = null; } }
+    },
+    onModeChange: (mode) => {
+        client.setMode(mode);
+        render(client.state);
+    }
+});
+const client = new ControllerClient({ storage, onChange: render, mode: picker.mode });
+const classicView = new ClassicMeterView({ root: els.classic, meter: classicMeter, canStart: () => client.isMyTurn() });
+const motionUi = createMotionUi({ storage, client, picker, watch: () => watchView, rerender: () => render(client.state) });
 els.room.value = new URLSearchParams(window.location.search).get('room') ?? '';
 
 function turnText(state) {
-    const update = state.update;
+    const { update, shot } = state;
+    if (shot?.status === 'rejected' && client.isMyTurn()) return `${SHOT_TEXT[shot.reason] ?? 'Shot not taken.'} Your shot!`;
     if (client.isMyTurn()) return 'Your shot!';
+    if (shot?.status === 'pending' && shot.turnId === update?.turnId) return 'Sending shot…';
     if (!update) return PHASE_TEXT.lobby;
     if (update.phase === 'in-flight') return `${update.turnPlayerName ?? 'Ball'} in flight…`;
     if (update.phase === 'aiming') return `Waiting for ${update.turnPlayerName}`;
     return PHASE_TEXT[update.phase] ?? '';
 }
 
+function lobbyText(state) {
+    if (state.room?.phase !== 'lobby') return '';
+    if (state.notice) return NOTICE_TEXT[state.notice] ?? '';
+    if (client.isCaptain()) return 'You are the captain. Start whenever everyone is in.';
+    return state.room.captainName ? `Waiting for ${state.room.captainName} to start` : 'Waiting for a player to join';
+}
+
 function render(state) {
+    const joined = state.status === 'joined';
+    const isPlayer = joined && state.role === 'player';
     els.form.hidden = state.status !== 'joining';
-    els.play.hidden = state.status !== 'joined';
+    els.session.hidden = !joined;
+    els.play.hidden = !isPlayer;
+    els.roomLabel.textContent = state.code ? `Room ${state.code}${isPlayer ? ` · ${state.name}` : ' · Watching'}` : '';
+    els.captainBadge.hidden = !client.isCaptain();
+    els.lobbyStatus.textContent = lobbyText(state);
+    els.startButton.hidden = !(client.isCaptain() && state.room?.phase === 'lobby');
+    els.watchNotice.textContent = state.role === 'spectator' ? SPECTATOR_TEXT[state.spectatorReason] ?? 'You are watching.' : '';
     els.error.textContent = state.error ? ERROR_TEXT[state.error] ?? 'Could not join.' : '';
     els.connection.textContent = {
         connecting: 'Connecting…',
         reconnecting: 'Reconnecting…',
-        closed: 'The host closed the room.'
+        closed: 'The host closed the room.',
+        outdated: 'PlatinumTee was updated. Reload to keep playing.'
     }[state.status] ?? '';
+    els.reload.hidden = state.status !== 'outdated';
+
+    if (!client.isMyTurn() && classicMeter.phase !== 'idle') classicMeter.cancel();
+    motionUi.render(state);
+    renderPicker();
+    mountWatchView(state);
+    els.pad.hidden = !swipeActive();
+    els.classic.hidden = picker.mode !== 'classic';
+    classicView.draw();
 
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());
-    els.standings.replaceChildren(...(state.update?.standings ?? []).map((player) => {
+    els.standings.replaceChildren(...standingLines(state).map((line) => {
         const item = document.createElement('li');
-        item.textContent = `${player.name}: ${player.total} (${player.toPar >= 0 ? '+' : ''}${player.toPar})`;
+        item.textContent = line;
         return item;
     }));
+}
+
+// Trackball, or a motion player who chose "Swipe this shot" for the current turn.
+function swipeActive() {
+    return picker.mode === 'trackball' || motionUi.swiping();
+}
+
+function renderPicker() {
+    els.picker.replaceChildren(...picker.modes().filter(mode => !mode.hidden).map((mode) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = mode.label;
+        button.disabled = !mode.available;
+        button.title = mode.reason;
+        button.setAttribute('aria-pressed', String(mode.id === picker.mode));
+        button.addEventListener('click', () => picker.select(mode.id));
+        return button;
+    }));
+}
+
+function standingLines(state) {
+    const modeLabel = player => INPUT_MODE_LABELS[player.mode] ? ` · ${INPUT_MODE_LABELS[player.mode]}` : '';
+    if (state.update?.standings?.length) {
+        return state.update.standings.map(player => (
+            `${player.name}${modeLabel(player)}: ${player.total} (${player.toPar >= 0 ? '+' : ''}${player.toPar})`
+        ));
+    }
+    return (state.room?.players ?? []).map(player => (
+        `${player.name}${player.captain ? ' (captain)' : ''}${modeLabel(player)}${player.connected ? '' : ' (reconnecting)'}`
+    ));
 }
 
 function connect() {
@@ -72,22 +195,31 @@ function connect() {
     client.attach({ send: data => socket.readyState === WebSocket.OPEN && socket.send(data) });
 
     socket.addEventListener('open', () => client.handleOpen());
-    socket.addEventListener('message', event => client.handleMessage(event.data));
+    socket.addEventListener('message', (event) => {
+        client.handleMessage(event.data);
+        watchView.handleRaw(event.data);
+    });
     socket.addEventListener('close', () => {
         client.handleDisconnect();
-        if (client.state.status !== 'closed') setTimeout(connect, RECONNECT_DELAY_MS);
+        if (client.state.status !== 'closed' && client.state.status !== 'outdated') setTimeout(connect, RECONNECT_DELAY_MS);
     });
 }
 
+els.reload.addEventListener('click', () => window.location.reload());
+
 els.form.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (!els.name.value.trim()) {
+        els.error.textContent = ERROR_TEXT.INVALID_NAME;
+        return;
+    }
     client.join(els.room.value, els.name.value);
 });
+els.watchButton.addEventListener('click', () => client.watch(els.room.value));
+els.startButton.addEventListener('click', () => client.startRound());
 
-let points = [];
-let activePointerId = null;
 els.pad.addEventListener('pointerdown', (event) => {
-    if (activePointerId !== null || !client.isMyTurn()) return;
+    if (activePointerId !== null || !swipeActive() || !client.isMyTurn()) return;
     activePointerId = event.pointerId;
     els.pad.setPointerCapture(event.pointerId);
     points = [{ x: event.clientX, y: event.clientY, t: event.timeStamp }];
@@ -101,7 +233,7 @@ els.pad.addEventListener('pointerup', (event) => {
     const result = interpretTrackballGesture(points);
     points = [];
     activePointerId = null;
-    if (result.valid) client.sendShot(result.intent);
+    if (result.valid) client.sendShot(result.intent, 'trackball');
 });
 els.pad.addEventListener('pointercancel', (event) => {
     if (event.pointerId !== activePointerId) return;

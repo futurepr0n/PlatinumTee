@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PlatinumTee Watch</title>
+    <link rel="stylesheet" href="watch.css">
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "./node_modules/three/build/three.module.js"
+            }
+        }
+    </script>
+</head>
+<body class="watch-page">
+    <div id="watch-full"></div>
+    <form id="watch-join" class="watch-panel" hidden>
+        <h1>Watch a PlatinumTee round</h1>
+        <label>Room code <input id="watch-code" maxlength="4" autocomplete="off" autocapitalize="characters" required></label>
+        <button type="submit">WATCH</button>
+    </form>
+    <p id="watch-status" class="watch-panel" role="status" aria-live="polite">Connecting…</p>
+    <script type="module" src="js/watch/watchPage.js"></script>
+</body>
+</html>

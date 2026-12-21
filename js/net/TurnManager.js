@@ -10,7 +10,7 @@ export class TurnManager {
     }
 
     syncRoster(list) {
-        for (const { id, name, connected } of list) {
+        for (const { id, name, connected, mode } of list) {
             let player = this.get(id);
             if (!player) {
                 player = {
@@ -26,6 +26,7 @@ export class TurnManager {
             }
             player.name = name;
             player.connected = connected;
+            player.mode = typeof mode === 'string' ? mode : 'trackball';
         }
         const ids = new Set(list.map(({ id }) => id));
         this.players = this.players.filter(player => ids.has(player.id));
@@ -108,6 +109,7 @@ export class TurnManager {
             id: player.id,
             name: player.name,
             connected: player.connected,
+            mode: player.mode,
             strokes: player.strokes,
             total: player.scores.reduce((sum, score) => sum + score.strokes, 0),
             toPar: player.scores.reduce((sum, score) => sum + score.strokes - score.par, 0)

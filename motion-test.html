@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PlatinumTee Motion Recorder</title>
+    <link rel="stylesheet" href="controller.css">
+    <style>
+        #mt button, #mt select { width: 100%; padding: 12px; margin: 4px 0; font-size: 1.1rem; }
+        #mt-clip { color: var(--accent); font-weight: 700; }
+    </style>
+</head>
+<body>
+    <main id="controller">
+        <section id="mt">
+            <h1>Motion recorder</h1>
+            <p>Captures stay in this tab. Nothing is uploaded; Export saves a JSON file you choose to share.</p>
+            <button id="mt-enable" type="button">Enable motion</button>
+            <label>Label <select id="mt-label"></select></label>
+            <button id="mt-record" type="button" disabled>Record</button>
+            <button id="mt-stop" type="button" disabled>Stop</button>
+            <button id="mt-discard" type="button" disabled>Discard</button>
+            <button id="mt-export" type="button" disabled>Export JSON</button>
+            <p id="mt-status" aria-live="polite"></p>
+            <p>Attempts: <span id="mt-count"></span></p>
+            <p id="mt-stats"></p>
+            <p id="mt-clip" hidden>Rate near the sensor limit. Try a smaller swing.</p>
+        </section>
+    </main>
+    <script type="module">
+        import { mount } from './js/motion/motionTest.js';
+        mount();
+    </script>
+</body>
+</html>

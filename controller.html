@@ -5,23 +5,154 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>PlatinumTee Controller</title>
     <link rel="stylesheet" href="controller.css">
+    <link rel="stylesheet" href="watch.css">
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "./node_modules/three/build/three.module.js"
+            }
+        }
+    </script>
 </head>
 <body>
     <main id="controller">
         <form id="join-form" hidden>
             <h1>PlatinumTee</h1>
             <label>Room code <input id="room-input" maxlength="4" autocomplete="off" autocapitalize="characters" required></label>
-            <label>Your name <input id="name-input" maxlength="16" autocomplete="nickname" required></label>
+            <label>Your name <input id="name-input" maxlength="16" autocomplete="nickname"></label>
             <button type="submit">JOIN</button>
+            <button id="watch-button" class="secondary" type="button">Watch only</button>
             <p id="join-error" role="alert"></p>
         </form>
-        <section id="play" hidden>
-            <p id="turn-status" aria-live="polite"></p>
-            <div id="swipe-pad">Pull back, then flick forward</div>
+        <section id="session" hidden>
+            <header id="session-header">
+                <span id="room-label"></span>
+                <span id="captain-badge" hidden>Captain</span>
+            </header>
+            <p id="lobby-status" aria-live="polite"></p>
+            <button id="start-button" type="button" hidden>START ROUND</button>
+            <section id="watch">
+                <p id="watch-notice"></p>
+                <div id="watch-root"></div>
+                <a id="watch-full-link" hidden>Full-screen view</a>
+            </section>
+            <section id="play" hidden>
+                <div id="input-picker" role="group" aria-label="How you swing"></div>
+                <p id="turn-status" aria-live="polite"></p>
+                <div id="swipe-pad">Pull back, then flick forward</div>
+                <div id="classic-meter" hidden>
+                    <div class="meter-label">POWER</div>
+                    <div id="classic-power" class="meter-track"><div class="meter-marker"></div></div>
+                    <div class="meter-label">ACCURACY</div>
+                    <div id="classic-accuracy" class="meter-track accuracy"><div class="meter-marker"></div></div>
+                    <button id="classic-button" type="button">SWING</button>
+                </div>
+                <div id="motion-surface" hidden>
+                    <p id="motion-label"></p>
+                    <div id="aim-row" class="chip-row" role="group" aria-label="Aim">
+                        <button id="aim-left" type="button" aria-label="Aim 1 degree left">◀</button>
+                        <output id="aim-value" aria-live="polite">Straight</output>
+                        <button id="aim-right" type="button" aria-label="Aim 1 degree right">▶</button>
+                    </div>
+                    <button id="motion-swing" type="button">HOLD &amp; SWING</button>
+                    <div id="motion-power" class="meter-track" aria-hidden="true"><div class="meter-fill"></div></div>
+                    <div class="chip-row">
+                        <button id="motion-tap" type="button" aria-pressed="false">Hold</button>
+                        <button id="motion-practice" type="button" aria-pressed="false">Practice: off</button>
+                    </div>
+                    <p id="motion-feedback" role="status"></p>
+                </div>
+                <div id="profile-prompt" role="alert" hidden>
+                    <p id="profile-prompt-text"></p>
+                    <div class="chip-row">
+                        <button id="prompt-calibrate" type="button">Calibrate now</button>
+                        <button id="prompt-defaults" type="button">Use defaults</button>
+                        <button id="prompt-swipe" type="button">Swipe this shot</button>
+                    </div>
+                </div>
+                <div id="motion-panel">
+                    <label id="motion-beta-label"><input id="motion-beta" type="checkbox"> Motion swing (beta)</label>
+                    <p id="motion-reason"></p>
+                    <div id="motion-tools" class="chip-row">
+                        <button id="motion-enable" type="button">Enable motion</button>
+                        <button id="calibration-open" type="button" aria-controls="calibration-screen" aria-expanded="false">Calibration</button>
+                    </div>
+                    <p id="motion-sensor-status" role="status"></p>
+                </div>
+                <section id="calibration-screen" aria-labelledby="calibration-heading" hidden>
+                    <h2 id="calibration-heading">Motion calibration</h2>
+                    <p id="calibration-context"></p>
+                    <ul id="calibration-list"></ul>
+                    <button id="calibration-back" type="button">Close</button>
+                </section>
+            </section>
             <ol id="standings"></ol>
         </section>
         <p id="connection-status"></p>
+        <button id="reload-button" type="button" hidden>RELOAD</button>
     </main>
+    <dialog id="calibration" aria-labelledby="cal-title">
+        <progress id="cal-progress" max="3" value="0"></progress>
+        <h2 id="cal-title"></h2>
+        <label>Grip <select id="cal-hand"><option value="right">Right-handed</option><option value="left">Left-handed</option></select></label>
+        <div id="cal-demo" aria-hidden="true" data-kind="putt" data-step="swing" data-side="right" data-phase="ready">
+            <svg viewBox="0 0 320 150" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <g id="cal-phone">
+                        <rect x="-19" y="-34" width="38" height="68" rx="7" fill="#15231c" stroke="#f1f7ee" stroke-width="3"/>
+                        <rect x="-14" y="-27" width="28" height="54" rx="3" fill="#43b05c"/>
+                        <circle r="8" fill="#f7ffef"/>
+                        <path d="M-5 -30h10M-5 30h10" stroke="white" stroke-linecap="round"/>
+                    </g>
+                </defs>
+                <g class="swinging">
+                    <path d="M160 6V140" stroke="#dbffdf" opacity=".35" stroke-dasharray="4 4"/>
+                    <g class="putter">
+                        <path d="M173 128Q223 124 257 93M244 92L259 91L258 106" stroke="#ffcb57" stroke-width="4" fill="none" stroke-linecap="round"/>
+                        <path class="through" d="M145 128Q97 124 63 93M76 92L61 91L62 106" stroke="#94ef9e" stroke-width="4" fill="none" stroke-linecap="round"/>
+                    </g>
+                    <g class="full">
+                        <path d="M176 134Q262 128 292 44M279 50L293 42L299 57" stroke="#ffcb57" stroke-width="4" fill="none" stroke-linecap="round"/>
+                        <path class="through" d="M144 134Q58 128 28 44M41 50L27 42L21 57" stroke="#94ef9e" stroke-width="4" fill="none" stroke-linecap="round"/>
+                    </g>
+                    <use href="#cal-phone" x="160" y="65" opacity=".2"/>
+                    <g class="pendulum">
+                        <g class="hinge">
+                            <g class="putter">
+                                <path d="M160 64V118" stroke="#bdd4ca" stroke-width="5"/>
+                                <path d="M146 119H174" stroke="#e1ecea" stroke-width="8" stroke-linecap="round"/>
+                            </g>
+                            <g class="full iron-club">
+                                <path d="M160 64V122" stroke="#bdd4ca" stroke-width="4"/>
+                                <path d="M160 122L178 128" stroke="#e1ecea" stroke-width="8" stroke-linecap="round"/>
+                            </g>
+                            <g class="full driver-club">
+                                <path d="M160 64V128" stroke="#bdd4ca" stroke-width="4"/>
+                                <ellipse cx="170" cy="131" rx="13" ry="7" fill="#e1ecea"/>
+                            </g>
+                        </g>
+                        <use href="#cal-phone" x="160" y="65"/>
+                    </g>
+                    <circle cx="160" cy="137" r="7" fill="white"/>
+                </g>
+                <g class="turning">
+                    <path d="M160 5V145" stroke="white" opacity=".4" stroke-dasharray="3 4"/>
+                    <path d="M104 76C98 109 242 104 222 65L210 76M222 65L236 71" fill="none" stroke="#ffcb57" stroke-width="5" stroke-linecap="round"/>
+                    <g transform="translate(160 71) scale(1.4)"><g class="twisting"><use href="#cal-phone"/></g></g>
+                </g>
+            </svg>
+        </div>
+        <p id="cal-guide"></p>
+        <p id="cal-status" role="status"></p>
+        <p id="cal-live"></p>
+        <button id="cal-action" type="button"></button>
+        <div class="chip-row">
+            <button id="cal-close" type="button">Close</button>
+            <button id="cal-skip" type="button" hidden>Skip to swings</button>
+            <button id="cal-reset" type="button">Reset</button>
+        </div>
+        <p class="note">High tone means go. Low tone means it counted.</p>
+    </dialog>
     <script type="module" src="js/controller/controller.js"></script>
 </body>
 </html>

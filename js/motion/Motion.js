@@ -1,0 +1,205 @@
+// Motion.js - Phone swing recognition from angular-rate samples.
+// Ported from the putt game (futurepr0n/putt, public/motion.js at 642993c).
+// Samples are {t: ms, x, y, z: deg/s, acc?}. No browser, socket or Three.js dependency.
+// Every reader takes a swing kind ('putt', 'iron' or 'driver', see swingKinds.js);
+// 'putt' is the default and reproduces putt's behaviour exactly.
+
+import { swingKind, faceAngle, faceToShot } from './swingKinds.js';
+
+const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+const mag = a => Math.hypot(...a);
+const unit = a => a.map(v => v / (mag(a) || 1));
+const xyz = s => [s.x, s.y, s.z];
+const minus = (a, b) => a.map((v, i) => v - b[i]);
+const median = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+const clamp = v => Math.max(0, Math.min(1, v));
+const zero = [0, 0, 0];
+const defaults = { bias: zero, twist: [0, 1, 0] };
+
+function baseline(samples, kind) {
+    const { stillDegPerSec } = swingKind(kind);
+    if (samples.length < 8 || samples.some(s => mag(xyz(s)) > stillDegPerSec)) return null;
+    return zero.map((_, i) => median(samples.map(s => xyz(s)[i])));
+}
+
+function rotate(q, rate, dt) {
+    const half = mag(rate) * dt * Math.PI / 360;
+    const c = Math.cos(half);
+    const [a, b, d] = unit(rate).map(v => v * Math.sin(half));
+    const [w, x, y, z] = q;
+    return unit([w * c - x * a - y * b - z * d, w * a + x * c + y * d - z * b,
+        w * b - x * d + y * c + z * a, w * d + x * b - y * a + z * c]);
+}
+
+function angles([w, ...v]) {
+    const theta = Math.atan2(mag(v), w) * 360 / Math.PI;
+    return unit(v).map(x => x * theta);
+}
+
+function shaftTip([w, x, y, z], [a, b, c]) {
+    const u = 2 * (y * c - z * b), v = 2 * (z * a - x * c), r = 2 * (x * b - y * a);
+    return [a + w * u + y * r - z * v, b + w * v + z * u - x * r, c + w * r + x * v - y * u];
+}
+
+function validSample(sample) {
+    if (!sample || ![sample.t, sample.x, sample.y, sample.z].every(Number.isFinite)) {
+        throw new TypeError('Motion sample needs finite t, x, y and z');
+    }
+}
+
+function tracker(bias, kind) {
+    const { gapMs, slewDegPerSec2, slewFloorDegPerSec } = swingKind(kind);
+    let q = [1, 0, 0, 0], last, t;
+    return sample => {
+        validSample(sample);
+        const raw = minus(xyz(sample), bias);
+        const dt = (sample.t - t) / 1000;
+        t = sample.t;
+        if (last && (!(dt > 0) || dt > gapMs / 1000)) throw Error('Sensor gap. Try again.');
+        const rate = last ? raw.map((v, i) => {
+            const limit = Math.max(slewFloorDegPerSec, slewDegPerSec2 * dt);
+            return Math.abs(v - last[i]) > limit ? last[i] + Math.sign(v - last[i]) * limit : v;
+        }) : raw;
+        if (last) q = rotate(q, rate.map((v, i) => (v + last[i]) / 2), dt);
+        last = rate;
+        return { angle: angles(q), q, rate };
+    };
+}
+
+function learnPose(bias, kind) {
+    const track = tracker(bias, kind);
+    let peak = 0, axis = zero, began, stillSince, returning = 0;
+    return sample => {
+        const { angle, rate } = track(sample);
+        const size = mag(angle);
+        if (size > peak) {
+            peak = size;
+            axis = unit(angle);
+        }
+        if (size > 1 && began == null) began = sample.t;
+        if (mag(rate) < 10) stillSince ??= sample.t;
+        else stillSince = null;
+        if (dot(rate, axis) < -3) returning++;
+        else returning = 0;
+        const paused = stillSince != null && sample.t - stillSince >= 200;
+        const reversed = returning >= 2 && dot(angle, axis) <= peak * 0.8;
+        return { peak, axis, through: peak >= 5 && sample.t - began >= 120 && (paused || reversed) };
+    };
+}
+
+function learnSwing(bias, kind) {
+    const k = swingKind(kind);
+    const track = tracker(bias, k);
+    let peak = 0, axis = zero, apex, first, returning = 0;
+    const speeds = [];
+    return sample => {
+        const { angle, rate } = track(sample);
+        const t = sample.t;
+        const size = mag(angle);
+        if (size >= 1 && first === undefined) first = t;
+        if (size > peak && (peak < 3 || returning < 2)) {
+            peak = size;
+            axis = unit(angle);
+            apex = t;
+        }
+        const speed = -dot(rate, axis);
+        const pos = dot(angle, axis);
+        if (speed > 3) returning++;
+        else if (pos >= peak * 0.9) returning = 0;
+        speeds.push(speed);
+        if (speeds.length > 5) speeds.shift();
+        // putt's calibration waits 50 ms after the apex, slightly longer than play.
+        const through = peak >= k.minBackswingDeg && returning >= 2 && t - apex >= Math.max(50, k.minDownswingMs) &&
+            apex - first >= Math.max(45, k.minTakeawayMs) &&
+            pos <= Math.min(1.5, peak * 0.15) && median(speeds) > k.learnMinDegPerSec;
+        return { peak, axis, through, returning: returning >= 2, raw: rawPower(peak, median(speeds), k) };
+    };
+}
+
+function rawPower(backswing, speed, k) {
+    return 0.7 * backswing / k.backswingDeg + 0.3 * speed / k.speedDegPerSec;
+}
+
+function fitGrip(hits, bias, previous, kind) {
+    const k = swingKind(kind);
+    const matches = h => hits.filter(other => dot(other.axis, h.axis) >= 0.5);
+    const group = hits.map(matches).sort((a, b) => b.length - a.length)[0];
+    const axis = unit(zero.map((_, i) => group.reduce((sum, h) => sum + h.axis[i], 0)));
+    const shaft = previous?.twist || defaults.twist;
+    const ref = Math.abs(dot(shaft, axis)) < 0.92 ? shaft : Math.abs(axis[0]) < 0.8 ? [1, 0, 0] : [0, 0, 1];
+    const twist = unit(minus(ref, axis.map(v => v * dot(ref, axis))));
+    const values = hits.map(h => h.raw);
+    const tuned = group.length === 3 && values.every((v, i) => v > (values[i - 1] || 0) + 0.04);
+    const points = tuned ? values : [0.24, 0.54, 0.9];
+    return { axis, twist, bias, points, tuned, straight: ref !== shaft, kind: k.name };
+}
+
+function power(raw, points, scale) {
+    if (!points) return clamp(raw * scale);
+    const xs = [0, ...points], ys = [0, 0.24, 0.54, 0.9];
+    let i = 1;
+    while (i < 3 && raw > xs[i]) i++;
+    return clamp(scale * (ys[i - 1] + (ys[i] - ys[i - 1]) * (raw - xs[i - 1]) / (xs[i] - xs[i - 1])));
+}
+
+// Reads one attempt. `kind` defaults to the profile's kind, then 'putt'.
+// Returns {ok: true, ...} once at impact, or {ok: false, rejected: true, reason}
+// for a swing that must not strike ('too-hard', 'double-peak'). Both latch.
+function stroke(profile = defaults, scale = 1, kind = profile.kind) {
+    const k = swingKind(kind);
+    const scheme = profile.aim ? 'pro' : 'arcade';
+    const track = tracker(profile.bias, k);
+    const trace = [], speeds = [], path = [];
+    let axis = profile.axis, peak = 0, apexT, first, prev, result, takeawayT, dip = null;
+    let returning = 0;
+    return sample => {
+        if (result) return result;
+        const { angle, rate, q } = track(sample);
+        const { t } = sample;
+        if (first === undefined) first = t;
+        const twist = dot(angle, profile.twist);
+        const travel = minus(angle, profile.twist.map(v => twist * v));
+        if (!axis && mag(travel) >= 3) axis = unit(travel);
+        const pos = axis ? dot(angle, axis) : mag(travel);
+        const speed = axis ? -dot(rate, axis) : 0;
+        trace.push([t - first, pos]);
+        path.push(shaftTip(q, profile.twist));
+        if (takeawayT === undefined && pos >= 1) takeawayT = t;
+        const face = profile.straight ? 0 : faceAngle(twist, k, scheme);
+        const reject = reason => {
+            result = { ok: false, rejected: true, reason, q, face, ...faceToShot(face, k, scheme), trace,
+                backswing: peak, apexT, startT: first, power: 0 };
+            return result;
+        };
+        if (Math.max(...xyz(sample).map(Math.abs)) >= k.clipDegPerSec) return reject('too-hard');
+        if (k.rebackswing && peak >= k.minBackswingDeg) {
+            if (pos <= peak * (1 - k.rebackswing)) dip = Math.min(dip ?? pos, pos);
+            if (dip !== null && pos >= dip + peak * k.rebackswing) return reject('double-peak');
+        }
+        if (pos > peak) { peak = pos; apexT = t; }
+        returning = speed > 4 ? returning + 1 : 0;
+        speeds.push({ t, speed });
+        while (speeds.length > 3 && speeds[0].t < t - 55) speeds.shift();
+        const state = { ok: false, q, face, ...faceToShot(face, k, scheme), trace, backswing: peak, apexT, startT: first,
+            power: power(peak / k.backswingDeg, profile.points, scale),
+            reason: peak < k.minBackswingDeg ? 'Swing farther back' : 'Swing through the ball' };
+        if (axis && peak >= k.minBackswingDeg && prev?.pos > 0 && pos <= 1e-6 && returning >= 2 &&
+                t - apexT >= k.minDownswingMs && apexT - first >= 45 && apexT - takeawayT >= k.minTakeawayMs) {
+            const impactT = prev.t + (t - prev.t) * clamp(prev.pos / (prev.pos - pos));
+            const impactSpeed = median(speeds.map(s => s.speed));
+            if (impactSpeed > k.minImpactDegPerSec) {
+                const raw = rawPower(peak, impactSpeed, k);
+                result = { ...state, ok: true, impactSpeed, impactT, raw, axis, path, power: power(raw, profile.points, scale),
+                    tempo: impactSpeed / (k.speedDegPerSec / k.backswingDeg * peak) };
+                return result;
+            }
+        }
+        prev = { t, pos };
+        return state;
+    };
+}
+
+const Motion = { stroke, learnPose, learnSwing, fitGrip, baseline, defaults, dot, shaftTip };
+
+export { stroke, learnPose, learnSwing, fitGrip, baseline, defaults, dot, shaftTip };
+export default Motion;
