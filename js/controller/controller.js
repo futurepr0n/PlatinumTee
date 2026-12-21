@@ -5,6 +5,7 @@ import { ClassicMeter } from './ClassicMeter.js';
 import { ClassicMeterView } from './ClassicMeterView.js';
 import { InputModePicker } from './inputModes.js';
 import { WatchMount } from '../watch/WatchMount.js';
+import { createMotionUi } from './motionUi.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const ERROR_TEXT = {
@@ -93,6 +94,7 @@ const picker = new InputModePicker({
 });
 const client = new ControllerClient({ storage, onChange: render, mode: picker.mode });
 const classicView = new ClassicMeterView({ root: els.classic, meter: classicMeter, canStart: () => client.isMyTurn() });
+const motionUi = createMotionUi({ storage, client, picker, watch: () => watchView, rerender: () => render(client.state) });
 els.room.value = new URLSearchParams(window.location.search).get('room') ?? '';
 
 function turnText(state) {
@@ -133,9 +135,10 @@ function render(state) {
     els.reload.hidden = state.status !== 'outdated';
 
     if (!client.isMyTurn() && classicMeter.phase !== 'idle') classicMeter.cancel();
+    motionUi.render(state);
     renderPicker();
     mountWatchView(state);
-    els.pad.hidden = picker.mode !== 'trackball';
+    els.pad.hidden = !swipeActive();
     els.classic.hidden = picker.mode !== 'classic';
     classicView.draw();
 
@@ -146,6 +149,11 @@ function render(state) {
         item.textContent = line;
         return item;
     }));
+}
+
+// Trackball, or a motion player who chose "Swipe this shot" for the current turn.
+function swipeActive() {
+    return picker.mode === 'trackball' || motionUi.swiping();
 }
 
 function renderPicker() {
@@ -203,7 +211,7 @@ els.watchButton.addEventListener('click', () => client.watch(els.room.value));
 els.startButton.addEventListener('click', () => client.startRound());
 
 els.pad.addEventListener('pointerdown', (event) => {
-    if (activePointerId !== null || picker.mode !== 'trackball' || !client.isMyTurn()) return;
+    if (activePointerId !== null || !swipeActive() || !client.isMyTurn()) return;
     activePointerId = event.pointerId;
     els.pad.setPointerCapture(event.pointerId);
     points = [{ x: event.clientX, y: event.clientY, t: event.timeStamp }];
