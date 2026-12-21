@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import * as Course from '../course.js';
 import * as Camera from '../camera.js';
 import { followShadowLight } from '../lighting.js';
-import { SKY_COLOR, addLights, createBallMesh } from '../sceneSetup.js';
+import { SKY_COLOR, addLights, createBallMesh, createAimArrow, pointAimArrow } from '../sceneSetup.js';
 import { renderOverlay } from './overlay.js';
 
 const TOUCH_PIXEL_RATIO = 1.5;
@@ -48,6 +48,9 @@ export class WatchView {
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(SKY_COLOR);
         this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+        this.aimArrow = createAimArrow({ guide: true });
+        this.aimArrow.visible = false;
+        this.scene.add(this.aimArrow);
         this.shadowLight = addLights(this.scene, { shadows: !touch });
 
         Camera.initCamera(this.camera);
@@ -110,10 +113,20 @@ export class WatchView {
             this.ballMesh(playerId).position.set(position.x, position.y, position.z);
         }
         this.updateCamera(positions, now);
+        this.updateAim(positions);
 
         const focus = positions.get(this.followingId) ?? positions.get(this.model.update?.turnPlayerId) ?? { x: 0, y: 0, z: 0 };
         followShadowLight(this.shadowLight, focus);
         this.renderer.render(this.scene, this.camera);
+    }
+
+    updateAim(positions) {
+        const current = this.model.currentAim();
+        const position = current && positions.get(current.playerId);
+        this.aimArrow.visible = Boolean(position && this.model.hole);
+        if (this.aimArrow.visible) {
+            pointAimArrow(this.aimArrow, position, directionToward(position, this.model.hole.holePosition) + current.aim);
+        }
     }
 
     updateCamera(positions, now) {

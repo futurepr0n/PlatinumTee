@@ -1,4 +1,4 @@
-// watchMessages.js - Validates the host's game:hole, game:ball, game:camera and game:update payloads
+// watchMessages.js - Validates game:hole, game:ball, game:camera, game:aim and game:update payloads
 import { isValidId } from './shotRequest.js';
 
 const UINT32_RANGE = 4294967296;
@@ -9,6 +9,7 @@ const MAX_YARDS = 2000;
 const MAX_BALLS = 8;
 const CAMERA_MODES = new Set(['tee', 'flight', 'putting']);
 const UPDATE_PHASES = new Set(['lobby', 'waiting', 'aiming', 'in-flight', 'settling', 'hole-complete', 'round-complete']);
+const MAX_AIM_DEG = 45;
 const MAX_STANDINGS = 8;
 const MAX_TEXT_LENGTH = 32;
 const INVALID = Symbol('invalid');
@@ -71,6 +72,16 @@ function validateCamera(payload) {
     return { mode: payload.mode, ...(isValidId(payload.playerId) ? { playerId: payload.playerId } : {}) };
 }
 
+/**
+ * @returns {Object|null} {turnId, playerId, aim} with aim in degrees right of the hole, or null when invalid
+ */
+function validateAim(payload) {
+    if (!payload || !isValidId(payload.turnId) || !isValidId(payload.playerId)) return null;
+    const { turnId, playerId, aim } = payload;
+    if (typeof aim !== 'number' || !Number.isFinite(aim) || Math.abs(aim) > MAX_AIM_DEG) return null;
+    return { turnId, playerId, aim };
+}
+
 function cleanStanding(entry) {
     if (!entry || typeof entry !== 'object' || !isValidId(entry.id) || typeof entry.name !== 'string') return null;
     const standing = {
@@ -110,4 +121,4 @@ function validateUpdate(payload) {
     return hasInvalid(update) ? null : update;
 }
 
-export { validateHole, validateBall, validateCamera, validateUpdate, CAMERA_MODES };
+export { validateHole, validateBall, validateCamera, validateAim, validateUpdate, CAMERA_MODES, MAX_AIM_DEG };

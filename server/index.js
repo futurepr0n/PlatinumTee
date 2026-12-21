@@ -8,7 +8,7 @@ import { WebSocketServer } from 'ws';
 
 import { MSG, PROTOCOL_VERSION, MAX_MESSAGE_BYTES, encode, decode } from '../js/net/protocol.js';
 import { validateShotRequest, isValidId } from '../js/net/shotRequest.js';
-import { validateHole, validateBall, validateCamera, validateUpdate } from '../js/net/watchMessages.js';
+import { validateHole, validateBall, validateCamera, validateAim, validateUpdate } from '../js/net/watchMessages.js';
 import { RoomRegistry } from './RoomRegistry.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -186,6 +186,7 @@ export function createServer({
         }
         if (room.lastCamera) send(connId, MSG.GAME_CAMERA, room.lastCamera);
         if (context.room.lastUpdate) send(connId, MSG.GAME_UPDATE, context.room.lastUpdate);
+        if (room.lastAim) send(connId, MSG.GAME_AIM, room.lastAim);
         const player = context.role === 'player' && context.room.players.get(context.playerId);
         if (player?.lastShotResult) send(connId, MSG.SHOT_RESULT, player.lastShotResult);
     };
@@ -240,6 +241,13 @@ export function createServer({
             if (room) sendRoster(room);
             else badMessage(connId);
         },
+        [MSG.PLAYER_AIM]: (connId, payload, context) => {
+            const aim = context?.role === 'player' && validateAim({ ...payload, playerId: context.playerId });
+            if (!aim) return badMessage(connId);
+            const { lastUpdate, hostConnId } = context.room;
+            if (lastUpdate?.turnPlayerId !== aim.playerId || lastUpdate.turnId !== aim.turnId) return;
+            send(hostConnId, MSG.PLAYER_AIM, aim);
+        },
         [MSG.PLAYER_REJOIN]: (connId, payload, context, connection) => {
             if (versionMatches(connId, payload)) welcome(connId, registry.rejoinRoom(payload.code, connId, payload.token), connection);
         },
@@ -290,6 +298,7 @@ export function createServer({
             const update = validateUpdate(payload);
             if (!update) return badMessage(connId);
             context.room.lastUpdate = update;
+            if (context.room.lastAim?.turnId !== update.turnId) context.room.lastAim = null;
             sendToWatchers(context.room, MSG.GAME_UPDATE, update);
         },
         [MSG.GAME_HOLE]: (connId, payload, context) => {
@@ -311,6 +320,12 @@ export function createServer({
             if (!camera) return badMessage(connId);
             context.room.lastCamera = camera;
             sendToWatchers(context.room, MSG.GAME_CAMERA, camera);
+        },
+        [MSG.GAME_AIM]: (connId, payload, context) => {
+            const aim = context?.role === 'host' && validateAim(payload);
+            if (!aim || !context.room.players.has(aim.playerId)) return badMessage(connId);
+            context.room.lastAim = aim;
+            sendToWatchers(context.room, MSG.GAME_AIM, aim);
         }
     };
 

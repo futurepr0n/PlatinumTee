@@ -8,7 +8,7 @@ import { createSensors } from '../motion/sensors.js';
 import { createHold } from '../motion/hold.js';
 import { createProfileStore, profilePrompt, KIND_LABELS, SCHEME_LABELS } from './calibration.js';
 import { createCalibrationDialog } from './calibrationDialog.js';
-import { MotionPlay } from './motionPlay.js';
+import { MotionPlay, directionText } from './motionPlay.js';
 
 const SENSOR_TEXT = {
     'insecure-context': 'Motion needs the secure (https) site.',
@@ -21,6 +21,7 @@ const SENSOR_TEXT = {
     hidden: 'Motion paused while the page was hidden. Tap Enable motion.',
     stopped: 'Motion stopped.'
 };
+const AIM_REFRESH_MS = 50;
 const STATUS_TEXT = { calibrated: '✓ Calibrated', defaults: 'Defaults', missing: 'Missing' };
 export const BETA_KEY = 'platinumtee.motion.beta';
 const MOTION_MODES = { 'motion-arcade': 'arcade', 'motion-pro': 'pro' };
@@ -59,8 +60,8 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
         surface: byId('motion-surface'),
         label: byId('motion-label'),
         aimRow: byId('aim-row'),
-        aimLeft: byId('aim-left'),
-        aimRight: byId('aim-right'),
+        aim: byId('motion-aim'),
+        aimReset: byId('aim-reset'),
         aimValue: byId('aim-value'),
         swing: byId('motion-swing'),
         power: byId('motion-power').firstElementChild,
@@ -100,7 +101,14 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
     });
     const hold = createHold(reason => play.cancel(reason));
     const cancelPlay = reason => (hold.active() ? hold.cancel(reason) : play.cancel(reason));
-    for (const mode of Object.keys(MOTION_MODES)) picker.surfaces[mode] = { cancel: () => cancelPlay('Mode changed') };
+    for (const mode of Object.keys(MOTION_MODES)) {
+        picker.surfaces[mode] = {
+            cancel: () => {
+                cancelPlay('Mode changed');
+                play.resetAim();
+            }
+        };
+    }
 
     function onSample(key, sample) {
         dialog.feed(key, sample);
@@ -216,13 +224,17 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
         const kind = state.update?.swingKind ?? null;
         els.label.textContent = kind ? `${KIND_LABELS[kind]} · ${SCHEME_LABELS[scheme]}` : SCHEME_LABELS[scheme];
         els.aimRow.hidden = scheme === 'pro';
-        els.aimValue.textContent = play.aim === 0 ? 'Straight' : `${Math.abs(play.aim)}° ${play.aim < 0 ? 'left' : 'right'}`;
-        els.aimLeft.disabled = els.aimRight.disabled = play.armed();
+        els.aim.hidden = scheme === 'pro';
+        els.aimValue.textContent = `Aim: ${directionText(play.aim)}`;
+        els.aim.classList.toggle('active', Boolean(play.aiming));
+        els.aim.textContent = play.aiming ? 'TURN TO AIM' : 'HOLD TO AIM';
+        els.aim.disabled = !play.aiming && (play.armed() || Boolean(prompt) || !(play.practice || client.isMyTurn()));
+        els.aimReset.disabled = play.armed() || Boolean(play.aiming) || play.aim === 0;
         const tap = play.tap && scheme === 'arcade';
         els.tap.hidden = scheme === 'pro';
         els.tap.textContent = play.tap ? 'Tap once' : 'Hold';
         els.tap.setAttribute('aria-pressed', String(play.tap));
-        els.tap.disabled = els.practice.disabled = play.armed();
+        els.tap.disabled = els.practice.disabled = play.armed() || Boolean(play.aiming);
         els.practice.textContent = play.practice ? 'Practice: on' : 'Practice: off';
         els.practice.setAttribute('aria-pressed', String(play.practice));
         els.swing.classList.toggle('active', play.armed());
@@ -246,8 +258,8 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
         rerender();
     });
     hold.bind(els.swing, () => play.press(), () => play.release());
-    els.aimLeft.addEventListener('click', () => play.aimBy(-1));
-    els.aimRight.addEventListener('click', () => play.aimBy(1));
+    hold.bind(els.aim, () => play.startAim(), () => play.endAim());
+    els.aimReset.addEventListener('click', () => play.resetAim());
     els.tap.addEventListener('click', () => {
         if (play.armed()) return;
         play.tap = !play.tap;
@@ -255,10 +267,12 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
     });
     els.practice.addEventListener('click', () => {
         if (play.armed()) return;
+        play.resetAim();
         play.practice = !play.practice;
         rerender();
     });
     setInterval(() => play.tick(), 250);
+    setInterval(() => play.moveAim(), AIM_REFRESH_MS);
     globalThis.addEventListener?.('orientationchange', () => cancelPlay('Screen rotated'));
     globalThis.addEventListener?.('pagehide', () => cancelPlay('Page closed'));
     els.enable.addEventListener('click', enable);
@@ -276,6 +290,7 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
         rerender();
     });
     els.promptSwipe.addEventListener('click', () => {
+        play.resetAim();
         swipeTurnId = client.state.update?.turnId ?? null;
         rerender();
     });

@@ -31,7 +31,8 @@ export class RoomRegistry {
             lastUpdate: null,
             lastHole: null,
             restBalls: new Map(),
-            lastCamera: null
+            lastCamera: null,
+            lastAim: null
         });
         this.connections.set(hostConnId, { code, role: 'host' });
         return code;

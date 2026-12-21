@@ -4,6 +4,7 @@ import * as THREE from 'three';
 
 const SKY_COLOR = 0x87ceeb;
 const BALL_RADIUS = 0.1;
+const AIM_GUIDE_LENGTH = 30;
 
 /**
  * Adds the ambient and shadow-casting lights
@@ -53,4 +54,36 @@ function createBallMesh(color = 0xffffff) {
     return ball;
 }
 
-export { SKY_COLOR, addLights, createBallMesh };
+/**
+ * Creates the red aim arrow
+ * @param {Object} [options] - { guide: true } adds a long thin line ahead, so small aim changes read from afar
+ * @returns {Object} Three.js mesh; local -y points along the shot
+ */
+function createAimArrow({ guide = false } = {}) {
+    const material = new THREE.MeshStandardMaterial({ 
+        color: 0xff0000, 
+        transparent: true, 
+        opacity: 0.9,
+        emissive: 0xff0000,
+        emissiveIntensity: 0.3
+    });
+    const arrow = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.15, 3, 8), material);
+    arrow.rotation.x = Math.PI / 2;
+    if (guide) {
+        const line = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, AIM_GUIDE_LENGTH, 6), material);
+        line.position.y = -AIM_GUIDE_LENGTH / 2;
+        arrow.add(line);
+    }
+    return arrow;
+}
+
+/**
+ * Places the arrow on a ball
+ * @param {number} direction - Degrees, 0 = straight down the -z fairway, positive = right
+ */
+function pointAimArrow(arrow, position, direction) {
+    arrow.position.set(position.x, 0.3, position.z);
+    arrow.rotation.z = direction * Math.PI / 180;
+}
+
+export { SKY_COLOR, addLights, createBallMesh, createAimArrow, pointAimArrow };

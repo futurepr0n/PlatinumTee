@@ -63,3 +63,17 @@ test('overlay shows hole, whose turn with club and yards, and standings', () => 
     assert.equal(overlayLines(null, null).turn, 'Connecting to the round');
     assert.equal(overlayLines(null, null, { phase: 'lobby' }).turn, 'Waiting for the round to start');
 });
+
+test('the aim applies only to the turn it was sent for', () => {
+    const model = new WatchModel();
+    assert.equal(model.currentAim(), null);
+    model.handle(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 't1', turnPlayerId: 'a' }, 0);
+    assert.deepEqual(model.currentAim(), { playerId: 'a', aim: 0 });
+    assert.equal(model.handle(MSG.GAME_AIM, { playerId: 'a', turnId: 't1', aim: 12 }, 0), 'aim');
+    assert.equal(model.handle(MSG.GAME_AIM, { playerId: 'a', turnId: 't1', aim: NaN }, 0), null);
+    assert.deepEqual(model.currentAim(), { playerId: 'a', aim: 12 });
+    model.handle(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 't2', turnPlayerId: 'b' }, 0);
+    assert.deepEqual(model.currentAim(), { playerId: 'b', aim: 0 });
+    model.handle(MSG.GAME_UPDATE, { phase: 'in-flight', turnId: 't2', turnPlayerId: 'b' }, 0);
+    assert.equal(model.currentAim(), null);
+});

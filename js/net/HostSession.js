@@ -6,7 +6,7 @@ import { clubKind } from './clubKind.js';
 import { normalizeShotIntent } from '../shotControls/ShotIntent.js';
 import { CONTROL_MODES } from '../shotControls/controlModes.js';
 import { YARDS_TO_UNITS } from '../physics.js';
-import { validateHole } from './watchMessages.js';
+import { validateHole, validateAim } from './watchMessages.js';
 
 const TEE_POSITION = Object.freeze({ x: 0, y: 0.1, z: 0 });
 const FLIGHT_SAMPLE_INTERVAL_MS = 1000 / 15;
@@ -76,6 +76,10 @@ export class HostSession {
         }
         if (message.type === MSG.ROOM_START) this.answerStart();
         if (message.type === MSG.ROOM_PLAYERS) this.handleRoster(message.payload.players);
+        if (message.type === MSG.PLAYER_AIM) {
+            this.handleAim(payload);
+            return;
+        }
         if (message.type === MSG.PLAYER_SHOT) this.handleShot(message.payload.playerId, message.payload);
         this.onChange(this.view());
     }
@@ -136,6 +140,19 @@ export class HostSession {
         this.sendCamera(this.game.getCurrentClub() === 'putter' ? 'putting' : 'tee', player.id);
     }
 
+    /**
+     * Shows the shooter's aim on the host and passes it to watchers. It is only a preview:
+     * the shot carries its own direction.
+     */
+    handleAim(payload) {
+        const aim = validateAim(payload);
+        if (!aim || this.phase !== 'aiming') return;
+        if (aim.playerId !== this.turns.currentId || aim.turnId !== this.turnId) return;
+
+        this.game.setDirection(aim.aim);
+        this.socket.send(encode(MSG.GAME_AIM, aim));
+    }
+
     handleShot(playerId, payload) {
         if (typeof playerId !== 'string' || !isValidId(payload?.shotId)) return;
 
@@ -152,6 +169,8 @@ export class HostSession {
         if (validation.request.turnId !== this.turnId) return reject('STALE_TURN');
         if (this.phase !== 'aiming') return reject('NOT_AIMING');
 
+        // The intent already includes the previewed aim, and the game adds its own direction to it
+        this.game.setDirection(0);
         const fired = this.game.takeShotFromIntent({
             ...normalizeShotIntent(validation.request.intent),
             source: CONTROL_MODES.REMOTE

@@ -6,6 +6,11 @@
 
 * {
     box-sizing: border-box;
+    touch-action: manipulation; /* iOS ignores user-scalable=no; this stops double-tap zoom */
+}
+
+html {
+    -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -14,6 +19,14 @@ body {
     background: var(--bg);
     color: var(--fg);
     font-family: system-ui, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+input {
+    user-select: text;
+    -webkit-user-select: text;
 }
 
 #controller {
@@ -394,6 +407,7 @@ body {
     font-weight: 700;
 }
 
+#motion-aim,
 #motion-swing {
     width: 100%;
     margin-top: 8px;
@@ -410,11 +424,20 @@ body {
     -webkit-user-select: none;
 }
 
+#motion-aim {
+    padding: 24px 12px;
+    background: #1f78d1;
+}
+
+#motion-aim[hidden] { display: none; }
+
+#motion-aim.active,
 #motion-swing.active {
     background: var(--accent);
     color: #2a2000;
 }
 
+#motion-aim:disabled,
 #motion-swing:disabled { opacity: 0.4; }
 
 #motion-power {

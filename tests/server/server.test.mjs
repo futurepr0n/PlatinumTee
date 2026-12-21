@@ -750,3 +750,38 @@ test('a shot result reason must be a string to be relayed', async () => {
         [host, ann].forEach(client => client.close());
     });
 });
+
+test('only the current shooter can preview an aim; watchers and late joiners see it until the turn changes', async () => {
+    await withServer(async (port) => {
+        const { host, code, phones: [ann, bob] } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        const annId = ann.welcome.playerId;
+        const update = turnId => ({ phase: 'aiming', turnId, turnPlayerId: annId, standings: [] });
+        host.send(MSG.GAME_UPDATE, update('t1'));
+        await ann.next(MSG.GAME_UPDATE);
+
+        bob.send(MSG.PLAYER_AIM, { turnId: 't1', aim: 9 });
+        bob.send(MSG.PLAYER_AIM, { turnId: 't1', aim: 'left' });
+        assert.equal((await bob.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        ann.send(MSG.PLAYER_AIM, { turnId: 't1', aim: -8, playerId: 'forged' });
+        const aim = { turnId: 't1', playerId: annId, aim: -8 };
+        assert.deepEqual(await host.next(MSG.PLAYER_AIM), aim);
+
+        bob.send(MSG.GAME_AIM, aim);
+        assert.equal((await bob.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        host.send(MSG.GAME_AIM, aim);
+        assert.deepEqual(await bob.next(MSG.GAME_AIM), aim);
+
+        const watcher = await connect(port);
+        watcher.send(MSG.SPECTATOR_JOIN, { ...V, code });
+        assert.deepEqual(await watcher.next(MSG.GAME_AIM), aim);
+
+        host.send(MSG.GAME_UPDATE, update('t2'));
+        await watcher.next(MSG.GAME_UPDATE);
+        await watcher.next(MSG.GAME_UPDATE);
+        const late = await connect(port);
+        late.send(MSG.SPECTATOR_JOIN, { ...V, code });
+        await late.next(MSG.GAME_UPDATE);
+        host.send(MSG.GAME_AIM, { ...aim, turnId: 't2', aim: 3 });
+        assert.equal((await late.next(MSG.GAME_AIM)).aim, 3, 'the old turn\'s aim was not replayed');
+    });
+});

@@ -1,6 +1,6 @@
 // WatchModel.js - What a watcher knows about the host's round: hole, balls, camera hint, standings
 import { MSG } from '../net/protocol.js';
-import { validateHole, validateBall, validateCamera } from '../net/watchMessages.js';
+import { validateHole, validateBall, validateCamera, validateAim } from '../net/watchMessages.js';
 import { SampleBuffer } from './sampleBuffer.js';
 
 export const PLAYER_COLORS = Object.freeze(['#ffffff', '#facc15', '#38bdf8', '#f472b6', '#a3e635', '#fb923c', '#c084fc', '#f87171']);
@@ -12,6 +12,7 @@ export class WatchModel {
         this.update = null;
         this.room = null;
         this.camera = null;
+        this.aim = null;
         this.buffers = new Map();
         this.colors = new Map();
     }
@@ -32,7 +33,7 @@ export class WatchModel {
      * @param {string} type - Message type
      * @param {Object} payload - Message payload as received
      * @param {number} nowMs - Local clock
-     * @returns {string|null} What changed: 'hole', 'ball', 'camera', 'update', or null when ignored
+     * @returns {string|null} What changed: 'hole', 'ball', 'camera', 'aim', 'update', or null when ignored
      */
     handle(type, payload, nowMs) {
         if (type === MSG.GAME_HOLE) return this.handleHole(validateHole(payload));
@@ -45,6 +46,12 @@ export class WatchModel {
             if (!camera) return null;
             this.camera = { ...camera, receivedAt: nowMs, dueAt: nowMs + this.delayMs };
             return 'camera';
+        }
+        if (type === MSG.GAME_AIM) {
+            const aim = validateAim(payload);
+            if (!aim) return null;
+            this.aim = aim;
+            return 'aim';
         }
         if (type === MSG.GAME_UPDATE && payload && typeof payload === 'object') {
             this.update = payload;
@@ -82,6 +89,15 @@ export class WatchModel {
             if (position) positions.set(playerId, position);
         }
         return positions;
+    }
+
+    /**
+     * @returns {Object|null} {playerId, aim} for whoever is aiming now, aim in degrees right of the hole
+     */
+    currentAim() {
+        const { phase, turnId, turnPlayerId } = this.update ?? {};
+        if (phase !== 'aiming' || !turnPlayerId) return null;
+        return { playerId: turnPlayerId, aim: this.aim && this.aim.turnId === turnId ? this.aim.aim : 0 };
     }
 
     /**
