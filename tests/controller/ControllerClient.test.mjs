@@ -246,3 +246,24 @@ test('the chosen input mode is sent on change and again after joining', () => {
     assert.equal(client.setMode('cheat'), false);
     assert.equal(client.mode, 'trackball');
 });
+
+test('start errors after joining become a lobby notice that a new start clears', () => {
+    const { client, sent, receive } = setup();
+    receive(MSG.PLAYER_WELCOME, { playerId: 'p1', token: 't1', code: 'ABCD', name: 'Ann' });
+    receive(MSG.ROOM_STATE, { phase: 'lobby', captainId: 'p1', captainName: 'Ann', players: [], spectators: 0 });
+
+    receive(MSG.ERROR, { code: 'START_FAILED' });
+    assert.equal(client.state.status, 'joined');
+    assert.equal(client.state.notice, 'START_FAILED');
+
+    receive(MSG.ERROR, { code: 'SOMETHING_ELSE' });
+    assert.equal(client.state.notice, 'START_FAILED');
+
+    assert.equal(client.startRound(), true);
+    assert.equal(client.state.notice, null);
+    assert.equal(sent.at(-1).type, MSG.ROOM_START);
+
+    receive(MSG.ERROR, { code: 'START_PENDING' });
+    receive(MSG.ROOM_STATE, { phase: 'playing', captainId: 'p1', captainName: 'Ann', players: [], spectators: 0 });
+    assert.equal(client.state.notice, null);
+});

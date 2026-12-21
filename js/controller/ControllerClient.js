@@ -2,6 +2,7 @@ import { MSG, PROTOCOL_VERSION, INPUT_MODE_IDS, encode, decode } from '../net/pr
 
 const SESSION_KEY = 'platinumtee:session';
 export const SHOT_ACK_TIMEOUT_MS = 2000;
+const JOINED_NOTICES = new Set(['START_FAILED', 'START_PENDING', 'NO_PLAYERS', 'ALREADY_STARTED', 'NOT_CAPTAIN']);
 
 function randomId() {
     const bytes = new Uint8Array(12);
@@ -36,7 +37,8 @@ export class ControllerClient {
             update: null,
             shot: null,
             spectatorReason: null,
-            error: null
+            error: null,
+            notice: null
         };
     }
 
@@ -113,6 +115,7 @@ export class ControllerClient {
 
     startRound() {
         if (!this.isCaptain() || this.state.room.phase !== 'lobby') return false;
+        this.set({ notice: null });
         this.socket.send(encode(MSG.ROOM_START));
         return true;
     }
@@ -137,7 +140,7 @@ export class ControllerClient {
                 error: null
             });
         } else if (message.type === MSG.ROOM_STATE) {
-            this.set({ room: payload });
+            this.set({ room: payload, notice: payload.phase === 'lobby' ? this.state.notice : null });
         } else if (message.type === MSG.GAME_UPDATE) {
             this.handleUpdate(payload);
         } else if (message.type === MSG.SHOT_RESULT) {
@@ -149,7 +152,9 @@ export class ControllerClient {
         } else if (message.type === MSG.ERROR && payload.code === 'VERSION_MISMATCH') {
             this.clearAckTimer();
             this.set({ status: 'outdated', update: null, shot: null });
-        } else if (message.type === MSG.ERROR && this.state.status !== 'joined') {
+        } else if (message.type === MSG.ERROR && this.state.status === 'joined') {
+            if (JOINED_NOTICES.has(payload.code)) this.set({ notice: payload.code });
+        } else if (message.type === MSG.ERROR) {
             this.writeSession(null);
             this.set({ status: 'joining', error: payload.code ?? 'UNKNOWN' });
         }

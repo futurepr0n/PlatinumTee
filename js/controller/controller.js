@@ -16,6 +16,13 @@ const ERROR_TEXT = {
     SPECTATORS_FULL: 'Too many people are watching this room.',
     VERSION_MISMATCH: 'PlatinumTee was updated. Reload to join.'
 };
+const NOTICE_TEXT = {
+    START_FAILED: 'The round could not start. Try again.',
+    START_PENDING: 'Starting…',
+    NO_PLAYERS: 'Nobody is connected to play yet.',
+    ALREADY_STARTED: 'The round has already started.',
+    NOT_CAPTAIN: 'Only the captain can start the round.'
+};
 const SPECTATOR_TEXT = {
     ROOM_FULL: 'The room is full, so you are watching.',
     ROUND_STARTED: 'The round already started, so you are watching.'
@@ -110,6 +117,7 @@ function turnText(state) {
 
 function lobbyText(state) {
     if (state.room?.phase !== 'lobby') return '';
+    if (state.notice) return NOTICE_TEXT[state.notice] ?? '';
     if (client.isCaptain()) return 'You are the captain. Start whenever everyone is in.';
     return state.room.captainName ? `Waiting for ${state.room.captainName} to start` : 'Waiting for a player to join';
 }
