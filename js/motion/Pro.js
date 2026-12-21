@@ -2,6 +2,7 @@
 // Ported from the putt game (futurepr0n/putt, public/pro.js at 642993c).
 
 import Motion from './Motion.js';
+import { swingKind } from './swingKinds.js';
 
 const { dot } = Motion;
 const unit = v => v.map(n => n / (Math.hypot(...v) || 1));
@@ -11,18 +12,60 @@ const pair = (left, right) => unit(subtract(left.axis, right.axis));
 const median = values => [...values].sort((a, b) => a - b)[1];
 const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
 
-const prompts = [
-    ['Practice backswing', 'Rock back from the ball. Pause briefly, then return.'],
-    ['Another backswing', 'Repeat your natural backswing. A shorter one is fine.'],
+const twistPrompts = [
     ['Turn the face left', 'Keep the handle in place. Turn the screen toward your left, then back.'],
-    ['Turn the face right', 'Keep the handle in place. Turn the screen toward your right, then back.'],
-    ...Array.from({ length: 9 }, (_, i) => [
-        ['Gentle', 'Normal', 'Firm'][Math.floor(i / 3)] + ' putt ' + (i % 3 + 1),
-        'Putt straight back and through. Keep the same grip.'
-    ])
+    ['Turn the face right', 'Keep the handle in place. Turn the screen toward your right, then back.']
 ];
 
-function fit(hits, bias, previous) {
+const strokePrompts = {
+    putt: {
+        warmUp: [
+            ['Practice backswing', 'Rock back from the ball. Pause briefly, then return.'],
+            ['Another backswing', 'Repeat your natural backswing. A shorter one is fine.']
+        ],
+        strengths: ['Gentle', 'Normal', 'Firm'],
+        noun: 'putt',
+        cue: 'Putt straight back and through. Keep the same grip.'
+    },
+    iron: {
+        warmUp: [
+            ['Practice takeaway', 'Swing back to waist height. Pause briefly, then return.'],
+            ['Another takeaway', 'Repeat a comfortable takeaway. A shorter one is fine.']
+        ],
+        strengths: ['Half', 'Three-quarter', 'Comfortable full'],
+        noun: 'iron swing',
+        cue: 'Swing back and through the ball. Keep it compact; never swing at full force.'
+    },
+    driver: {
+        warmUp: [
+            ['Practice takeaway', 'Take the club back low and wide. Pause briefly, then return.'],
+            ['Another takeaway', 'Repeat a comfortable takeaway. A shorter one is fine.']
+        ],
+        strengths: ['Half', 'Three-quarter', 'Comfortable full'],
+        noun: 'drive',
+        cue: 'Swing back and through the ball. Keep it compact; never swing at full force.'
+    }
+};
+
+// Thirteen prompts: two warm-ups, two twists, then three strengths of three strokes.
+function promptsFor(kind) {
+    const p = strokePrompts[swingKind(kind).name];
+    return [
+        ...p.warmUp,
+        ...twistPrompts,
+        ...Array.from({ length: 9 }, (_, i) => [
+            p.strengths[Math.floor(i / 3)] + ' ' + p.noun + ' ' + (i % 3 + 1),
+            p.cue
+        ])
+    ];
+}
+
+const prompts = promptsFor('putt');
+
+// `hits` follow promptsFor(kind): learnPose results (or null) for the first four,
+// then nine learnSwing results captured with the same kind.
+function fit(hits, bias, previous, kind) {
+    const k = swingKind(kind);
     const swings = hits.slice(4);
     const groups = swings.map(h => swings.filter(other => dot(h.axis, other.axis) >= 0.6));
     const group = groups.sort((a, b) => b.length - a.length)[0];
@@ -45,13 +88,16 @@ function fit(hits, bias, previous) {
     const points = [0, 3, 6].map(i => median(swings.slice(i, i + 3).map(h => h.raw)));
     const tuned = group.length >= 6 && points.every((v, i) => v > (points[i - 1] || 0) + 0.04);
     return { axis, aim, twist, bias, steering, assisted, straight: assisted, tuned,
-        points: tuned ? points : [0.24, 0.54, 0.9] };
+        points: tuned ? points : [0.24, 0.54, 0.9], kind: k.name };
 }
 
-function stroke(profile, scale = 1) {
+// Steering before takeaway sets aimDeg and freezes; only twist after takeaway
+// becomes face, so a steering turn is never applied twice.
+function stroke(profile, scale = 1, kind = profile.kind) {
+    const k = swingKind(kind);
     const { bias, axis, aim, steering } = profile;
     const back = reject(axis, steering);
-    const read = Motion.stroke(profile, scale);
+    const read = Motion.stroke(profile, scale, k);
     let previous, lastAimRate = 0, aimDeg = 0, candidate = [], locked = false;
     let travel = 0, frozen, hit;
 
@@ -60,7 +106,10 @@ function stroke(profile, scale = 1) {
         if (!locked) {
             const rate = subtract([sample.x, sample.y, sample.z], bias);
             const dt = previous ? (sample.t - previous.t) / 1000 : 0;
-            if (previous && (!(dt > 0) || dt > 0.2)) throw Error('Sensor gap. Try again.');
+            if (![sample.t, sample.x, sample.y, sample.z].every(Number.isFinite)) {
+                throw new TypeError('Motion sample needs finite t, x, y and z');
+            }
+            if (previous && (!(dt > 0) || dt > k.gapMs / 1000)) throw Error('Sensor gap. Try again.');
             const steer = dot(rate, aim);
             const roll = dot(rate, back);
             const takingBack = roll > 5 && roll > Math.abs(steer) * 0.6;
@@ -83,13 +132,14 @@ function stroke(profile, scale = 1) {
             candidate = [];
         }
         const result = read(sample);
-        const state = { ...result, phase: result.ok ? 'contact' : 'swing', aimDeg: frozen };
-        if (state.ok) hit = state;
+        const phase = result.ok ? 'contact' : result.rejected ? 'rejected' : 'swing';
+        const state = { ...result, phase, aimDeg: frozen };
+        if (state.ok || state.rejected) hit = state;
         return state;
     };
 }
 
-const Pro = { prompts, fit, stroke };
+const Pro = { prompts, promptsFor, fit, stroke };
 
-export { prompts, fit, stroke };
+export { prompts, promptsFor, fit, stroke };
 export default Pro;
