@@ -92,3 +92,9 @@ body.watch-page {
     padding: 10px;
     font-size: 1.1rem;
 }
+
+.watch-credit {
+    margin-top: 4px;
+    font-size: 10px;
+    opacity: 0.8;
+}

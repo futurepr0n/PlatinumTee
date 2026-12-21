@@ -4,6 +4,16 @@
 
 **Verdict** — Feasible with open data and the current Three.js and Node stack. Data quality varies a lot by course, so choose courses by their mapping, not their fame. Prove one hole before building the rest.
 
+## Status
+
+Built on `feat/courses-enhancement`, not released. Try it with `PLATINUMTEE_LAN_QR=1 npm start` and open http://localhost:8000.
+
+- **Two courses, 36 holes:** Cypress Bluff (the Lakes holes at Olympic) and Puget Links (Chambers Bay). Chambers Bay replaced Augusta Municipal because every hole there is fully mapped.
+- **Rebuild:** `node tools/course-builder/build.mjs`. Downloads are cached in `tools/course-builder/.cache`.
+- **Map service trap:** elevation and imagery requests must use pixels that are square in degrees. Otherwise the service widens the box and the ground no longer lines up with the map. A test on the slope at every pin guards this.
+
+Still open: trees do not stop the ball, frame rate on phones is unmeasured, and the OpenStreetMap attribution guideline and NAIP terms still need reading before release.
+
 ## What the data offers
 
 Checked on 2026-12-21 with live requests.
@@ -40,10 +50,10 @@ So Olympic can be built from data. Augusta Municipal needs its greens, fairways,
 
 ## Order
 
-- [ ] **1. One-hole prototype.** Build one Lakes hole behind `?course=`. Real terrain, polygons and trees with the new look. Compare it side by side with the aerial image. *Stop here if it does not look clearly better or drops below 30 fps on the test phone.*
-- [ ] **2. Visual overhaul for generated holes.** Apply the same terrain, textures, trees and sky to today's random holes, so every mode improves.
-- [ ] **3. Physics.** Slopes, putter, rough, water and out of bounds, each with tests. Re-measure clubs.
-- [ ] **4. Full course and course picker.** Eighteen holes, 9 or 18 hole rounds, picker for solo and captain, credits screen, session support.
+- [x] **1. One-hole prototype.** Build one Lakes hole behind `?course=`. Real terrain, polygons and trees with the new look. Compare it side by side with the aerial image. *Stop here if it does not look clearly better or drops below 30 fps on the test phone.*
+- [x] **2. Visual overhaul for generated holes.** Apply the same terrain, textures, trees and sky to today's random holes, so every mode improves.
+- [x] **3. Physics.** Slopes, putter, rough, water and out of bounds, each with tests. Re-measure clubs.
+- [x] **4. Full course and course picker.** Eighteen holes, 9 or 18 hole rounds, picker for solo and captain, credits screen, session support.
 - [ ] **5. More courses.** Score candidates by mapped greens, fairways and bunkers. Trace Augusta Municipal if wanted.
 
 ## Risks

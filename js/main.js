@@ -31,6 +31,7 @@ async function init() {
     setupScene();
     createGameObjects();
     document.body.classList.remove('menu-open');
+    document.body.classList.toggle('hosting', landingMode(window.location.search) === 'host');
     document.getElementById('game-credit').hidden = !realHoles;
     loading.hidden = true;
     new GameManager(scene, camera, renderer, ball, directionArrow, shadowLight, realHoles).start();

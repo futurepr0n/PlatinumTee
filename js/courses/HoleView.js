@@ -18,13 +18,7 @@ attribute float shade;
 varying float vShade;
 uniform vec4 uBounds;
 `;
-const GROUND_FRAGMENT = `
-varying vec2 vGround;
-varying vec2 vMaskUv;
-varying float vShade;
-uniform sampler2D uMask;
-uniform vec3 uRough, uRoughDry, uFairway, uFairwayLight, uGreen, uSand;
-
+const NOISE = `
 float hash21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise2(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -32,7 +26,15 @@ float noise2(vec2 p) {
     return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
 }
 float fbm(vec2 p) { return noise2(p) * 0.5 + noise2(p * 2.1 + 7.3) * 0.3 + noise2(p * 4.3 + 3.1) * 0.2; }
-float stripe(float v) { return smoothstep(-0.25, 0.25, sin(v)); }
+`;
+const GROUND_FRAGMENT = `
+varying vec2 vGround;
+varying vec2 vMaskUv;
+varying float vShade;
+uniform sampler2D uMask;
+uniform vec3 uRough, uRoughDry, uFairway, uFairwayLight, uGreen, uSand;
+
+${NOISE}float stripe(float v) { return smoothstep(-0.25, 0.25, sin(v)); }
 
 vec3 groundColour() {
     vec4 mask = texture2D(uMask, vMaskUv);
@@ -200,6 +202,12 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
             || (z === bounds.minZ || z === bounds.maxZ) && x >= bounds.minX && x <= bounds.maxX;
         const geometry = gridGeometry(xs, zs, (x, z) => onEdge(x, z) ? this.hole.heightAt(x, z) - 0.15 : far.at(x, z) - (inside(x, z) ? FAR_DROP : 0));
         const material = new THREE.MeshStandardMaterial({ color: this.theme.far, roughness: 1 });
+        material.onBeforeCompile = shader => {
+            shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;');
+            shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec2 vGround;\n${NOISE}\nvoid main() {`)
+                .replace('#include <color_fragment>', 'diffuseColor.rgb *= 0.55 + 0.5 * fbm(vGround * 0.02) + 0.4 * fbm(vGround * 0.16);');
+        };
         this.add('surroundings', new THREE.Mesh(geometry, material));
         if (Number.isFinite(this.hole.seaLevel)) {
             const sea = this.add('sea', new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), this.waterMaterial()));

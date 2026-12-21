@@ -434,3 +434,21 @@ body {
 @media (max-width: 1100px) {
     #shot-power-info { top: 112px; }
 }
+
+/* Players swing from their own devices, so the host screen shows the course and the room only */
+body.hosting #controls, body.hosting #info, body.hosting #club-select, body.hosting #shot-power-info {
+    display: none !important;
+}
+#lobby-panel {
+    top: 60px;
+    background: rgba(12, 24, 18, 0.82);
+    border: 1px solid rgba(244, 246, 239, 0.16);
+    border-radius: 16px;
+    backdrop-filter: blur(12px);
+}
+#lobby-panel button {
+    margin-top: 10px;
+    background: #d8f26e;
+    color: #17230f;
+    border-radius: 10px;
+}

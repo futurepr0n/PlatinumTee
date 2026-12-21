@@ -64,7 +64,10 @@ function renderOverlay(container, existing, model) {
         item.append(swatch, document.createTextNode(text));
         return item;
     }));
-    overlay.replaceChildren(headingEl, turnEl, list);
+    const credit = document.createElement('div');
+    credit.className = 'watch-credit';
+    credit.textContent = model.hole?.course ? '© OpenStreetMap contributors · USGS' : '';
+    overlay.replaceChildren(headingEl, turnEl, list, credit);
     return overlay;
 }
 
