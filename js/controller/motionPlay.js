@@ -131,6 +131,7 @@ export class MotionPlay {
     resetAim() {
         if (this.attempt || this.aiming) return;
         this.aim = 0;
+        this.message = '';
         this.showAim(0, true);
         this.onChange();
     }
