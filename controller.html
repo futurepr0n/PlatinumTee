@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>PlatinumTee Controller</title>
     <link rel="stylesheet" href="controller.css">
+    <link rel="stylesheet" href="watch.css">
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "./node_modules/three/build/three.module.js"
+            }
+        }
+    </script>
 </head>
 <body>
     <main id="controller">
@@ -26,6 +34,7 @@
             <section id="watch">
                 <p id="watch-notice"></p>
                 <div id="watch-root"></div>
+                <a id="watch-full-link" hidden>Full-screen view</a>
             </section>
             <section id="play" hidden>
                 <div id="input-picker" role="group" aria-label="How you swing"></div>

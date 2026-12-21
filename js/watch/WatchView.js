@@ -1,0 +1,179 @@
+// WatchView.js - Live 3D view of the host's hole, rebuilt from its seed; never runs physics
+import * as THREE from 'three';
+import * as Course from '../course.js';
+import * as Camera from '../camera.js';
+import { followShadowLight } from '../lighting.js';
+import { SKY_COLOR, addLights, createBallMesh } from '../sceneSetup.js';
+import { renderOverlay } from './overlay.js';
+
+const TOUCH_PIXEL_RATIO = 1.5;
+const DESKTOP_PIXEL_RATIO = 2;
+
+export function isTouchDevice() {
+    return Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches) || (globalThis.navigator?.maxTouchPoints ?? 0) > 0;
+}
+
+/**
+ * Shot direction in degrees (0 = straight down the -z fairway) from a point toward the hole
+ */
+export function directionToward(from, to) {
+    return Math.atan2(to.x - from.x, -(to.z - from.z)) * 180 / Math.PI;
+}
+
+export class WatchView {
+    /**
+     * @param {Object} options
+     * @param {HTMLElement} options.container - Element to fill; its size drives the canvas
+     * @param {WatchModel} options.model - Shared watch state
+     * @throws When WebGL is unavailable, so the caller can fall back to WatchMap
+     */
+    constructor({ container, model }) {
+        this.container = container;
+        this.model = model;
+        this.frame = null;
+        this.paused = false;
+        this.appliedCamera = null;
+        this.followingId = null;
+        this.showingResult = false;
+        this.balls = new Map();
+        this.overlay = null;
+
+        const touch = isTouchDevice();
+        this.renderer = new THREE.WebGLRenderer({ antialias: !touch });
+        this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, touch ? TOUCH_PIXEL_RATIO : DESKTOP_PIXEL_RATIO));
+        this.renderer.shadowMap.enabled = !touch;
+        this.renderer.domElement.className = 'watch-canvas';
+        container.appendChild(this.renderer.domElement);
+
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(SKY_COLOR);
+        this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+        this.shadowLight = addLights(this.scene, { shadows: !touch });
+
+        Camera.initCamera(this.camera);
+        Course.initCourse(this.scene);
+        Course.createBasicCourse();
+
+        this.resize = this.resize.bind(this);
+        this.resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(this.resize) : null;
+        if (this.resizeObserver) this.resizeObserver.observe(container);
+        else window.addEventListener('resize', this.resize);
+        this.resize();
+
+        if (model.hole) this.changed('hole');
+        this.changed('update');
+        this.resume();
+    }
+
+    /**
+     * Reacts to a model change reported by WatchModel.handle
+     */
+    changed(kind) {
+        if (kind === 'hole') this.buildHole();
+        if (kind === 'hole' || kind === 'update') this.overlay = renderOverlay(this.container, this.overlay, this.model);
+    }
+
+    buildHole() {
+        const { hole } = this.model;
+        Course.generateNewHole(hole.seed);
+        Camera.setHolePosition(hole.holePosition);
+        Camera.setOverviewMode();
+        this.appliedCamera = null;
+        this.followingId = null;
+        this.showingResult = false;
+        for (const mesh of this.balls.values()) this.removeBall(mesh);
+        this.balls.clear();
+    }
+
+    ballMesh(playerId) {
+        let mesh = this.balls.get(playerId);
+        if (!mesh) {
+            mesh = createBallMesh(new THREE.Color(this.model.colorOf(playerId)));
+            this.scene.add(mesh);
+            this.balls.set(playerId, mesh);
+        }
+        return mesh;
+    }
+
+    removeBall(mesh) {
+        this.scene.remove(mesh);
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+    }
+
+    render() {
+        this.frame = requestAnimationFrame(() => this.render());
+        const now = performance.now();
+        const positions = this.model.positions(now);
+
+        for (const [playerId, position] of positions) {
+            this.ballMesh(playerId).position.set(position.x, position.y, position.z);
+        }
+        this.updateCamera(positions, now);
+
+        const focus = positions.get(this.followingId) ?? positions.get(this.model.update?.turnPlayerId) ?? { x: 0, y: 0, z: 0 };
+        followShadowLight(this.shadowLight, focus);
+        this.renderer.render(this.scene, this.camera);
+    }
+
+    updateCamera(positions, now) {
+        const { hole } = this.model;
+        if (!hole) return;
+
+        const hint = this.model.dueCamera(now);
+        if (hint && hint !== this.appliedCamera) {
+            const position = positions.get(hint.playerId);
+            if (position) {
+                this.appliedCamera = hint;
+                this.followingId = hint.playerId;
+                this.showingResult = false;
+                const direction = directionToward(position, hole.holePosition);
+                if (hint.mode === 'flight') Camera.setFollowMode(position, direction);
+                else Camera.setShotSetupMode(position, direction, hint.mode === 'putting' ? 'putter' : 'driver', hole.holePosition);
+            }
+        }
+
+        const followed = positions.get(this.followingId);
+        if (!followed || this.appliedCamera?.mode !== 'flight' || this.showingResult) return;
+        if (followed.rest) {
+            this.showingResult = true;
+            Camera.setResultMode(followed, hole.holePosition);
+        } else {
+            Camera.updateCamera(followed);
+        }
+    }
+
+    resize() {
+        const width = Math.max(1, this.container.clientWidth);
+        const height = Math.max(1, this.container.clientHeight);
+        this.camera.aspect = width / height;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(width, height);
+    }
+
+    /**
+     * Stops rendering (for example while the player swings with motion); messages still arrive
+     */
+    pause() {
+        this.paused = true;
+        if (this.frame !== null) cancelAnimationFrame(this.frame);
+        this.frame = null;
+    }
+
+    resume() {
+        this.paused = false;
+        if (this.frame === null) this.render();
+    }
+
+    destroy() {
+        this.pause();
+        if (this.resizeObserver) this.resizeObserver.disconnect();
+        else window.removeEventListener('resize', this.resize);
+        for (const mesh of this.balls.values()) this.removeBall(mesh);
+        this.balls.clear();
+        Course.clearCourse();
+        this.renderer.dispose();
+        this.renderer.domElement.remove();
+        this.overlay?.remove();
+    }
+}

@@ -270,6 +270,7 @@ export class GameManager {
         
         if (GameState.getGameState() === GameState.GameState.IN_FLIGHT) {
             GameState.updateBallPhysics();
+            this.hostSession?.sampleFlight(this.ball.position, performance.now());
         }
         
         followShadowLight(this.shadowLight, this.ball.position);

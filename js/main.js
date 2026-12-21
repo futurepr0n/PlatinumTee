@@ -5,6 +5,7 @@
 // Import necessary modules
 import * as THREE from 'three'; // Import Three.js explicitly
 import { GameManager } from './gameManager.js';
+import { SKY_COLOR, addLights, createBallMesh } from './sceneSetup.js';
 import { landingMode, showLanding } from './ui/landing.js';
 
 // Game objects for Three.js setup
@@ -36,7 +37,7 @@ function init() {
 function setupScene() {
     // Create scene
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x87ceeb); // Sky blue
+    scene.background = new THREE.Color(SKY_COLOR); // Sky blue
     
     // Create camera with wider field of view
     camera = new THREE.PerspectiveCamera(
@@ -60,50 +61,15 @@ function setupScene() {
     container.appendChild(renderer.domElement);
     
     // Add lights
-    addLights();
-}
-
-/**
- * Add lights to the scene
- */
-function addLights() {
-    // Ambient light for general illumination
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-    scene.add(ambientLight);
-    
-    // Directional light for shadows and more dramatic lighting
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    directionalLight.position.set(10, 20, 10);
-    directionalLight.castShadow = true;
-    
-    // Improved shadow settings
-    directionalLight.shadow.mapSize.width = 2048;
-    directionalLight.shadow.mapSize.height = 2048;
-    directionalLight.shadow.camera.near = 0.5;
-    directionalLight.shadow.camera.far = 50;
-    directionalLight.shadow.camera.left = -25;
-    directionalLight.shadow.camera.right = 25;
-    directionalLight.shadow.camera.top = 25;
-    directionalLight.shadow.camera.bottom = -25;
-    
-    shadowLight = directionalLight;
-    scene.add(directionalLight);
-    scene.add(directionalLight.target);
+    shadowLight = addLights(scene);
 }
 
 /**
  * Create game objects (ball, direction arrow)
  */
 function createGameObjects() {
-    // Create golf ball - 50% smaller
-    const ballGeometry = new THREE.SphereGeometry(0.1, 32, 32); // Changed from 0.2 to 0.1
-    const ballMaterial = new THREE.MeshStandardMaterial({ 
-        color: 0xffffff,
-        metalness: 0.2,
-        roughness: 0.3
-    });
-    ball = new THREE.Mesh(ballGeometry, ballMaterial);
-    ball.castShadow = true;
+    // Create golf ball
+    ball = createBallMesh();
     ball.position.set(0, 0.1, 0); // Adjusted y position for smaller ball
     scene.add(ball);
     

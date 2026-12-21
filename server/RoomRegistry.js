@@ -26,7 +26,10 @@ export class RoomRegistry {
             phase: 'lobby',
             captainId: null,
             captainLostAt: null,
-            lastUpdate: null
+            lastUpdate: null,
+            lastHole: null,
+            restBalls: new Map(),
+            lastCamera: null
         });
         this.connections.set(hostConnId, { code, role: 'host' });
         return code;
