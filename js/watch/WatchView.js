@@ -4,6 +4,7 @@ import * as Course from '../course.js';
 import * as Camera from '../camera.js';
 import { followShadowLight } from '../lighting.js';
 import { addSky } from '../sky.js';
+import { AdaptiveResolution } from '../adaptiveResolution.js';
 import { loadHole } from '../courses/courseStore.js';
 import { createCamera, setupRenderer, addLights, createBallMesh, createAimArrow, pointAimArrow } from '../sceneSetup.js';
 import { renderOverlay } from './overlay.js';
@@ -41,8 +42,8 @@ export class WatchView {
         this.overlay = null;
 
         const touch = isTouchDevice();
-        this.renderer = new THREE.WebGLRenderer({ antialias: !touch });
-        this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, touch ? TOUCH_PIXEL_RATIO : DESKTOP_PIXEL_RATIO));
+        this.renderer = new THREE.WebGLRenderer({ antialias: !touch, powerPreference: 'high-performance' });
+        this.resolution = new AdaptiveResolution(this.renderer, Math.min(globalThis.devicePixelRatio || 1, touch ? TOUCH_PIXEL_RATIO : DESKTOP_PIXEL_RATIO));
         setupRenderer(this.renderer, { shadows: !touch });
         this.renderer.domElement.className = 'watch-canvas';
         container.appendChild(this.renderer.domElement);
@@ -133,6 +134,8 @@ export class WatchView {
 
         const focus = positions.get(this.followingId) ?? positions.get(this.model.update?.turnPlayerId) ?? { x: 0, y: 0, z: 0 };
         followShadowLight(this.shadowLight, focus);
+        Course.setClearing(focus);
+        this.resolution.tick(now);
         this.renderer.render(this.scene, this.camera);
     }
 

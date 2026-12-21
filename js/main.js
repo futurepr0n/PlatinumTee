@@ -5,6 +5,7 @@ import { GameManager } from './gameManager.js';
 import * as GameState from './gameState.js';
 import { createCamera, setupRenderer, addLights, createBallMesh, createAimArrow } from './sceneSetup.js';
 import { addSky } from './sky.js';
+import { AdaptiveResolution } from './adaptiveResolution.js';
 import { findCourse, loadHole } from './courses/courseStore.js';
 import { landingMode, roundFrom } from './ui/landing.js';
 
@@ -34,7 +35,8 @@ async function init() {
     document.body.classList.toggle('hosting', landingMode(window.location.search) === 'host');
     document.getElementById('game-credit').hidden = !realHoles;
     loading.hidden = true;
-    new GameManager(scene, camera, renderer, ball, directionArrow, shadowLight, realHoles).start();
+    new GameManager(scene, camera, renderer, ball, directionArrow, shadowLight, realHoles,
+        new AdaptiveResolution(renderer, Math.min(window.devicePixelRatio || 1, 2))).start();
 }
 
 /**
@@ -66,8 +68,7 @@ function setupScene() {
     camera.position.set(0, 8, 12);
     camera.lookAt(0, 0, -5);
 
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
     setupRenderer(renderer);
     document.getElementById('container').appendChild(renderer.domElement);

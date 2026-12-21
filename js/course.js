@@ -352,6 +352,14 @@ function getAimPoint(from, pin) {
     return realHole ? realHole.aimPointFrom(from) : pin;
 }
 
+/**
+ * Keeps long grass from hiding the ball
+ * @param {Object} position - {x, z} of the ball in play
+ */
+function setClearing(position) {
+    view?.setClearing(position);
+}
+
 function isOutOfBounds(position) {
     return realHole ? realHole.isOutOfBounds(position) : outsideCourse(position);
 }
@@ -371,5 +379,6 @@ export {
     getBunkerZones,
     getAimPoint,
     isOutOfBounds,
+    setClearing,
     HOLE_RADIUS_VISUAL
 };

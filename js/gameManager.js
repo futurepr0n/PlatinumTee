@@ -27,7 +27,8 @@ export class GameManager {
     /**
      * @param {Map} [realHoles] - Hole number to HoleModel; generated holes are used when omitted
      */
-    constructor(scene, camera, renderer, ball, directionArrow, shadowLight = null, realHoles = null) {
+    constructor(scene, camera, renderer, ball, directionArrow, shadowLight = null, realHoles = null, resolution = null) {
+        this.resolution = resolution;
         this.realHoles = realHoles;
         this.scene = scene;
         this.camera = camera;
@@ -284,6 +285,8 @@ export class GameManager {
         }
         
         followShadowLight(this.shadowLight, this.ball.position);
+        Course.setClearing(this.ball.position);
+        this.resolution?.tick(performance.now());
         this.renderer.render(this.scene, this.camera);
     }
 

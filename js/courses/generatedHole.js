@@ -1,4 +1,5 @@
 // generatedHole.js - Gives a seeded layout the same shape as a real hole, so both draw the same way
+import { createRandom } from '../random.js';
 import { HeightGrid, circleRing } from './HoleModel.js';
 
 const HALF_WIDTH = 100;
@@ -46,7 +47,17 @@ export function generatedHole({ holePosition, trees, bunkers, seed = 0 }, height
         return Math.min(70, away * 0.09) * roll;
     });
 
+    const random = createRandom((seed ^ 0x5f3759df) >>> 0);
+    const farTrees = [];
+    for (let i = 0; i < 420; i++) {
+        const angle = random() * Math.PI * 2, out = 1.06 + random() * 0.9;
+        const x = Math.cos(angle) * out * bounds.maxX * 1.45, z = centreZ + Math.sin(angle) * out * (bounds.maxZ - bounds.minZ) * 0.72;
+        if (x > bounds.minX && x < bounds.maxX && z > bounds.minZ && z < bounds.maxZ) continue;
+        farTrees.push(x, z, 7 + random() * 6);
+    }
+
     return {
+        farTrees,
         theme: 'parkland',
         bounds,
         grid: new HeightGrid({ minX: bounds.minX, minZ: bounds.minZ, columns, rows, spacing: SPACING, heights }),

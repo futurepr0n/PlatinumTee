@@ -4,6 +4,7 @@ import * as Course from '../course.js';
 import { createCamera, setupRenderer, addLights } from '../sceneSetup.js';
 import { followShadowLight } from '../lighting.js';
 import { addSky } from '../sky.js';
+import { AdaptiveResolution } from '../adaptiveResolution.js';
 
 const FLIGHT_SPEED = 9; // units per second
 const IDLE_BEFORE_FLIGHT_MS = 7000;
@@ -15,8 +16,8 @@ export class CourseStage {
         this.container = container;
         this.low = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
         this.still = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-        this.renderer = new THREE.WebGLRenderer({ antialias: !this.low });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.low ? 1.5 : 2));
+        this.renderer = new THREE.WebGLRenderer({ antialias: !this.low, powerPreference: 'high-performance' });
+        this.resolution = new AdaptiveResolution(this.renderer, Math.min(window.devicePixelRatio || 1, this.low ? 1.5 : 2));
         setupRenderer(this.renderer, { shadows: !this.low });
         container.appendChild(this.renderer.domElement);
         this.scene = new THREE.Scene();
@@ -104,6 +105,7 @@ export class CourseStage {
         this.camera.position.y = Math.max(this.camera.position.y, ground + 2);
         this.camera.lookAt(focus);
         followShadowLight(this.light, focus);
+        this.resolution.tick(now);
         this.renderer.render(this.scene, this.camera);
     }
 

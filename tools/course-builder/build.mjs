@@ -17,6 +17,8 @@ const MARGIN = { side: 55, behind: 35, beyond: 45 };
 const USER_AGENT = 'golf-course-builder/1.0';
 const TREE_CELL = 5; // units
 const TEE_CLEARANCE = 16;
+const FAR_TREE_REACH = 170;
+const FAR_TREE_CELL = 9;
 const LINE_CLEARANCE = 9;
 const FAR_PAD_DEGREES = 0.022; // about 2 km of scenery around the course
 const FAR_PIXELS = 256;
@@ -83,6 +85,7 @@ async function loadSources({ id, bbox, trees }) {
     return {
         osm: JSON.parse(osm),
         project,
+        covers: (x, y) => x > 5 && y > 5 && x < project(north, east)[0] - 5 && y < project(north, east)[1] - 5,
         elevation: sampler(readTiff(dem)),
         farElevation: sampler(readTiff(far), farBox),
         colour: naip ? sampler(readTiff(naip)) : null
@@ -303,6 +306,7 @@ function buildHole(course, features, sources, { tags, line }, number) {
         far: { minX: farStart[0], minZ: farStart[1], columns: FAR_CELLS, rows: FAR_CELLS, spacing: FAR_SPACING, step: FAR_STEP, data: farPacked.toString('base64') },
         seaLevel: round(-base / METRES_PER_UNIT - shift),
         areas: Object.fromEntries(Object.entries(local).map(([kind, list]) => [kind, list.map(rings => rings.map(ring => flat(ring)))])),
+        farTrees: plantFarTrees(sources, { minX, maxX, minZ, maxZ }, toWorld),
         paths: features.paths.map(p => p.map(toLocal)).filter(p => p.some(([x, z]) => x > minX && x < maxX && z > minZ && z < maxZ)).map(p => flat(p)),
         trees
     };
@@ -329,6 +333,25 @@ function plantTrees(course, features, sources, local, { minX, maxX, minZ, maxZ }
     const blocks = ([x, z]) => Math.hypot(x, z) < TEE_CLEARANCE
         || line.slice(1).some((to, i) => offSegment([x, z], line[i], to) < LINE_CLEARANCE);
     return trees.filter(tree => !blocks(tree)).flatMap(([x, z, h]) => [round(x), round(z), round(h)]);
+}
+
+/** Thinner cover on the land around the hole, only where the photo shows trees */
+function plantFarTrees(sources, { minX, maxX, minZ, maxZ }, toWorld) {
+    if (!sources.colour) return [];
+    let seed = 7;
+    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const trees = [];
+    for (let z = minZ - FAR_TREE_REACH; z < maxZ + FAR_TREE_REACH; z += FAR_TREE_CELL) {
+        for (let x = minX - FAR_TREE_REACH; x < maxX + FAR_TREE_REACH; x += FAR_TREE_CELL) {
+            const px = x + random() * FAR_TREE_CELL, pz = z + random() * FAR_TREE_CELL;
+            if (px > minX - 3 && px < maxX + 3 && pz > minZ - 3 && pz < maxZ + 3) continue;
+            const spot = toWorld(px, pz);
+            if (!sources.covers(...spot)) continue;
+            const { light, ndvi } = canopyAt(sources.colour, ...spot);
+            if (ndvi >= CANOPY.ndvi && light <= CANOPY.light) trees.push(round(px), round(pz), round(7 + random() * 5));
+        }
+    }
+    return trees;
 }
 
 function offSegment(p, a, b) {

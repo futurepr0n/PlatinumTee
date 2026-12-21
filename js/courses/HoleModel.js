@@ -87,6 +87,7 @@ export class HoleModel {
         this.areas = data.areas;
         this.paths = data.paths;
         this.trees = data.trees;
+        this.farTrees = data.farTrees;
         this.seaLevel = data.seaLevel;
         this.grid = HeightGrid.decode(data.heights, data.bounds);
         this.far = HeightGrid.decode(data.far);

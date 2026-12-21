@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { paintSurfaces } from './surfaceMask.js';
 import { themeOf } from './themes.js';
-import { treeGeometries } from './trees.js';
+import { treeShapes, leafMaterial, barkMaterial } from './trees.js';
+import { createGrass } from './grass.js';
+import { noiseUniform, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, WATER_FRAGMENT } from './groundShaders.js';
 
 export const CUP_LIFT = 0.012;
 const FAR_DROP = 7;
@@ -10,63 +12,6 @@ const SKIRT_DROP = 12;
 const FLAG_HEIGHT = 4;
 const SHADE_RADIUS = 4.5;
 const WATER_LIFT = 0.05;
-
-const GROUND_VERTEX = `
-varying vec2 vGround;
-varying vec2 vMaskUv;
-attribute float shade;
-varying float vShade;
-uniform vec4 uBounds;
-`;
-const NOISE = `
-float hash21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float noise2(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
-}
-float fbm(vec2 p) { return noise2(p) * 0.5 + noise2(p * 2.1 + 7.3) * 0.3 + noise2(p * 4.3 + 3.1) * 0.2; }
-`;
-const GROUND_FRAGMENT = `
-varying vec2 vGround;
-varying vec2 vMaskUv;
-varying float vShade;
-uniform sampler2D uMask;
-uniform vec3 uRough, uRoughDry, uFairway, uFairwayLight, uGreen, uSand;
-
-${NOISE}float stripe(float v) { return smoothstep(-0.25, 0.25, sin(v)); }
-
-vec3 groundColour() {
-    vec4 mask = texture2D(uMask, vMaskUv);
-    float away = length(vViewPosition);
-    float detail = 1.0 - smoothstep(25.0, 130.0, away);
-    float broad = fbm(vGround * 0.045);
-    float blades = noise2(vGround * 5.0) * 0.6 + noise2(vGround * 13.0) * 0.4;
-
-    vec3 rough = mix(uRough, uRoughDry, smoothstep(0.35, 0.75, broad));
-    rough *= 0.86 + 0.2 * fbm(vGround * 0.6) + detail * (blades - 0.5) * 0.5;
-
-    float mow = stripe((vGround.x * 0.82 + vGround.y * 0.57) * 0.9);
-    vec3 fairway = mix(uFairway, uFairwayLight, mow * 0.75 + (broad - 0.5) * 0.4);
-    fairway *= 0.97 + detail * (blades - 0.5) * 0.16;
-
-    float cross1 = stripe((vGround.x - vGround.y) * 1.7), cross2 = stripe((vGround.x + vGround.y) * 1.7);
-    vec3 green = uGreen * (0.95 + 0.04 * cross1 + 0.04 * cross2 + detail * (blades - 0.5) * 0.05);
-
-    vec3 sand = uSand * (0.93 + 0.1 * noise2(vGround * 1.3) + detail * (noise2(vGround * 16.0) - 0.5) * 0.12);
-    vec3 path = vec3(0.62, 0.59, 0.53) * (0.94 + 0.1 * noise2(vGround * 3.0));
-
-    float ragged = (noise2(vGround * 1.8) - 0.5) * 0.22;
-    vec3 colour = mix(rough, path, smoothstep(0.4, 0.6, mask.a));
-    colour = mix(colour, fairway, smoothstep(0.44, 0.56, mask.r));
-    colour = mix(colour, uFairwayLight * 0.96, smoothstep(0.06, 0.14, mask.g));
-    colour = mix(colour, green, smoothstep(0.46, 0.54, mask.g));
-    float lip = smoothstep(0.12, 0.42, mask.b + ragged * 0.6) * (1.0 - smoothstep(0.42, 0.62, mask.b));
-    colour = mix(colour, sand, smoothstep(0.42, 0.52, mask.b + ragged * 0.4));
-    colour *= 1.0 - 0.4 * lip;
-    return colour * (1.0 - vShade);
-}
-`;
 
 /** Rows of a height grid as a mesh; the diagonal matches HeightGrid.at */
 function gridGeometry(xs, zs, heightAt) {
@@ -125,10 +70,13 @@ export class HoleView {
         this.theme = themeOf(hole.theme);
         this.group = new THREE.Group();
         this.group.name = 'hole';
+        this.time = { value: 0 };
+        this.clearing = { value: new THREE.Vector2(0, 0) };
         this.addGround();
         this.addSurroundings();
         this.addWater();
         this.addTrees();
+        if (!low) this.addGrass();
         this.addPin();
         scene.add(this.group);
     }
@@ -171,6 +119,7 @@ export class HoleView {
         const colour = value => ({ value: new THREE.Color(value) });
         const uniforms = {
             uMask: { value: this.mask },
+            uNoise: noiseUniform(),
             uBounds: { value: new THREE.Vector4(minX, minZ, maxX - minX, maxZ - minZ) },
             uRough: colour(theme.rough),
             uRoughDry: colour(theme.roughDry),
@@ -186,9 +135,12 @@ export class HoleView {
 vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade = shade;`);
             shader.fragmentShader = shader.fragmentShader
                 .replace('void main() {', `${GROUND_FRAGMENT}\nvoid main() {`)
-                .replace('#include <color_fragment>', 'diffuseColor.rgb = groundColour();');
+                .replace('#include <color_fragment>', 'diffuseColor.rgb = groundColour();')
+                .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = bumpNormal(normal);');
         };
-        this.add('ground', new THREE.Mesh(geometry, material)).receiveShadow = true;
+        const ground = this.add('ground', new THREE.Mesh(geometry, material));
+        ground.receiveShadow = true;
+        ground.onBeforeRender = () => { this.time.value = performance.now() / 1000 % 3600; };
     }
 
     addSurroundings() {
@@ -203,6 +155,7 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         const geometry = gridGeometry(xs, zs, (x, z) => onEdge(x, z) ? this.hole.heightAt(x, z) - 0.15 : far.at(x, z) - (inside(x, z) ? FAR_DROP : 0));
         const material = new THREE.MeshStandardMaterial({ color: this.theme.far, roughness: 1 });
         material.onBeforeCompile = shader => {
+            shader.uniforms.uNoise = noiseUniform();
             shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
                 .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;');
             shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec2 vGround;\n${NOISE}\nvoid main() {`)
@@ -217,7 +170,28 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
     }
 
     waterMaterial() {
-        return this.water ??= new THREE.MeshStandardMaterial({ color: 0x2b5f78, roughness: 0.18, metalness: 0.35 });
+        if (this.water) return this.water;
+        this.water = new THREE.MeshStandardMaterial({ color: 0x2f6a80, roughness: 0.16, metalness: 0.25 });
+        this.water.onBeforeCompile = shader => {
+            shader.uniforms.uTime = this.time;
+            shader.uniforms.uNoise = noiseUniform();
+            shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xz;');
+            shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${WATER_FRAGMENT}\nvoid main() {`)
+                .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = rippled(normal, length(vViewPosition));');
+        };
+        return this.water;
+    }
+
+    addGrass() {
+        const { grid, bounds } = this.hole;
+        this.grass = createGrass({ grid, bounds, mask: this.mask, theme: this.theme, time: this.time, clearing: this.clearing });
+        this.add('grass', this.grass.mesh);
+    }
+
+    /** Keeps the grass short around the ball */
+    setClearing({ x, z }) {
+        this.clearing.value.set(x, z);
     }
 
     addWater() {
@@ -232,36 +206,36 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
     }
 
     addTrees() {
-        const { trees } = this.hole;
-        const count = trees.length / 3;
-        if (!count) return;
-        const variants = treeGeometries(this.theme.tree, this.low);
-        const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
-        // Thin out trees right in front of the camera, so they never hide the ball
-        material.onBeforeCompile = shader => {
-            shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-float nearFade = smoothstep(9.0, 15.0, length(vViewPosition));
-if (nearFade < fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453)) discard;`);
-        };
-        const placed = variants.map(() => []);
-        for (let i = 0; i < count; i++) placed[(i * 7 + Math.floor(Math.abs(trees[i * 3]) * 10)) % variants.length].push(i);
-        const dummy = new THREE.Object3D(), tint = new THREE.Color();
-        placed.forEach((members, v) => {
-            if (!members.length) return;
-            const mesh = this.add('trees', new THREE.InstancedMesh(variants[v], material, members.length));
-            members.forEach((i, slot) => {
-                const [x, z, height] = [trees[i * 3], trees[i * 3 + 1], trees[i * 3 + 2]];
-                const spin = (x * 12.9898 + z * 78.233) % (Math.PI * 2);
-                dummy.position.set(x, this.hole.heightAt(x, z) - 0.2, z);
-                dummy.rotation.set(0, spin, 0);
-                dummy.scale.set(height * (0.9 + 0.2 * Math.abs(Math.sin(spin * 3))), height, height * (0.9 + 0.2 * Math.abs(Math.cos(spin * 5))));
-                dummy.updateMatrix();
-                mesh.setMatrixAt(slot, dummy.matrix);
-                mesh.setColorAt(slot, tint.setScalar(0.82 + 0.36 * Math.abs(Math.sin(i * 1.7))));
+        const leaves = new Map(), bark = new Map();
+        const remember = (map, key, make) => map.get(key) ?? map.set(key, make()).get(key);
+        const plant = (trees, heightAt, near) => {
+            const shapes = treeShapes(this.theme.tree, this.low || !near);
+            const placed = shapes.map(() => []);
+            for (let i = 0; i < trees.length; i += 3) placed[Math.floor(Math.abs(trees[i] * 7.3 + trees[i + 1] * 3.1)) % shapes.length].push(i);
+            const dummy = new THREE.Object3D(), tint = new THREE.Color();
+            placed.forEach((members, v) => {
+                if (!members.length) return;
+                const shape = shapes[v];
+                const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => leafMaterial(shape.texture, this.time)), members.length));
+                const trunk = this.add('trees', new THREE.InstancedMesh(shape.wood, remember(bark, shape.bark, () => barkMaterial(shape.bark)), members.length));
+                members.forEach((i, slot) => {
+                    const [x, z, height] = [trees[i], trees[i + 1], trees[i + 2]];
+                    const spin = Math.abs(x * 12.9898 + z * 78.233) % (Math.PI * 2);
+                    dummy.position.set(x, heightAt(x, z) - 0.1, z);
+                    dummy.rotation.set(Math.sin(spin * 7) * 0.04, spin, Math.cos(spin * 5) * 0.04);
+                    dummy.scale.set(height * (0.9 + 0.25 * Math.abs(Math.sin(spin * 3))), height, height * (0.9 + 0.25 * Math.abs(Math.cos(spin * 5))));
+                    dummy.updateMatrix();
+                    crown.setMatrixAt(slot, dummy.matrix);
+                    trunk.setMatrixAt(slot, dummy.matrix);
+                    const age = Math.abs(Math.sin(spin * 11));
+                    crown.setColorAt(slot, tint.setRGB(0.88 + 0.3 * age, 0.9 + 0.2 * age, 0.86 + 0.12 * age));
+                });
+                crown.castShadow = trunk.castShadow = near && !this.low;
+                crown.frustumCulled = trunk.frustumCulled = false;
             });
-            mesh.castShadow = !this.low;
-            mesh.frustumCulled = false;
-        });
+        };
+        plant(this.hole.trees, (x, z) => this.hole.heightAt(x, z), true);
+        if (!this.low) plant(this.hole.farTrees ?? [], (x, z) => this.hole.far.at(x, z), false);
     }
 
     addPin() {
@@ -293,7 +267,8 @@ if (nearFade < fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 4
             if (object.material) materials.add(object.material);
             object.dispose?.();
         });
-        materials.forEach(material => material.dispose());
+        materials.forEach(material => material.dispose()); // Foliage textures are shared too
         this.mask.dispose();
+        this.grass?.dispose();
     }
 }
