@@ -5,10 +5,12 @@ import * as THREE from 'three';
 import { YARDS_TO_UNITS } from './physics.js';
 import logger from './utils/logger.js'; // Import logger
 import { disposeObject } from './utils/dispose.js';
+import { createRandom, randomSeed } from './random.js';
 
 // Course elements collections
 let ground = null;
 let hills = [];
+let hillMeshes = [];
 let trees = [];
 let bunkers = [];
 let bunkerZones = [];
@@ -116,7 +118,7 @@ function initCourse(sceneRef) {
 }
 
 /**
- * Creates the basic course elements (ground, hills)
+ * Creates the basic course elements (ground); hills are rebuilt with each hole
  */
 function createBasicCourse() {
     if (!scene) {
@@ -134,50 +136,54 @@ function createBasicCourse() {
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
-    
-    // Create terrain with hills
-    createTerrain();
 }
 
 /**
- * Creates hills and terrain features
+ * Generates hill data for collision detection and rendering
+ * @param {Function} random - Source of numbers in [0, 1)
+ * @returns {Array} Hill data
  */
-function createTerrain() {
-    hills = [];
-    
-    // Add more hills for visual interest and gameplay
+function generateHillLayout(random) {
+    const layout = [];
     for (let i = 0; i < NUMBER_OF_HILLS; i++) {
-        // Create hill with more complex geometry for better collision
-        const hillGeometry = new THREE.SphereGeometry(HILL_RADIUS, HILL_SEGMENTS_WIDTH, HILL_SEGMENTS_HEIGHT, 0, Math.PI * 2, 0, Math.PI / 2);
-        const hillMaterial = new THREE.MeshStandardMaterial({
-            color: GROUND_COLOR, // Use ground color for hills
-            side: THREE.DoubleSide,
-            flatShading: true
-        });
-        const hill = new THREE.Mesh(hillGeometry, hillMaterial);
-        
-        // Flatten the hill
-        hill.scale.y = HILL_FLATTEN_FACTOR;
-        
-        // Position randomly, avoiding the tee area
-        hill.position.x = (Math.random() - 0.5) * HILL_X_SPREAD;
-        hill.position.y = HILL_Y_POSITION; // Partially buried in the ground
-        hill.position.z = -Math.random() * HILL_Z_SPREAD - HILL_Z_OFFSET; // Start at least 50 units away from tee
-        
-        // Store hill data for collision detection
-        const hillData = {
-            position: { 
-                x: hill.position.x, 
-                y: hill.position.y, 
-                z: hill.position.z 
+        layout.push({
+            position: {
+                x: (random() - 0.5) * HILL_X_SPREAD,
+                y: HILL_Y_POSITION, // Partially buried in the ground
+                z: -random() * HILL_Z_SPREAD - HILL_Z_OFFSET // Start at least 50 units away from tee
             },
             radius: HILL_RADIUS,
-            scaleY: hill.scale.y
-        };
-        
-        hills.push(hillData);
+            scaleY: HILL_FLATTEN_FACTOR
+        });
+    }
+    return layout;
+}
+
+/**
+ * Replaces the hills with the given layout
+ * @param {Array} hillLayout - Hill data from generateHillLayout
+ */
+function createTerrain(hillLayout) {
+    clearHills();
+    hills = hillLayout;
+    
+    const decor = getSharedDecor();
+    for (const hillData of hills) {
+        const hill = new THREE.Mesh(decor.hillGeometry, decor.hillMaterial);
+        hill.scale.y = hillData.scaleY; // Flatten the hill
+        hill.position.set(hillData.position.x, hillData.position.y, hillData.position.z);
+        hillMeshes.push(hill);
         scene.add(hill);
     }
+}
+
+/**
+ * Removes hill meshes (their geometry and material are shared) and hill data
+ */
+function clearHills() {
+    hillMeshes.forEach(mesh => scene.remove(mesh));
+    hillMeshes = [];
+    hills = [];
 }
 
 /**
@@ -185,8 +191,9 @@ function createTerrain() {
  * @param {Object} holePosition - {x, z} position for the hole
  * @param {number} holePar - Par value for the hole
  * @param {number} holeDistance - Distance in yards
+ * @param {Object} [decorLayout] - Trees and bunkers from generateDecorLayout; random when omitted
  */
-function createHole(holePosition, holePar, holeDistance) {
+function createHole(holePosition, holePar, holeDistance, decorLayout) {
     if (!scene) {
         logger.error("Course module not initialized with scene");
         return;
@@ -239,7 +246,7 @@ function createHole(holePosition, holePar, holeDistance) {
     scene.add(flag);
     
     // Add decorative elements around the course
-    addDecorativeElements(holePosition);
+    addDecorativeElements(holePosition, decorLayout);
     
     // DEBUG: Log hole creation
     logger.info(`Hole created at (${holePosition.x.toFixed(2)}, ${holePosition.z.toFixed(2)}) with terrain height ${holeTerrainHeight.toFixed(2)}`);
@@ -254,15 +261,30 @@ function createHole(holePosition, holePar, holeDistance) {
 /**
  * Adds trees, bunkers and other decorative elements to the course
  * @param {Object} holePosition - Position of the hole
+ * @param {Object} [decorLayout] - Trees and bunkers from generateDecorLayout
  */
-function addDecorativeElements(holePosition) {
+function addDecorativeElements(holePosition, decorLayout = generateDecorLayout(holePosition, Math.random)) {
     // Clear existing elements
     clearDecorativeElements();
     
+    decorLayout.trees.forEach(({ x, z }) => createTree(x, z));
+    decorLayout.bunkers.forEach(({ x, z, size }) => createBunker(x, z, size));
+}
+
+/**
+ * Picks tree and bunker positions for a hole
+ * @param {Object} holePosition - Position of the hole
+ * @param {Function} random - Source of numbers in [0, 1)
+ * @returns {Object} { trees: [{x, z}], bunkers: [{x, z, size}] }
+ */
+function generateDecorLayout(holePosition, random) {
+    const trees = [];
+    const bunkers = [];
+    
     // Place trees around the course, but not on the direct line to the hole
     for (let i = 0; i < NUMBER_OF_TREES; i++) {
-        const xPos = (Math.random() - 0.5) * TREE_X_SPREAD;
-        const zPos = -Math.random() * TREE_Z_SPREAD;
+        const xPos = (random() - 0.5) * TREE_X_SPREAD;
+        const zPos = -random() * TREE_Z_SPREAD;
         
         // Avoid placing trees directly in the path to the hole
         const distanceToHolePath = distancePointToLine(
@@ -272,27 +294,29 @@ function addDecorativeElements(holePosition) {
         );
         
         // Only add trees that aren't directly on the fairway
-        if (distanceToHolePath > TREE_PATH_TOLERANCE || Math.random() > RANDOM_TREE_CHANCE) {
-            createTree(xPos, zPos);
+        if (distanceToHolePath > TREE_PATH_TOLERANCE || random() > RANDOM_TREE_CHANCE) {
+            trees.push({ x: xPos, z: zPos });
         }
     }
     
     // Add bunkers, more strategically placed around the hole
     for (let i = 0; i < NUMBER_OF_BUNKERS; i++) {
-        if (Math.random() < BUNKER_NEAR_GREEN_CHANCE) {
+        if (random() < BUNKER_NEAR_GREEN_CHANCE) {
             // Place bunkers near the green
-            const distToHole = Math.random() * BUNKER_DIST_FROM_HOLE_RANGE + BUNKER_DIST_FROM_HOLE_OFFSET;
-            const angle = Math.random() * Math.PI * 2;
+            const distToHole = random() * BUNKER_DIST_FROM_HOLE_RANGE + BUNKER_DIST_FROM_HOLE_OFFSET;
+            const angle = random() * Math.PI * 2;
             const bunkerX = holePosition.x + Math.cos(angle) * distToHole;
             const bunkerZ = holePosition.z + Math.sin(angle) * distToHole;
-            createBunker(bunkerX, bunkerZ, BUNKER_MIN_SIZE + (Math.random() * BUNKER_SIZE_RANGE));
+            bunkers.push({ x: bunkerX, z: bunkerZ, size: BUNKER_MIN_SIZE + (random() * BUNKER_SIZE_RANGE) });
         } else {
             // Place bunkers along the fairway
-            const xPos = (Math.random() - 0.5) * BUNKER_FAIRWAY_X_SPREAD;
-            const zPos = -BUNKER_FAIRWAY_Z_OFFSET - Math.random() * (holePosition.z + BUNKER_FAIRWAY_Z_OFFSET); // Between tee and hole
-            createBunker(xPos, zPos, BUNKER_MIN_SIZE + (Math.random() * BUNKER_SIZE_RANGE));
+            const xPos = (random() - 0.5) * BUNKER_FAIRWAY_X_SPREAD;
+            const zPos = -BUNKER_FAIRWAY_Z_OFFSET - random() * (holePosition.z + BUNKER_FAIRWAY_Z_OFFSET); // Between tee and hole
+            bunkers.push({ x: xPos, z: zPos, size: BUNKER_MIN_SIZE + (random() * BUNKER_SIZE_RANGE) });
         }
     }
+    
+    return { trees, bunkers };
 }
 
 let sharedDecor = null;
@@ -305,7 +329,13 @@ function getSharedDecor() {
             foliageGeometry: new THREE.ConeGeometry(FOLIAGE_RADIUS, FOLIAGE_HEIGHT, FOLIAGE_SEGMENTS),
             foliageMaterial: new THREE.MeshStandardMaterial({ color: FOLIAGE_COLOR }),
             bunkerGeometry: new THREE.CircleGeometry(1, 32),
-            bunkerMaterial: new THREE.MeshStandardMaterial({ color: BUNKER_COLOR })
+            bunkerMaterial: new THREE.MeshStandardMaterial({ color: BUNKER_COLOR }),
+            hillGeometry: new THREE.SphereGeometry(HILL_RADIUS, HILL_SEGMENTS_WIDTH, HILL_SEGMENTS_HEIGHT, 0, Math.PI * 2, 0, Math.PI / 2),
+            hillMaterial: new THREE.MeshStandardMaterial({
+                color: GROUND_COLOR, // Use ground color for hills
+                side: THREE.DoubleSide,
+                flatShading: true
+            })
         };
     }
     return sharedDecor;
@@ -382,6 +412,7 @@ function clearDecorativeElements() {
 function clearCourse() {
     // Clear decorative elements
     clearDecorativeElements();
+    clearHills();
     
     // Clear hole elements
     [hole, flagpole, flag, green, ground].forEach(object => disposeObject(scene, object));
@@ -394,24 +425,47 @@ function clearCourse() {
 }
 
 /**
- * Generate a new hole with random parameters
- * @returns {Object} Hole data
+ * Generate a new hole; the same seed always builds the same hole
+ * @param {number} [seed] - Unsigned 32-bit seed; a fresh one is drawn when omitted
+ * @returns {Object} Hole data, including the seed used
  */
-function generateNewHole() {
+function generateNewHole(seed = randomSeed()) {
+    if (!scene) {
+        logger.error("Course module not initialized with scene");
+        return;
+    }
+    
+    const layout = generateHoleLayout(seed);
+    
+    // Hills first: hole, tree and bunker heights depend on the terrain
+    createTerrain(layout.hills);
+    const holeData = createHole(layout.holePosition, layout.par, layout.distance, layout);
+    
+    return { ...holeData, seed };
+}
+
+/**
+ * Pure hole layout from a seed: par, distance, hole position, hills, trees and bunkers
+ * @param {number} seed - Unsigned 32-bit seed
+ * @returns {Object} Layout data
+ */
+function generateHoleLayout(seed) {
+    const random = createRandom(seed);
+    
     // Generate random par (3, 4, or 5)
-    const holePar = PAR_OPTIONS[Math.floor(Math.random() * PAR_OPTIONS.length)];
+    const holePar = PAR_OPTIONS[Math.floor(random() * PAR_OPTIONS.length)];
     
     // Generate distance based on par
     let holeDistance;
     switch(holePar) {
         case 3:
-            holeDistance = Math.floor(Math.random() * (PAR3_MAX_DISTANCE - PAR3_MIN_DISTANCE) + PAR3_MIN_DISTANCE); // 100-250 yards
+            holeDistance = Math.floor(random() * (PAR3_MAX_DISTANCE - PAR3_MIN_DISTANCE) + PAR3_MIN_DISTANCE); // 100-250 yards
             break;
         case 4:
-            holeDistance = Math.floor(Math.random() * (PAR4_MAX_DISTANCE - PAR4_MIN_DISTANCE) + PAR4_MIN_DISTANCE); // 250-470 yards
+            holeDistance = Math.floor(random() * (PAR4_MAX_DISTANCE - PAR4_MIN_DISTANCE) + PAR4_MIN_DISTANCE); // 250-470 yards
             break;
         case 5:
-            holeDistance = Math.floor(Math.random() * (PAR5_MAX_DISTANCE - PAR5_MIN_DISTANCE) + PAR5_MIN_DISTANCE); // 470-650 yards
+            holeDistance = Math.floor(random() * (PAR5_MAX_DISTANCE - PAR5_MIN_DISTANCE) + PAR5_MIN_DISTANCE); // 470-650 yards
             break;
     }
     
@@ -419,7 +473,7 @@ function generateNewHole() {
     const holeDistanceUnits = holeDistance * YARDS_TO_UNITS;
     
     // Add some randomness to hole position (slight left/right variance)
-    const xVariance = (Math.random() - 0.5) * HOLE_X_VARIANCE_SPREAD; // +/- 5 units left/right
+    const xVariance = (random() - 0.5) * HOLE_X_VARIANCE_SPREAD; // +/- 5 units left/right
     
     // Set hole position
     const holePosition = {
@@ -427,10 +481,14 @@ function generateNewHole() {
         z: -holeDistanceUnits
     };
     
-    // Create the hole
-    const holeData = createHole(holePosition, holePar, holeDistance);
-    
-    return holeData;
+    return {
+        seed,
+        par: holePar,
+        distance: holeDistance,
+        holePosition,
+        hills: generateHillLayout(random),
+        ...generateDecorLayout(holePosition, random)
+    };
 }
 
 /**
@@ -522,6 +580,7 @@ export {
     createBasicCourse,
     createHole,
     generateNewHole,
+    generateHoleLayout,
     clearCourse,
     getTerrainHeightAt,
     hillHeightAt,
