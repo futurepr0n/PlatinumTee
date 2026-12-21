@@ -1,13 +1,31 @@
-// sceneSetup.js - Sky, lights and ball meshes shared by the game and the watch view
+// sceneSetup.js - Camera, renderer, lights and ball meshes shared by the game and the watch view
 
 import * as THREE from 'three';
 
-const SKY_COLOR = 0x87ceeb;
+const SHADOW_REACH = 48;
+const VIEW_DISTANCE = 2500;
 const BALL_RADIUS = 0.1;
 const AIM_GUIDE_LENGTH = 30;
 const AIM_START = 0.3;
 const AIM_SHAFT_LENGTH = 2;
 const AIM_HEAD_LENGTH = 1.8;
+
+/**
+ * Creates the camera every 3D view uses
+ */
+function createCamera(aspect = 1) {
+    return new THREE.PerspectiveCamera(60, aspect, 0.2, VIEW_DISTANCE);
+}
+
+/**
+ * Film-like tone mapping and soft shadows, the same on every screen
+ */
+function setupRenderer(renderer, { shadows = true } = {}) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = shadows;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+}
 
 /**
  * Adds the ambient and shadow-casting lights
@@ -16,25 +34,20 @@ const AIM_HEAD_LENGTH = 1.8;
  * @returns {Object} The directional light, for followShadowLight
  */
 function addLights(scene, { shadows = true } = {}) {
-    // Ambient light for general illumination
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-    scene.add(ambientLight);
-    
-    // Directional light for shadows and more dramatic lighting
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    directionalLight.position.set(10, 20, 10);
+    scene.add(new THREE.HemisphereLight(0xcfe4f7, 0x5a6b3a, 1.5));
+
+    const directionalLight = new THREE.DirectionalLight(0xfff0d6, 2.6);
+    directionalLight.position.set(52, 62, 58);
     directionalLight.castShadow = shadows;
-    
-    // Improved shadow settings
-    directionalLight.shadow.mapSize.width = 2048;
-    directionalLight.shadow.mapSize.height = 2048;
-    directionalLight.shadow.camera.near = 0.5;
-    directionalLight.shadow.camera.far = 50;
-    directionalLight.shadow.camera.left = -25;
-    directionalLight.shadow.camera.right = 25;
-    directionalLight.shadow.camera.top = 25;
-    directionalLight.shadow.camera.bottom = -25;
-    
+    directionalLight.shadow.mapSize.set(2048, 2048);
+    directionalLight.shadow.bias = -0.0006;
+    directionalLight.shadow.normalBias = 0.06;
+    const shadowCamera = directionalLight.shadow.camera;
+    shadowCamera.near = 1;
+    shadowCamera.far = 220;
+    shadowCamera.left = shadowCamera.bottom = -SHADOW_REACH;
+    shadowCamera.right = shadowCamera.top = SHADOW_REACH;
+
     scene.add(directionalLight);
     scene.add(directionalLight.target);
     return directionalLight;
@@ -67,6 +80,8 @@ function createAimArrow({ guide = false } = {}) {
         color: 0xff0000, 
         transparent: true, 
         opacity: 0.9,
+        depthTest: false, // Stays visible where the ground rises in front of the ball
+        fog: false,
         emissive: 0xff0000,
         emissiveIntensity: 0.3
     });
@@ -74,6 +89,7 @@ function createAimArrow({ guide = false } = {}) {
     shaft.translate(0, -(AIM_START + AIM_SHAFT_LENGTH / 2), 0);
     const arrow = new THREE.Mesh(shaft, material);
     arrow.rotation.x = Math.PI / 2;
+    arrow.renderOrder = 5;
     const head = new THREE.Mesh(new THREE.ConeGeometry(0.6, AIM_HEAD_LENGTH, 12), material);
     head.rotation.x = Math.PI; // Cones point up +y; the shot goes along -y
     head.position.y = -(AIM_START + AIM_SHAFT_LENGTH + AIM_HEAD_LENGTH / 2);
@@ -92,8 +108,8 @@ function createAimArrow({ guide = false } = {}) {
  * @param {number} direction - Degrees, 0 = straight down the -z fairway, positive = right
  */
 function pointAimArrow(arrow, position, direction) {
-    arrow.position.set(position.x, 0.3, position.z);
+    arrow.position.set(position.x, position.y + 0.2, position.z);
     arrow.rotation.z = direction * Math.PI / 180;
 }
 
-export { SKY_COLOR, addLights, createBallMesh, createAimArrow, pointAimArrow };
+export { createCamera, setupRenderer, addLights, createBallMesh, createAimArrow, pointAimArrow };

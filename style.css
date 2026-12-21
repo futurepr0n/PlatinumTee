@@ -373,62 +373,64 @@ button {
     display: none;
 }
 
-#landing {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    padding: 24px;
-    background: #0e2a1c;
-    color: #fff;
+/* In-round display: one glass style for every readout */
+body {
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
 }
-
-#landing[hidden] {
-    display: none;
+#status, #wind-info, #hole-info, #shot-power-info, #club-select, #info {
+    background: rgba(12, 24, 18, 0.66);
+    color: #f4f6ef;
+    border: 1px solid rgba(244, 246, 239, 0.16);
+    border-radius: 12px;
+    box-shadow: none;
+    backdrop-filter: blur(12px);
+    font-weight: 600;
 }
-
-#landing .landing-options {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    width: min(360px, 100%);
+#info {
+    left: 50%;
+    right: auto;
+    top: 64px;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(560px, calc(100% - 48px));
+    padding: 8px 16px;
+    font-size: 14px;
 }
-
-#landing.join-first #landing-join {
-    order: -1;
+#club-select {
+    padding: 5px;
 }
-
-#landing .landing-option {
-    padding: 14px;
-    font-size: 1.1rem;
+.club-item {
+    border-radius: 8px;
+}
+#club-select .club-item.selected, #club-select .club-item.active, #control-mode-switcher .control-mode-btn.active {
+    background: #d8f26e;
+    color: #17230f;
+}
+#shot-power-info {
+    left: 10px;
+    top: 10px;
+}
+#swing-btn, #power-btn, #accuracy-btn, #next-hole-btn {
+    padding: 13px 28px;
+    border-radius: 12px;
+    background: #d8f26e;
+    color: #17230f;
+}
+#control-mode-switcher {
+    background: rgba(12, 24, 18, 0.66);
+    border: 1px solid rgba(244, 246, 239, 0.16);
+    border-radius: 12px;
+}
+.meter {
+    height: 34px;
     border-radius: 10px;
 }
-
-#landing-join {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    background: rgba(255, 255, 255, 0.08);
+#results {
+    background: rgba(12, 24, 18, 0.9);
+    color: #f4f6ef;
+    border-radius: 18px;
+    border: 1px solid rgba(244, 246, 239, 0.16);
 }
-
-#landing-join label {
-    width: 100%;
-    font-weight: 700;
-}
-
-#landing-join input {
-    flex: 1;
-    padding: 10px;
-    font-size: 1.1rem;
-    text-transform: uppercase;
-}
-
-#landing-error {
-    width: 100%;
-    margin: 0;
-    color: #fca5a5;
+@media (max-width: 1100px) {
+    #shot-power-info { top: 112px; }
 }

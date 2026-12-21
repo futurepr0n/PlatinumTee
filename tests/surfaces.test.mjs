@@ -9,7 +9,7 @@ function scene() {
     return { add() {}, remove() {} };
 }
 
-test('the course reports green around the hole, bunkers, and fairway elsewhere', () => {
+test('the course reports green around the hole, bunkers, a fairway down the middle and rough elsewhere', () => {
     Course.initCourse(scene());
     const realRandom = Math.random;
     let hole;
@@ -26,7 +26,8 @@ test('the course reports green around the hole, bunkers, and fairway elsewhere',
     const inBunker = zones.some(zone => Math.hypot(zone.x - greenX, zone.z - hole.position.z) <= (zone.radius ?? zone.size ?? 0) + 0.5);
     assert.ok(!inBunker, 'test point must not sit inside a bunker');
     assert.equal(terrain.getSurfaceAt(greenX, hole.position.z), 'green');
-    assert.equal(terrain.getSurfaceAt(60, 40), 'fairway');
+    assert.equal(terrain.getSurfaceAt(60, 40), 'rough');
+    assert.equal(terrain.getSurfaceAt(2, -90), 'fairway');
     const [zone] = Course.getBunkerZones();
     assert.equal(terrain.getSurfaceAt(zone.x, zone.z), 'bunker');
 });

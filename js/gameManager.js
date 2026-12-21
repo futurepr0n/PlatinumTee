@@ -15,8 +15,20 @@ import { HostSession } from './net/HostSession.js';
 import { LobbyPanel } from './ui/LobbyPanel.js';
 import logger from './utils/logger.js'; // Import logger
 
+const LIE_NAMES = {
+    green: 'On the green!',
+    fairway: 'On the fairway!',
+    rough: 'In the rough.',
+    bunker: 'In the bunker.',
+    water: 'In the water.'
+};
+
 export class GameManager {
-    constructor(scene, camera, renderer, ball, directionArrow, shadowLight = null) {
+    /**
+     * @param {Map} [realHoles] - Hole number to HoleModel; generated holes are used when omitted
+     */
+    constructor(scene, camera, renderer, ball, directionArrow, shadowLight = null, realHoles = null) {
+        this.realHoles = realHoles;
         this.scene = scene;
         this.camera = camera;
         this.renderer = renderer;
@@ -43,11 +55,9 @@ export class GameManager {
     start() {
         // Initialize modules
         Camera.initCamera(this.camera);
+        Camera.setGround(Course.getTerrainHeightAt);
         Course.initCourse(this.scene);
         UI.initUI();
-        
-        // Create basic course elements
-        Course.createBasicCourse();
         
         // Initialize game state after creating game objects
         GameState.initGameState(this.scene, this.ball, this.directionArrow);
@@ -88,7 +98,7 @@ export class GameManager {
 
         eventBus.on('outOfBounds', (data) => {
             if (data.strokes < MAX_STROKES_PER_HOLE) {
-                UI.showTemporaryMessage(`Out of bounds! Penalty stroke — now playing ${data.strokes + 1}.`);
+                UI.showTemporaryMessage(`${data.inWater ? 'In the water!' : 'Out of bounds!'} Penalty stroke — now playing ${data.strokes + 1}.`);
             }
         });
 
@@ -207,15 +217,14 @@ export class GameManager {
 
     handleShotComplete(distanceToHole, strokes) {
         const distanceYards = Math.round(distanceToHole / Physics.YARDS_TO_UNITS);
+        const surface = Course.getSurfaceAt(this.ball.position.x, this.ball.position.z);
         let message;
         if (distanceToHole < 1) {
             message = `So close! Tap in for ${strokes + 1}.`;
         } else if (distanceToHole < 3) {
             message = `Nice approach! ${distanceYards} yards from the hole.`;
-        } else if (distanceToHole < 20) {
-            message = `On the green! ${distanceYards} yards from the hole.`;
         } else {
-            message = `On the fairway! ${distanceYards} yards from the hole.`;
+            message = `${LIE_NAMES[surface]} ${distanceYards} yards from the hole.`;
         }
         UI.showTemporaryMessage(message);
     }
@@ -260,7 +269,8 @@ export class GameManager {
 
 
     generateNewHole() {
-        const holeData = Course.generateNewHole();
+        const real = this.realHoles?.get(GameState.getCurrentHole());
+        const holeData = real ? Course.showRealHole(real) : Course.generateNewHole();
         GameState.setHoleData(holeData);
         GameState.generateWind();
     }

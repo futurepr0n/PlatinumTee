@@ -273,6 +273,7 @@ export class HostSession {
 
         const hole = validateHole({
             seed: info.seed,
+            course: info.course,
             hole: info.currentHole,
             par: info.par,
             yards: info.distance,

@@ -13,8 +13,8 @@ test('shadow light keeps the same offset above the ball', () => {
 
     followShadowLight(light, { x: 5, y: 0.1, z: -300 });
 
-    assert.deepEqual([light.position.x, light.position.y, light.position.z], [15, 20, -290]);
-    assert.deepEqual([light.target.position.x, light.target.position.y, light.target.position.z], [5, 0, -300]);
+    assert.deepEqual([light.position.x, light.position.y, light.position.z], [57, 62.1, -242]);
+    assert.deepEqual([light.target.position.x, light.target.position.y, light.target.position.z], [5, 0.1, -300]);
     assert.equal(updated, 1);
 });
 

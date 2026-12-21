@@ -1,9 +1,10 @@
 // WatchMap.js - Top-down 2D fallback when WebGL is unavailable; same seed layout and samples
 import { generateHoleLayout } from '../course.js';
+import { fairwayRing } from '../courses/generatedHole.js';
+import { loadHole } from '../courses/courseStore.js';
 import { renderOverlay } from './overlay.js';
 
 const VIEW_HALF_WIDTH = 50;
-const FAIRWAY_WIDTH = 50;
 const MARGIN_UNITS = 25;
 const AIM_LINE_UNITS = 30;
 const COLORS = {
@@ -13,6 +14,7 @@ const COLORS = {
     tree: '#14532d',
     bunker: '#f5deb3',
     green: '#2e7d32',
+    water: '#2b6a8a',
     cup: '#000000',
     tee: '#e5e7eb',
     aim: '#ff0000'
@@ -41,8 +43,21 @@ export class WatchMap {
     }
 
     changed(kind) {
-        if (kind === 'hole') this.layout = generateHoleLayout(this.model.hole.seed);
+        if (kind === 'hole') this.loadLayout();
         if (kind === 'hole' || kind === 'update') this.overlay = renderOverlay(this.container, this.overlay, this.model);
+    }
+
+    loadLayout() {
+        const { hole } = this.model;
+        this.layout = null;
+        this.real = null;
+        if (!hole.course) {
+            this.layout = generateHoleLayout(hole.seed);
+            return;
+        }
+        loadHole(hole.course, hole.hole).then(real => {
+            if (this.model.hole.course === hole.course && this.model.hole.hole === hole.hole) this.real = real;
+        }).catch(error => console.error('Could not load the hole', error));
     }
 
     /**
@@ -73,7 +88,7 @@ export class WatchMap {
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
         ctx.fillStyle = COLORS.rough;
         ctx.fillRect(0, 0, width, height);
-        if (!this.layout) return;
+        if (!this.layout && !this.real) return;
 
         const map = this.projection(width, height);
         const circle = (x, z, radius, color) => {
@@ -83,20 +98,34 @@ export class WatchMap {
             ctx.fill();
         };
 
-        ctx.fillStyle = COLORS.fairway;
-        ctx.fillRect(map.x(-FAIRWAY_WIDTH / 2), 0, FAIRWAY_WIDTH * map.scale, height);
-        this.layout.hills.forEach(hill => circle(hill.position.x, hill.position.z, hill.radius * 0.6, COLORS.hill));
-        this.layout.bunkers.forEach(bunker => circle(bunker.x, bunker.z, bunker.size, COLORS.bunker));
-        circle(this.layout.holePosition.x, this.layout.holePosition.z, 14, COLORS.green);
-        circle(this.layout.holePosition.x, this.layout.holePosition.z, 0.6, COLORS.cup);
-        this.layout.trees.forEach(tree => circle(tree.x, tree.z, 1, COLORS.tree));
+        const area = (rings, color) => {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            for (const ring of rings) {
+                for (let i = 0; i < ring.length; i += 2) ctx[i ? 'lineTo' : 'moveTo'](map.x(ring[i]), map.y(ring[i + 1]));
+                ctx.closePath();
+            }
+            ctx.fill('evenodd');
+        };
+        const cup = this.real?.pin ?? this.layout.holePosition;
+        if (this.real) {
+            for (const kind of ['water', 'fairway', 'bunker', 'green']) this.real.areas[kind].forEach(rings => area(rings, COLORS[kind]));
+            for (let i = 0; i < this.real.trees.length; i += 3) circle(this.real.trees[i], this.real.trees[i + 1], 2, COLORS.tree);
+        } else {
+            area([fairwayRing(cup, this.model.hole.seed)], COLORS.fairway);
+            this.layout.hills.forEach(hill => circle(hill.position.x, hill.position.z, hill.radius * 0.6, COLORS.hill));
+            this.layout.bunkers.forEach(bunker => circle(bunker.x, bunker.z, bunker.size, COLORS.bunker));
+            circle(cup.x, cup.z, 14, COLORS.green);
+            this.layout.trees.forEach(tree => circle(tree.x, tree.z, 1.5, COLORS.tree));
+        }
+        circle(cup.x, cup.z, 0.6, COLORS.cup);
         circle(0, 0, 1.2, COLORS.tee);
 
         const positions = this.model.positions(performance.now());
         const aim = this.model.currentAim();
         const from = aim && positions.get(aim.playerId);
         if (from) {
-            const { holePosition } = this.model.hole;
+            const holePosition = this.real ? this.real.aimPointFrom(from) : this.model.hole.holePosition;
             const angle = Math.atan2(holePosition.x - from.x, from.z - holePosition.z) + aim.aim * Math.PI / 180;
             ctx.strokeStyle = COLORS.aim;
             ctx.lineWidth = 2;

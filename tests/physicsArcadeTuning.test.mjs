@@ -33,15 +33,15 @@ test('putter power remains player-controlled across the expanded green', () => {
     );
 
     assert.ok(Math.abs(softPutt.velocity.z) < Math.abs(firmPutt.velocity.z) * 0.4);
-    assert.ok(Math.abs(softPutt.velocity.z) < 0.08);
+    assert.ok(Math.abs(softPutt.velocity.z) < 0.09);
 });
 
-test('a putter cannot reach 30 yards, so it is no longer recommended there', () => {
+test('a full putt crosses a big green, and the putter is only suggested on the green', () => {
     const { yards } = travelYards(getClub('putter'), 1);
-    assert.ok(yards < 10);
-    assert.notEqual(recommendClub(30 * YARDS_TO_UNITS), 'putter');
-    assert.equal(recommendClub(7 * YARDS_TO_UNITS), 'putter');
-    assert.equal(recommendClub(8 * YARDS_TO_UNITS), 'sandWedge');
+    assert.ok(yards > 24 && yards < 30, `${yards}`);
+    assert.equal(recommendClub(20 * YARDS_TO_UNITS), 'putter');
+    assert.equal(recommendClub(20 * YARDS_TO_UNITS, 'rough'), 'sandWedge');
+    assert.equal(recommendClub(30 * YARDS_TO_UNITS), 'sandWedge');
 });
 
 test('committed travel table matches the current physics', () => {

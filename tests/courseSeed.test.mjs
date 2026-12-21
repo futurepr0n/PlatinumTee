@@ -74,8 +74,7 @@ test('a new hole replaces the previous hills instead of adding to them', () => {
     Course.initCourse(scene);
     Course.generateNewHole(1);
     Course.generateNewHole(2);
-    const hillMeshes = [...scene.objects].filter(o => o.geometry?.type === 'SphereGeometry');
-    assert.equal(hillMeshes.length, 8);
+    assert.equal(scene.objects.size, 1, 'one group holds the whole hole');
     assert.deepEqual(Course.getTerrainData().hills, Course.generateHoleLayout(2).hills);
 });
 

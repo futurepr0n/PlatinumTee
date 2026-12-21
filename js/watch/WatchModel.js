@@ -66,7 +66,7 @@ export class WatchModel {
 
     handleHole(hole) {
         if (!hole) return null;
-        const isNew = !this.hole || this.hole.seed !== hole.seed || this.hole.hole !== hole.hole;
+        const isNew = !this.hole || this.hole.seed !== hole.seed || this.hole.course !== hole.course || this.hole.hole !== hole.hole;
         if (isNew) {
             this.buffers.clear();
             this.camera = null;

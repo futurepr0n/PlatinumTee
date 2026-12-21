@@ -1,0 +1,202 @@
+{
+  "courses": [
+    {
+      "id": "cypress-bluff",
+      "name": "Cypress Bluff",
+      "location": "San Francisco, California",
+      "blurb": "Tight, tree-lined holes tumbling across a coastal hillside.",
+      "theme": "cypress",
+      "holes": [
+        {
+          "number": 1,
+          "par": 5,
+          "yards": 536
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 449
+        },
+        {
+          "number": 3,
+          "par": 3,
+          "yards": 262
+        },
+        {
+          "number": 4,
+          "par": 4,
+          "yards": 433
+        },
+        {
+          "number": 5,
+          "par": 4,
+          "yards": 508
+        },
+        {
+          "number": 6,
+          "par": 4,
+          "yards": 502
+        },
+        {
+          "number": 7,
+          "par": 4,
+          "yards": 318
+        },
+        {
+          "number": 8,
+          "par": 3,
+          "yards": 213
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 456
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 433
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 444
+        },
+        {
+          "number": 12,
+          "par": 4,
+          "yards": 464
+        },
+        {
+          "number": 13,
+          "par": 3,
+          "yards": 201
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 428
+        },
+        {
+          "number": 15,
+          "par": 3,
+          "yards": 160
+        },
+        {
+          "number": 16,
+          "par": 5,
+          "yards": 625
+        },
+        {
+          "number": 17,
+          "par": 4,
+          "yards": 522
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 345
+        }
+      ]
+    },
+    {
+      "id": "puget-links",
+      "name": "Puget Links",
+      "location": "Puget Sound, Washington",
+      "blurb": "Wide open fescue, huge dunes and long views over the water.",
+      "theme": "links",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 493
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 401
+        },
+        {
+          "number": 3,
+          "par": 3,
+          "yards": 198
+        },
+        {
+          "number": 4,
+          "par": 5,
+          "yards": 525
+        },
+        {
+          "number": 5,
+          "par": 4,
+          "yards": 484
+        },
+        {
+          "number": 6,
+          "par": 4,
+          "yards": 497
+        },
+        {
+          "number": 7,
+          "par": 4,
+          "yards": 480
+        },
+        {
+          "number": 8,
+          "par": 5,
+          "yards": 607
+        },
+        {
+          "number": 9,
+          "par": 3,
+          "yards": 221
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 390
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 531
+        },
+        {
+          "number": 12,
+          "par": 4,
+          "yards": 292
+        },
+        {
+          "number": 13,
+          "par": 5,
+          "yards": 525
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 541
+        },
+        {
+          "number": 15,
+          "par": 3,
+          "yards": 239
+        },
+        {
+          "number": 16,
+          "par": 4,
+          "yards": 425
+        },
+        {
+          "number": 17,
+          "par": 3,
+          "yards": 207
+        },
+        {
+          "number": 18,
+          "par": 5,
+          "yards": 598
+        }
+      ]
+    }
+  ]
+}

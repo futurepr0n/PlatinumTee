@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import * as Course from '../course.js';
 import * as Camera from '../camera.js';
 import { followShadowLight } from '../lighting.js';
-import { SKY_COLOR, addLights, createBallMesh, createAimArrow, pointAimArrow } from '../sceneSetup.js';
+import { addSky } from '../sky.js';
+import { loadHole } from '../courses/courseStore.js';
+import { createCamera, setupRenderer, addLights, createBallMesh, createAimArrow, pointAimArrow } from '../sceneSetup.js';
 import { renderOverlay } from './overlay.js';
 
 const TOUCH_PIXEL_RATIO = 1.5;
@@ -41,21 +43,22 @@ export class WatchView {
         const touch = isTouchDevice();
         this.renderer = new THREE.WebGLRenderer({ antialias: !touch });
         this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, touch ? TOUCH_PIXEL_RATIO : DESKTOP_PIXEL_RATIO));
-        this.renderer.shadowMap.enabled = !touch;
+        setupRenderer(this.renderer, { shadows: !touch });
         this.renderer.domElement.className = 'watch-canvas';
         container.appendChild(this.renderer.domElement);
 
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(SKY_COLOR);
-        this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+        addSky(this.scene);
+        this.camera = createCamera();
+        this.builtHole = null;
         this.aimArrow = createAimArrow({ guide: true });
         this.aimArrow.visible = false;
         this.scene.add(this.aimArrow);
         this.shadowLight = addLights(this.scene, { shadows: !touch });
 
         Camera.initCamera(this.camera);
-        Course.initCourse(this.scene);
-        Course.createBasicCourse();
+        Camera.setGround(Course.getTerrainHeightAt);
+        Course.initCourse(this.scene, { low: touch });
 
         this.resize = this.resize.bind(this);
         this.resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(this.resize) : null;
@@ -78,7 +81,20 @@ export class WatchView {
 
     buildHole() {
         const { hole } = this.model;
-        Course.generateNewHole(hole.seed);
+        this.builtHole = null;
+        if (hole.course) {
+            loadHole(hole.course, hole.hole).then(real => {
+                // The host may have moved on, or this view may be gone, while the file loaded
+                const now = this.model.hole;
+                if (this.destroyed || now.course !== hole.course || now.hole !== hole.hole) return;
+                Course.showRealHole(real);
+                this.builtHole = hole;
+                this.appliedCamera = null;
+            }).catch(error => console.error('Could not load the hole', error));
+        } else {
+            Course.generateNewHole(hole.seed);
+            this.builtHole = hole;
+        }
         Camera.setHolePosition(hole.holePosition);
         Camera.setOverviewMode();
         this.appliedCamera = null;
@@ -123,15 +139,19 @@ export class WatchView {
     updateAim(positions) {
         const current = this.model.currentAim();
         const position = current && positions.get(current.playerId);
-        this.aimArrow.visible = Boolean(position && this.model.hole);
+        this.aimArrow.visible = Boolean(position && this.builtHole);
         if (this.aimArrow.visible) {
-            pointAimArrow(this.aimArrow, position, directionToward(position, this.model.hole.holePosition) + current.aim);
+            pointAimArrow(this.aimArrow, position, this.directionFrom(position) + current.aim);
         }
+    }
+
+    directionFrom(position) {
+        return directionToward(position, Course.getAimPoint(position, this.model.hole.holePosition));
     }
 
     updateCamera(positions, now) {
         const { hole } = this.model;
-        if (!hole) return;
+        if (!hole || !this.builtHole) return;
 
         const hint = this.model.dueCamera(now);
         if (hint && hint !== this.appliedCamera) {
@@ -140,7 +160,7 @@ export class WatchView {
                 this.appliedCamera = hint;
                 this.followingId = hint.playerId;
                 this.showingResult = false;
-                const direction = directionToward(position, hole.holePosition);
+                const direction = this.directionFrom(position);
                 if (hint.mode === 'flight') Camera.setFollowMode(position, direction);
                 else Camera.setShotSetupMode(position, direction, hint.mode === 'putting' ? 'putter' : 'driver', hole.holePosition);
             }
@@ -179,6 +199,7 @@ export class WatchView {
     }
 
     destroy() {
+        this.destroyed = true;
         this.pause();
         if (this.resizeObserver) this.resizeObserver.disconnect();
         else window.removeEventListener('resize', this.resize);
