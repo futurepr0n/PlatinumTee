@@ -169,3 +169,16 @@ body {
 #classic-button:disabled {
     opacity: 0.4;
 }
+
+/* Live watch view (js/watch) */
+#watch-root {
+    height: 38vh;
+    min-height: 200px;
+    margin: 8px 0;
+    border-radius: 12px;
+}
+
+#watch-full-link {
+    color: var(--fg);
+    font-size: 0.9rem;
+}

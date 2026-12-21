@@ -6,11 +6,24 @@ import { clubKind } from './clubKind.js';
 import { normalizeShotIntent } from '../shotControls/ShotIntent.js';
 import { CONTROL_MODES } from '../shotControls/controlModes.js';
 import { YARDS_TO_UNITS } from '../physics.js';
+import { validateHole } from './watchMessages.js';
 
 const TEE_POSITION = Object.freeze({ x: 0, y: 0.1, z: 0 });
+const FLIGHT_SAMPLE_INTERVAL_MS = 1000 / 15;
+const SAMPLE_JITTER_MS = 1;
 
 export class HostSession {
-    constructor({ socket, game, bus, requestNewHole, onChange = () => {}, turns = new TurnManager(), setTimer, clearTimer }) {
+    constructor({
+        socket,
+        game,
+        bus,
+        requestNewHole,
+        onChange = () => {},
+        turns = new TurnManager(),
+        setTimer,
+        clearTimer,
+        now = () => globalThis.performance?.now() ?? Date.now()
+    }) {
         this.socket = socket;
         this.game = game;
         this.requestNewHole = requestNewHole;
@@ -27,6 +40,9 @@ export class HostSession {
         this.turnId = null;
         this.turnCounter = 0;
         this.lastResults = new Map();
+        this.now = now;
+        this.ballSeq = 0;
+        this.lastSampleAt = null;
         this.autoAdvance = createAutoAdvance({
             onAdvance: () => this.nextHole(),
             ...(setTimer ? { setTimer } : {}),
@@ -52,6 +68,7 @@ export class HostSession {
             this.joinHosts = Array.isArray(payload.joinHosts) ? payload.joinHosts : [];
             this.publicOrigin = typeof payload.publicOrigin === 'string' && payload.publicOrigin.startsWith('https://') ? payload.publicOrigin : null;
             this.lanOnly = payload.lanOnly === true;
+            this.sendHole();
         }
         if (message.type === MSG.ROOM_STATE) {
             this.captainName = typeof payload.captainName === 'string' ? payload.captainName : null;
@@ -87,6 +104,7 @@ export class HostSession {
     startHole() {
         const { currentHole, par, position } = this.holeInfo;
         this.turns.startHole({ hole: currentHole, par, position, tee: TEE_POSITION });
+        this.sendHole();
         this.beginTurn();
     }
 
@@ -101,6 +119,7 @@ export class HostSession {
         this.game.loadBallSnapshot({ ...player.ball, strokes: player.strokes });
         this.turnId = `t${++this.turnCounter}`;
         this.setPhase('aiming');
+        this.sendCamera(this.game.getCurrentClub() === 'putter' ? 'putting' : 'tee', player.id);
     }
 
     handleShot(playerId, payload) {
@@ -126,7 +145,9 @@ export class HostSession {
         if (!fired) return reject('NOT_READY');
 
         this.sendShotResult(playerId, payload.turnId, payload.shotId, 'accepted');
+        this.lastSampleAt = null;
         this.setPhase('in-flight');
+        this.sendCamera('flight', playerId);
     }
 
     sendShotResult(playerId, turnId, shotId, status, reason) {
@@ -150,6 +171,7 @@ export class HostSession {
         if (this.phase !== 'in-flight') return;
 
         const snapshot = this.game.getBallSnapshot();
+        this.sendBall(snapshot, this.now(), { rest: true, ...(snapshot.holed ? { holed: true } : {}) });
         this.turns.recordShot(this.turns.currentId, {
             ball: snapshot,
             strokes: snapshot.strokes,
@@ -164,6 +186,60 @@ export class HostSession {
                 this.setPhase('waiting');
             }
         });
+    }
+
+    /**
+     * Called from the host's animation loop while the ball flies; sends about 15 samples a second
+     * @param {Object} position - Ball position {x, y, z}
+     * @param {number} now - Animation clock in ms
+     */
+    sampleFlight(position, now) {
+        if (this.phase !== 'in-flight' || !this.turns.currentId) return;
+        if (this.lastSampleAt !== null && now - this.lastSampleAt < FLIGHT_SAMPLE_INTERVAL_MS - SAMPLE_JITTER_MS) return;
+
+        this.lastSampleAt = now;
+        this.sendBall(position, now);
+    }
+
+    sendBall(position, now, flags = {}) {
+        this.socket.send(encode(MSG.GAME_BALL, {
+            seq: ++this.ballSeq,
+            t: Math.round(now),
+            playerId: this.turns.currentId,
+            x: position.x,
+            y: position.y,
+            z: position.z,
+            ...flags
+        }));
+    }
+
+    sendCamera(mode, playerId) {
+        this.socket.send(encode(MSG.GAME_CAMERA, { mode, playerId }));
+    }
+
+    /**
+     * Tells watchers which hole to build from its seed and where every ball lies
+     */
+    sendHole() {
+        const info = this.holeInfo;
+        if (!info) return;
+
+        const hole = validateHole({
+            seed: info.seed,
+            hole: info.currentHole,
+            par: info.par,
+            yards: info.distance,
+            tee: TEE_POSITION,
+            holePosition: info.position,
+            balls: this.turns.players.filter(player => player.ball).map(player => ({
+                playerId: player.id,
+                x: player.ball.x,
+                y: player.ball.y,
+                z: player.ball.z,
+                ...(player.holed ? { holed: true } : {})
+            }))
+        });
+        if (hole) this.socket.send(encode(MSG.GAME_HOLE, hole));
     }
 
     finishHole() {

@@ -8,6 +8,7 @@ import { WebSocketServer } from 'ws';
 
 import { MSG, PROTOCOL_VERSION, MAX_MESSAGE_BYTES, encode, decode } from '../js/net/protocol.js';
 import { validateShotRequest, isValidId } from '../js/net/shotRequest.js';
+import { validateHole, validateBall, validateCamera } from '../js/net/watchMessages.js';
 import { RoomRegistry } from './RoomRegistry.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,6 +16,7 @@ const BLOCKED_TOP_LEVEL = new Set(['server', 'tests', 'docs']);
 const SHOT_COOLDOWN_MS = 500;
 const RESULT_STATUSES = new Set(['accepted', 'rejected']);
 const REASON_PATTERN = /^[A-Z_]{1,32}$/;
+const MAX_BUFFERED_BALL_BYTES = 64 * 1024;
 export const DEFAULT_PUBLIC_ORIGIN = 'https://platinumtee.futurepr0n.com';
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -60,6 +62,14 @@ export function resolveJoinConfig(env = {}) {
     return { publicOrigin: url.origin, lanOnly: false };
 }
 
+/**
+ * Flight samples are only worth sending live; skip a backed-up socket rather than queueing.
+ * Rest samples are always sent because they decide where the ball stays.
+ */
+export function shouldSendBall(socket, sample) {
+    return sample?.rest === true || socket.bufferedAmount <= MAX_BUFFERED_BALL_BYTES;
+}
+
 export function createServer({
     port = 8000,
     registry = new RoomRegistry(),
@@ -89,11 +99,19 @@ export function createServer({
         if (socket && socket.readyState === socket.OPEN) socket.send(encode(type, payload));
     };
     const captainTimers = new Set();
+    const watcherIds = room => [
+        ...[...room.players.values()].map(player => player.connId).filter(Boolean),
+        ...room.spectators
+    ];
     const sendToWatchers = (room, type, payload) => {
-        for (const player of room.players.values()) {
-            if (player.connId) send(player.connId, type, payload);
+        for (const watcherConnId of watcherIds(room)) send(watcherConnId, type, payload);
+    };
+    const streamBall = (room, sample) => {
+        const data = encode(MSG.GAME_BALL, sample);
+        for (const watcherConnId of watcherIds(room)) {
+            const socket = sockets.get(watcherConnId);
+            if (socket && socket.readyState === socket.OPEN && shouldSendBall(socket, sample)) socket.send(data);
         }
-        for (const spectatorConnId of room.spectators) send(spectatorConnId, type, payload);
     };
     const sendRoster = (room) => {
         send(room.hostConnId, MSG.ROOM_PLAYERS, { players: registry.publicPlayers(room) });
@@ -117,6 +135,10 @@ export function createServer({
         return false;
     };
     const sendState = (connId, context) => {
+        const { room } = context;
+        if (room.lastHole) send(connId, MSG.GAME_HOLE, room.lastHole);
+        for (const sample of room.restBalls.values()) send(connId, MSG.GAME_BALL, sample);
+        if (room.lastCamera) send(connId, MSG.GAME_CAMERA, room.lastCamera);
         if (context.room.lastUpdate) send(connId, MSG.GAME_UPDATE, context.room.lastUpdate);
         const player = context.role === 'player' && context.room.players.get(context.playerId);
         if (player?.lastShotResult) send(connId, MSG.SHOT_RESULT, player.lastShotResult);
@@ -205,6 +227,25 @@ export function createServer({
             if (context?.role !== 'host') return;
             context.room.lastUpdate = payload;
             sendToWatchers(context.room, MSG.GAME_UPDATE, payload);
+        },
+        [MSG.GAME_HOLE]: (connId, payload, context) => {
+            const hole = context?.role === 'host' && validateHole(payload);
+            if (!hole) return badMessage(connId);
+            context.room.lastHole = hole;
+            context.room.restBalls.clear();
+            sendToWatchers(context.room, MSG.GAME_HOLE, hole);
+        },
+        [MSG.GAME_BALL]: (connId, payload, context) => {
+            const sample = context?.role === 'host' && validateBall(payload);
+            if (!sample) return badMessage(connId);
+            if (sample.rest) context.room.restBalls.set(sample.playerId, sample);
+            streamBall(context.room, sample);
+        },
+        [MSG.GAME_CAMERA]: (connId, payload, context) => {
+            const camera = context?.role === 'host' && validateCamera(payload);
+            if (!camera) return badMessage(connId);
+            context.room.lastCamera = camera;
+            sendToWatchers(context.room, MSG.GAME_CAMERA, camera);
         }
     };
 

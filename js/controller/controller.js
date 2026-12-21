@@ -4,6 +4,7 @@ import { INPUT_MODE_LABELS } from '../net/protocol.js';
 import { ClassicMeter } from './ClassicMeter.js';
 import { ClassicMeterView } from './ClassicMeterView.js';
 import { InputModePicker } from './inputModes.js';
+import { WatchMount } from '../watch/WatchMount.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const ERROR_TEXT = {
@@ -54,6 +55,17 @@ const els = {
     connection: document.getElementById('connection-status'),
     reload: document.getElementById('reload-button')
 };
+
+// Live view of the host's hole for players and spectators; pause it during a motion swing
+const watchView = new WatchMount(document.getElementById('watch-root'));
+const watchLink = document.getElementById('watch-full-link');
+
+function mountWatchView(state) {
+    if (state.status !== 'joined') return;
+    watchView.mount();
+    watchLink.hidden = !state.code;
+    if (state.code) watchLink.href = `watch.html?room=${encodeURIComponent(state.code)}`;
+}
 
 function safeStorage() {
     try {
@@ -122,6 +134,7 @@ function render(state) {
 
     if (!client.isMyTurn() && classicMeter.phase !== 'idle') classicMeter.cancel();
     renderPicker();
+    mountWatchView(state);
     els.pad.hidden = picker.mode !== 'trackball';
     els.classic.hidden = picker.mode !== 'classic';
     classicView.draw();
@@ -166,7 +179,10 @@ function connect() {
     client.attach({ send: data => socket.readyState === WebSocket.OPEN && socket.send(data) });
 
     socket.addEventListener('open', () => client.handleOpen());
-    socket.addEventListener('message', event => client.handleMessage(event.data));
+    socket.addEventListener('message', (event) => {
+        client.handleMessage(event.data);
+        watchView.handleRaw(event.data);
+    });
     socket.addEventListener('close', () => {
         client.handleDisconnect();
         if (client.state.status !== 'closed' && client.state.status !== 'outdated') setTimeout(connect, RECONNECT_DELAY_MS);

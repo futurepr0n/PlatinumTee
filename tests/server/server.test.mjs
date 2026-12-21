@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
-import { createServer, resolveStaticPath, resolveJoinConfig, DEFAULT_PUBLIC_ORIGIN } from '../../server/index.js';
+import { createServer, resolveStaticPath, resolveJoinConfig, shouldSendBall, DEFAULT_PUBLIC_ORIGIN } from '../../server/index.js';
 import { buildJoinUrl } from '../../js/net/joinUrl.js';
 import { MSG, PROTOCOL_VERSION } from '../../js/net/protocol.js';
 
@@ -375,4 +375,109 @@ test('a spectator who registers a name in the lobby is promoted, and modes reach
         assert.equal((await phone.next(MSG.ERROR)).code, 'BAD_MESSAGE');
         [host, phone].forEach(client => client.close());
     });
+});
+
+const holePayload = (seed, balls = []) => ({
+    seed,
+    hole: 1,
+    par: 4,
+    yards: 320,
+    tee: { x: 0, y: 0.1, z: 0 },
+    holePosition: { x: 2, y: 0, z: -160 },
+    balls
+});
+const ballPayload = (seq, playerId, extra = {}) => ({ seq, t: seq * 66, playerId, x: 1, y: 2, z: -seq, ...extra });
+
+test('watchers receive the host hole, ball and camera stream; late joiners get the cached hole and rests', async () => {
+    await withServer(async (port) => {
+        const { host, code, phones: [ann, bob] } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        const annId = ann.welcome.playerId;
+        const bobId = bob.welcome.playerId;
+        const tee = { x: 0, y: 0.1, z: 0 };
+
+        host.send(MSG.GAME_HOLE, holePayload(1234, [{ playerId: annId, ...tee }, { playerId: bobId, ...tee }]));
+        assert.equal((await bob.next(MSG.GAME_HOLE)).seed, 1234);
+        host.send(MSG.GAME_CAMERA, { mode: 'flight', playerId: annId });
+        assert.deepEqual(await bob.next(MSG.GAME_CAMERA), { mode: 'flight', playerId: annId });
+        host.send(MSG.GAME_BALL, ballPayload(1, annId));
+        assert.deepEqual(await bob.next(MSG.GAME_BALL), ballPayload(1, annId));
+        host.send(MSG.GAME_BALL, ballPayload(2, annId, { rest: true }));
+        assert.equal((await ann.next(MSG.GAME_BALL)).seq, 1);
+        assert.equal((await ann.next(MSG.GAME_BALL)).rest, true);
+
+        const watcher = await connect(port);
+        watcher.send(MSG.SPECTATOR_JOIN, { ...V, code });
+        await watcher.next(MSG.SPECTATOR_WELCOME);
+        const cachedHole = await watcher.next(MSG.GAME_HOLE);
+        assert.equal(cachedHole.seed, 1234);
+        assert.equal(cachedHole.balls.length, 2);
+        assert.deepEqual(await watcher.next(MSG.GAME_BALL), ballPayload(2, annId, { rest: true }));
+        assert.equal((await watcher.next(MSG.GAME_CAMERA)).mode, 'flight');
+
+        bob.close();
+        const rejoin = await connect(port);
+        rejoin.send(MSG.PLAYER_REJOIN, { ...V, code, token: bob.welcome.token });
+        await rejoin.next(MSG.PLAYER_WELCOME);
+        assert.equal((await rejoin.next(MSG.GAME_HOLE)).seed, 1234);
+        assert.equal((await rejoin.next(MSG.GAME_BALL)).playerId, annId);
+
+        host.send(MSG.GAME_HOLE, { ...holePayload(99), hole: 2 });
+        await watcher.next(MSG.GAME_HOLE);
+        const nextJoiner = await connect(port);
+        nextJoiner.send(MSG.SPECTATOR_JOIN, { ...V, code });
+        assert.equal((await nextJoiner.next(MSG.GAME_HOLE)).hole, 2);
+        nextJoiner.send(MSG.STATE_REQUEST);
+        assert.equal((await nextJoiner.next(MSG.GAME_HOLE)).seed, 99);
+        assert.equal(nextJoiner.raw.readyState, WebSocket.OPEN);
+        await new Promise(resolve => setTimeout(resolve, 50));
+        assert.equal((await Promise.race([nextJoiner.next(MSG.GAME_BALL), Promise.resolve('none')])), 'none');
+
+        [host, ann, rejoin, watcher, nextJoiner].forEach(client => client.close());
+    });
+});
+
+test('only the host may send game:hole, game:ball and game:camera, and only valid ones are relayed', async () => {
+    await withServer(async (port) => {
+        const { host, code, phones: [ann, bob] } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        const annId = ann.welcome.playerId;
+        const watcher = await connect(port);
+        watcher.send(MSG.SPECTATOR_JOIN, { ...V, code });
+        await watcher.next(MSG.SPECTATOR_WELCOME);
+
+        ann.send(MSG.GAME_HOLE, holePayload(666));
+        assert.equal((await ann.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        ann.send(MSG.GAME_BALL, ballPayload(1, annId));
+        assert.equal((await ann.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        watcher.send(MSG.GAME_CAMERA, { mode: 'tee' });
+        assert.equal((await watcher.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        watcher.send(MSG.PLAYER_SHOT, shotPayload('w1'));
+        assert.equal((await watcher.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+
+        for (const bad of [
+            { ...holePayload(1), seed: -1 },
+            { ...holePayload(1), tee: { x: 'a', y: 0, z: 0 } },
+            holePayload(1, Array.from({ length: 9 }, (_, i) => ({ playerId: `p${i}`, x: 0, y: 0, z: 0 })))
+        ]) {
+            host.send(MSG.GAME_HOLE, bad);
+            assert.equal((await host.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        }
+        host.send(MSG.GAME_BALL, { ...ballPayload(1, annId), x: 1e9 });
+        assert.equal((await host.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        host.send(MSG.GAME_CAMERA, { mode: 'orbit' });
+        assert.equal((await host.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+
+        host.send(MSG.GAME_HOLE, { ...holePayload(7), extra: 'x'.repeat(100) });
+        const relayed = await bob.next(MSG.GAME_HOLE);
+        assert.equal(relayed.seed, 7);
+        assert.equal(relayed.extra, undefined);
+        assert.equal((await watcher.next(MSG.GAME_HOLE)).seed, 7);
+
+        [host, ann, bob, watcher].forEach(client => client.close());
+    });
+});
+
+test('ball samples are dropped for a backed-up socket but rest samples are always sent', () => {
+    assert.equal(shouldSendBall({ bufferedAmount: 0 }, { rest: false }), true);
+    assert.equal(shouldSendBall({ bufferedAmount: 1 << 20 }, {}), false);
+    assert.equal(shouldSendBall({ bufferedAmount: 1 << 20 }, { rest: true }), true);
 });

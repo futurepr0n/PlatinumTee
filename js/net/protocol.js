@@ -14,11 +14,14 @@ const MSG = Object.freeze({
     SHOT_RESULT: 'shot:result',
     STATE_REQUEST: 'state:request',
     GAME_UPDATE: 'game:update',
+    GAME_HOLE: 'game:hole',
+    GAME_BALL: 'game:ball',
+    GAME_CAMERA: 'game:camera',
     ROOM_CLOSED: 'room:closed',
     ERROR: 'error'
 });
 
-const PROTOCOL_VERSION = 2;
+const PROTOCOL_VERSION = 3;
 const INPUT_MODE_LABELS = Object.freeze({
     classic: 'Classic',
     trackball: 'Trackball',
