@@ -1,7 +1,7 @@
 // js/ui/GameInfo.js - Manages general game information display
 
 import { YARDS_TO_UNITS } from '../../js/physics.js';
-import { getClub, calculateRecommendedPower } from '../../js/clubs.js';
+import { getClub, calculateRecommendedPower, getClubReach } from '../../js/clubs.js';
 
 export class GameInfo {
     constructor(statusElId, windInfoElId, holeInfoElId, shotPowerInfoId) {
@@ -28,22 +28,23 @@ export class GameInfo {
     updateClubInfo(clubName, distanceToHole) {
         if (this.statusEl && this.shotPowerInfo) {
             const club = getClub(clubName);
+            const reachYards = Math.round(getClubReach(club.name));
             if (!Number.isFinite(distanceToHole)) {
-                this.statusEl.textContent = `Club: ${club.displayName} (${club.maxDistance} yards max)`;
+                this.statusEl.textContent = `Club: ${club.displayName} (${reachYards} yards full power)`;
                 this.shotPowerInfo.style.display = 'none';
                 return;
             }
 
             const distanceYards = Math.round(distanceToHole / YARDS_TO_UNITS);
 
-            this.statusEl.textContent = `Club: ${club.displayName} (${club.maxDistance} yards max)`;
+            this.statusEl.textContent = `Club: ${club.displayName} (${reachYards} yards full power)`;
 
-            if (distanceYards <= club.maxDistance) {
+            if (distanceYards <= reachYards) {
                 const recommendedPower = calculateRecommendedPower(clubName, distanceToHole);
                 this.shotPowerInfo.textContent = `Recommended Power: ${recommendedPower}% for ${distanceYards} yards`;
                 this.shotPowerInfo.style.display = 'block';
             } else {
-                this.shotPowerInfo.textContent = `Warning: Hole is ${distanceYards} yards away (${club.maxDistance} max)`;
+                this.shotPowerInfo.textContent = `Full power: about ${reachYards} yards, ${distanceYards - reachYards} yards remaining`;
                 this.shotPowerInfo.style.display = 'block';
             }
         }
