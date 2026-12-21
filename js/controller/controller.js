@@ -102,9 +102,12 @@ const picker = new InputModePicker({
     }
 });
 const client = new ControllerClient({ storage, onChange: render, mode: picker.mode });
-const classicView = new ClassicMeterView({ root: els.classic, meter: classicMeter, canStart: () => client.isMyTurn() });
+let clubPicker = null; // The meter view draws once before the picker exists
+const classicView = new ClassicMeterView({ root: els.classic, meter: classicMeter, canStart: () => client.isMyTurn(),
+    onPhase: () => clubPicker?.render(client.state)
+});
 const motionUi = createMotionUi({ storage, client, picker, watch: () => watchView, rerender: () => render(client.state) });
-const clubPicker = new ClubPicker({
+clubPicker = new ClubPicker({
     root: document.getElementById('club-picker'),
     client,
     locked: () => motionUi.play.armed() || Boolean(motionUi.play.aiming) || classicMeter.phase !== 'idle'

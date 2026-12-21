@@ -2,6 +2,7 @@ import { MSG, PROTOCOL_VERSION, INPUT_MODE_IDS, encode, decode } from '../net/pr
 
 const SESSION_KEY = 'platinumtee:session';
 export const SHOT_ACK_TIMEOUT_MS = 2000;
+const CLUB_SETTLE_MS = 150;
 const JOINED_NOTICES = new Set(['START_FAILED', 'START_PENDING', 'NO_PLAYERS', 'ALREADY_STARTED', 'NOT_CAPTAIN']);
 
 function randomId() {
@@ -26,6 +27,8 @@ export class ControllerClient {
         this.createId = createId;
         this.mode = INPUT_MODE_IDS.includes(mode) ? mode : 'trackball';
         this.ackTimer = null;
+        this.clubTimer = null;
+        this.clubSent = false;
         this.socket = null;
         this.state = {
             status: 'connecting',
@@ -35,6 +38,7 @@ export class ControllerClient {
             code: null,
             room: null,
             update: null,
+            club: null,
             shot: null,
             spectatorReason: null,
             error: null,
@@ -161,6 +165,11 @@ export class ControllerClient {
     }
 
     handleUpdate(update) {
+        const { club } = this.state;
+        if (club && (update.phase !== 'aiming' || update.turnId !== this.state.update?.turnId || (this.clubSent && update.club === club))) {
+            this.clearClubTimer();
+            this.state.club = null;
+        }
         const { shot } = this.state;
         if (shot && update.turnId !== shot.turnId) {
             this.clearAckTimer();
@@ -193,10 +202,35 @@ export class ControllerClient {
             && !this.hasLiveShot();
     }
 
+    // Quick taps settle on one club before it is sent; `club` stays pending until the host confirms it.
     chooseClub(club) {
         if (typeof club !== 'string' || !this.isMyTurn()) return false;
-        this.socket.send(encode(MSG.PLAYER_CLUB, { turnId: this.state.update.turnId, club }));
+        this.clearClubTimer();
+        this.clubSent = false;
+        this.clubTimer = this.setTimer(() => this.flushClub(), CLUB_SETTLE_MS);
+        this.set({ club });
         return true;
+    }
+
+    flushClub() {
+        this.clearClubTimer();
+        const { club, update } = this.state;
+        if (!club || this.clubSent) return;
+        if (!this.isMyTurn() || club === update.club) {
+            this.set({ club: null });
+            return;
+        }
+        this.clubSent = true;
+        this.socket.send(encode(MSG.PLAYER_CLUB, { turnId: update.turnId, club }));
+        this.clubTimer = this.setTimer(() => {
+            this.clubTimer = null;
+            this.set({ club: null });
+        }, SHOT_ACK_TIMEOUT_MS);
+    }
+
+    clearClubTimer() {
+        if (this.clubTimer !== null) this.clearTimer(this.clubTimer);
+        this.clubTimer = null;
     }
 
     // Shows the current aim on the host and to watchers; the shot itself carries its own direction.
@@ -209,6 +243,7 @@ export class ControllerClient {
     sendShot(intent, mode) {
         if (!intent || typeof intent !== 'object' || !this.isMyTurn()) return false;
 
+        this.flushClub();
         const shot = { turnId: this.state.update.turnId, shotId: this.createId(), status: 'pending', reason: null };
         this.clearAckTimer();
         this.socket.send(encode(MSG.PLAYER_SHOT, { turnId: shot.turnId, shotId: shot.shotId, mode, intent }));

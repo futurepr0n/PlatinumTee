@@ -360,3 +360,17 @@ test('the summary reads power, direction and club kind', () => {
     assert.equal(shotSummary({ power: 0.5, directionOffset: -3.4 }, 'driver'), '50% · 3° left · Driver');
     assert.equal(shotSummary({ power: 1, directionOffset: 2 }, 'putt'), '100% · 2° right · Putting');
 });
+
+test('a club change waits for the host, and a new swing kind cancels an armed swing', () => {
+    const { play, client, receive, sensors, shots } = setup({ kind: 'iron' });
+    client.chooseClub('putter');
+    assert.equal(play.press(), false);
+    receive(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 'turn1', turnPlayerId: 'p1', club: 'iron7', swingKind: 'iron' });
+    client.state.club = null;
+    assert.equal(play.press(), true);
+    receive(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 'turn1', turnPlayerId: 'p1', club: 'putter', swingKind: 'putt' });
+    play.sync();
+    assert.equal(play.armed(), false);
+    sensors.push(ironSwing());
+    assert.equal(shots().length, 0);
+});

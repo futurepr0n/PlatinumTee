@@ -797,5 +797,10 @@ test('club choices reach the host only from the current shooter, with the server
         assert.equal((await bob.next(MSG.ERROR)).code, 'BAD_MESSAGE');
         ann.send(MSG.PLAYER_CLUB, { turnId: 't1', club: 'iron7', playerId: 'forged' });
         assert.deepEqual(await host.next(MSG.PLAYER_CLUB), { playerId: annId, turnId: 't1', club: 'iron7' });
+
+        ann.send(MSG.PLAYER_CLUB, { turnId: 't1', club: 'iron9' });
+        await new Promise(resolve => setTimeout(resolve, 80));
+        ann.send(MSG.PLAYER_CLUB, { turnId: 't1', club: 'putter' });
+        assert.equal((await host.next(MSG.PLAYER_CLUB)).club, 'putter', 'a change inside the cooldown is dropped');
     });
 });

@@ -165,6 +165,7 @@ export class MotionPlay {
         if (live && !this.client.isMyTurn()) return this.refuse('Wait for your turn.');
         const kind = this.kind();
         if (!kind) return this.refuse('Wait for your turn.');
+        if (live && this.client.state.club) return this.refuse('Changing club. Try again.');
         const source = this.sensors.source();
         if (!source) return this.refuse('No motion readings. Tap Enable motion.');
         const saved = this.resolveProfile({ scheme, kind, source });
@@ -225,6 +226,8 @@ export class MotionPlay {
         const a = this.attempt;
         if (a && !a.practice && (!this.client.isMyTurn() || this.client.state.update?.turnId !== a.turnId)) {
             this.cancel('Turn changed');
+        } else if (a && !a.practice && a.kind !== this.kind()) {
+            this.cancel('Club changed');
         }
         if (this.awaitingResult && this.client.state.shot?.status !== 'pending') {
             this.awaitingResult = false;

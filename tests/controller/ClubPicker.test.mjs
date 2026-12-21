@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { ControllerClient } from '../../js/controller/ControllerClient.js';
+import { MSG, encode } from '../../js/net/protocol.js';
 import { ClubPicker, nextClub } from '../../js/controller/ClubPicker.js';
 
 const element = () => ({ textContent: '', disabled: false, addEventListener(type, fn) { this.click = fn; } });
@@ -31,4 +33,35 @@ test('shows on my turn only and locks during a swing', () => {
     mine = false;
     picker.render(client.state);
     assert.equal(root.hidden, true);
+});
+
+test('quick taps send only the final club, and a shot sends a waiting club first', () => {
+    const sent = [];
+    let timer = null;
+    const client = new ControllerClient({ storage: null, setTimer: (fn) => { timer = fn; return 1; }, clearTimer: () => { timer = null; } });
+    client.attach({ send: raw => sent.push(JSON.parse(raw)) });
+    const update = (club, turnId = 't1') => client.handleMessage(encode(MSG.GAME_UPDATE, { phase: 'aiming', turnId, turnPlayerId: 'p1', club }));
+    const types = () => sent.map(message => message.type).filter(type => type !== MSG.PLAYER_MODE);
+    client.handleMessage(encode(MSG.PLAYER_WELCOME, { playerId: 'p1', token: 't', code: 'ABCD', name: 'Ann' }));
+    update('driver');
+
+    client.chooseClub('wood3');
+    client.chooseClub('hybrid');
+    assert.deepEqual(types(), []);
+    timer();
+    assert.deepEqual(sent.at(-1).payload, { turnId: 't1', club: 'hybrid' });
+    assert.equal(client.state.club, 'hybrid');
+    update('hybrid');
+    assert.equal(client.state.club, null);
+
+    client.chooseClub('iron5');
+    client.sendShot({ power: 0.5 }, 'classic');
+    assert.deepEqual(types(), [MSG.PLAYER_CLUB, MSG.PLAYER_CLUB, MSG.PLAYER_SHOT]);
+    update('driver', 't2');
+    assert.equal(client.state.club, null, 'a new turn drops the old choice');
+
+    client.chooseClub('wood3');
+    timer();
+    timer();
+    assert.equal(client.state.club, null, 'an unanswered choice gives way to the host club');
 });

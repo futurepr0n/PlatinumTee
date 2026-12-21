@@ -27,12 +27,12 @@ export class ClubPicker {
     }
 
     step(step) {
-        const club = nextClub(this.client.state.update?.club, step);
+        const club = nextClub(this.client.state.club ?? this.client.state.update?.club, step);
         return Boolean(club) && !this.locked() && this.client.chooseClub(club);
     }
 
     render(state) {
-        const club = state.update?.club;
+        const club = state.club ?? state.update?.club;
         this.root.hidden = !this.client.isMyTurn() || !BAG.includes(club);
         if (this.root.hidden) return;
 
