@@ -1,6 +1,9 @@
 import { ControllerClient } from './ControllerClient.js';
 import { interpretTrackballGesture } from '../shotControls/TrackballGesture.js';
 import { INPUT_MODE_LABELS } from '../net/protocol.js';
+import { ClassicMeter } from './ClassicMeter.js';
+import { ClassicMeterView } from './ClassicMeterView.js';
+import { InputModePicker } from './inputModes.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const ERROR_TEXT = {
@@ -45,6 +48,8 @@ const els = {
     play: document.getElementById('play'),
     turn: document.getElementById('turn-status'),
     pad: document.getElementById('swipe-pad'),
+    picker: document.getElementById('input-picker'),
+    classic: document.getElementById('classic-meter'),
     standings: document.getElementById('standings'),
     connection: document.getElementById('connection-status'),
     reload: document.getElementById('reload-button')
@@ -58,7 +63,24 @@ function safeStorage() {
     }
 }
 
-const client = new ControllerClient({ storage: safeStorage(), onChange: render });
+let points = [];
+let activePointerId = null;
+const storage = safeStorage();
+const classicMeter = new ClassicMeter({ onShot: intent => client.sendShot(intent, 'classic') });
+const picker = new InputModePicker({
+    storage,
+    caps: { secureContext: window.isSecureContext, motionVerified: false, motionEnabled: false },
+    surfaces: {
+        classic: classicMeter,
+        trackball: { cancel: () => { points = []; activePointerId = null; } }
+    },
+    onModeChange: (mode) => {
+        client.setMode(mode);
+        render(client.state);
+    }
+});
+const client = new ControllerClient({ storage, onChange: render, mode: picker.mode });
+const classicView = new ClassicMeterView({ root: els.classic, meter: classicMeter, canStart: () => client.isMyTurn() });
 els.room.value = new URLSearchParams(window.location.search).get('room') ?? '';
 
 function turnText(state) {
@@ -98,12 +120,31 @@ function render(state) {
     }[state.status] ?? '';
     els.reload.hidden = state.status !== 'outdated';
 
+    if (!client.isMyTurn() && classicMeter.phase !== 'idle') classicMeter.cancel();
+    renderPicker();
+    els.pad.hidden = picker.mode !== 'trackball';
+    els.classic.hidden = picker.mode !== 'classic';
+    classicView.draw();
+
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());
     els.standings.replaceChildren(...standingLines(state).map((line) => {
         const item = document.createElement('li');
         item.textContent = line;
         return item;
+    }));
+}
+
+function renderPicker() {
+    els.picker.replaceChildren(...picker.modes().filter(mode => !mode.hidden).map((mode) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = mode.label;
+        button.disabled = !mode.available;
+        button.title = mode.reason;
+        button.setAttribute('aria-pressed', String(mode.id === picker.mode));
+        button.addEventListener('click', () => picker.select(mode.id));
+        return button;
     }));
 }
 
@@ -145,10 +186,8 @@ els.form.addEventListener('submit', (event) => {
 els.watchButton.addEventListener('click', () => client.watch(els.room.value));
 els.startButton.addEventListener('click', () => client.startRound());
 
-let points = [];
-let activePointerId = null;
 els.pad.addEventListener('pointerdown', (event) => {
-    if (activePointerId !== null || !client.isMyTurn()) return;
+    if (activePointerId !== null || picker.mode !== 'trackball' || !client.isMyTurn()) return;
     activePointerId = event.pointerId;
     els.pad.setPointerCapture(event.pointerId);
     points = [{ x: event.clientX, y: event.clientY, t: event.timeStamp }];

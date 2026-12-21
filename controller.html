@@ -28,8 +28,16 @@
                 <div id="watch-root"></div>
             </section>
             <section id="play" hidden>
+                <div id="input-picker" role="group" aria-label="How you swing"></div>
                 <p id="turn-status" aria-live="polite"></p>
                 <div id="swipe-pad">Pull back, then flick forward</div>
+                <div id="classic-meter" hidden>
+                    <div class="meter-label">POWER</div>
+                    <div id="classic-power" class="meter-track"><div class="meter-marker"></div></div>
+                    <div class="meter-label">ACCURACY</div>
+                    <div id="classic-accuracy" class="meter-track accuracy"><div class="meter-marker"></div></div>
+                    <button id="classic-button" type="button">SWING</button>
+                </div>
             </section>
             <ol id="standings"></ol>
         </section>

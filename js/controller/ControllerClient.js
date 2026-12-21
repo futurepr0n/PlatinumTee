@@ -1,4 +1,4 @@
-import { MSG, PROTOCOL_VERSION, encode, decode } from '../net/protocol.js';
+import { MSG, PROTOCOL_VERSION, INPUT_MODE_IDS, encode, decode } from '../net/protocol.js';
 
 const SESSION_KEY = 'platinumtee:session';
 export const SHOT_ACK_TIMEOUT_MS = 2000;
@@ -15,13 +15,15 @@ export class ControllerClient {
         onChange = () => {},
         setTimer = (fn, ms) => setTimeout(fn, ms),
         clearTimer = id => clearTimeout(id),
-        createId = randomId
+        createId = randomId,
+        mode = 'trackball'
     }) {
         this.storage = storage;
         this.onChange = onChange;
         this.setTimer = setTimer;
         this.clearTimer = clearTimer;
         this.createId = createId;
+        this.mode = INPUT_MODE_IDS.includes(mode) ? mode : 'trackball';
         this.ackTimer = null;
         this.socket = null;
         this.state = {
@@ -92,6 +94,18 @@ export class ControllerClient {
         this.socket.send(encode(MSG.SPECTATOR_JOIN, { code, version: PROTOCOL_VERSION }));
     }
 
+    setMode(mode) {
+        if (!INPUT_MODE_IDS.includes(mode)) return false;
+        this.mode = mode;
+        return this.sendMode();
+    }
+
+    sendMode() {
+        if (this.state.status !== 'joined' || this.state.role !== 'player') return false;
+        this.socket.send(encode(MSG.PLAYER_MODE, { mode: this.mode }));
+        return true;
+    }
+
     isCaptain() {
         const { role, room, playerId } = this.state;
         return role === 'player' && Boolean(playerId) && room?.captainId === playerId;
@@ -111,6 +125,7 @@ export class ControllerClient {
         if (message.type === MSG.PLAYER_WELCOME) {
             this.writeSession({ code: payload.code, token: payload.token });
             this.set({ status: 'joined', role: 'player', playerId: payload.playerId, name: payload.name, code: payload.code, spectatorReason: null, error: null });
+            this.sendMode();
         } else if (message.type === MSG.SPECTATOR_WELCOME) {
             this.writeSession({ code: payload.code, spectator: true });
             this.set({

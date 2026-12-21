@@ -232,3 +232,17 @@ test('only the captain in the lobby can start the round', () => {
     receive(MSG.ROOM_STATE, { phase: 'playing', captainId: 'p1', captainName: 'Ann', players: [], spectators: 0 });
     assert.equal(client.startRound(), false);
 });
+
+test('the chosen input mode is sent on change and again after joining', () => {
+    const { client, sent, receive } = setup();
+    client.handleOpen();
+    assert.equal(client.setMode('classic'), false);
+    assert.equal(sent.length, 0);
+
+    receive(MSG.PLAYER_WELCOME, { playerId: 'p1', token: 't1', code: 'ABCD', name: 'Ann' });
+    assert.deepEqual(sent.at(-1), { type: MSG.PLAYER_MODE, payload: { mode: 'classic' } });
+    assert.equal(client.setMode('trackball'), true);
+    assert.deepEqual(sent.at(-1), { type: MSG.PLAYER_MODE, payload: { mode: 'trackball' } });
+    assert.equal(client.setMode('cheat'), false);
+    assert.equal(client.mode, 'trackball');
+});
