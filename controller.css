@@ -363,3 +363,82 @@ body {
     #cal-demo:not([data-kind="putt"]) .hinge { transform: rotate(-50deg); }
     #cal-demo .twisting { transform: perspective(160px) rotateY(44deg); }
 }
+
+#motion-surface[hidden],
+#motion-tools[hidden],
+#motion-reason:empty { display: none; }
+
+#motion-label {
+    margin: 4px 0;
+    font-weight: 700;
+    text-align: center;
+}
+
+#aim-row output {
+    flex: 2;
+    align-self: center;
+    text-align: center;
+    font-weight: 700;
+}
+
+#motion-swing {
+    width: 100%;
+    margin-top: 8px;
+    padding: 36px 12px;
+    font-size: 1.4rem;
+    font-weight: 700;
+    border: 0;
+    border-radius: 16px;
+    background: #43b05c;
+    color: #fff;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+#motion-swing.active {
+    background: var(--accent);
+    color: #2a2000;
+}
+
+#motion-swing:disabled { opacity: 0.4; }
+
+#motion-power {
+    margin-top: 8px;
+    height: 12px;
+    overflow: hidden;
+}
+
+#motion-power .meter-fill {
+    height: 100%;
+    width: 0;
+    background: rgba(0, 0, 0, 0.55);
+    margin-left: auto;
+}
+
+#motion-tap[aria-pressed="true"],
+#motion-practice[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #111;
+}
+
+#motion-feedback {
+    min-height: 1.4em;
+    text-align: center;
+    font-weight: 700;
+}
+
+#motion-reason {
+    font-size: 0.85rem;
+    color: #fca5a5;
+    margin: 4px 0;
+}
+
+#motion-beta-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+}

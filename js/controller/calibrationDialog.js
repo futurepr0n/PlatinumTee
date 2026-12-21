@@ -49,7 +49,7 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
 
     const ctxFor = src => ({ ...target, source: src, hand: hand.value, angle: angle() });
     const keyFor = src => (src ? JSON.stringify(ctxFor(src)) : null);
-    const recorded = () => routine.progress().done > firstStep;
+    const recorded = () => routine.hits().slice(firstStep).some(Boolean);
     const clock = () => globalThis.performance.now();
 
     function build() {

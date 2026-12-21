@@ -38,6 +38,21 @@
                     <div id="classic-accuracy" class="meter-track accuracy"><div class="meter-marker"></div></div>
                     <button id="classic-button" type="button">SWING</button>
                 </div>
+                <div id="motion-surface" hidden>
+                    <p id="motion-label"></p>
+                    <div id="aim-row" class="chip-row" role="group" aria-label="Aim">
+                        <button id="aim-left" type="button" aria-label="Aim 1 degree left">◀</button>
+                        <output id="aim-value" aria-live="polite">Straight</output>
+                        <button id="aim-right" type="button" aria-label="Aim 1 degree right">▶</button>
+                    </div>
+                    <button id="motion-swing" type="button">HOLD &amp; SWING</button>
+                    <div id="motion-power" class="meter-track" aria-hidden="true"><div class="meter-fill"></div></div>
+                    <div class="chip-row">
+                        <button id="motion-tap" type="button" aria-pressed="false">Hold</button>
+                        <button id="motion-practice" type="button" aria-pressed="false">Practice: off</button>
+                    </div>
+                    <p id="motion-feedback" role="status"></p>
+                </div>
                 <div id="profile-prompt" role="alert" hidden>
                     <p id="profile-prompt-text"></p>
                     <div class="chip-row">
@@ -47,7 +62,9 @@
                     </div>
                 </div>
                 <div id="motion-panel">
-                    <div class="chip-row">
+                    <label id="motion-beta-label"><input id="motion-beta" type="checkbox"> Motion swing (beta)</label>
+                    <p id="motion-reason"></p>
+                    <div id="motion-tools" class="chip-row">
                         <button id="motion-enable" type="button">Enable motion</button>
                         <button id="calibration-open" type="button" aria-controls="calibration-screen" aria-expanded="false">Calibration</button>
                     </div>
