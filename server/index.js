@@ -16,6 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STATIC_FILES = new Set(['index.html', 'controller.html', 'watch.html', 'motion-test.html', 'style.css', 'controller.css', 'watch.css', 'ui.js']);
 const STATIC_FOLDERS = [['js'], ['node_modules', 'three', 'build']];
 const SHOT_COOLDOWN_MS = 500;
+const CLUB_COOLDOWN_MS = 50;
 const RESULT_STATUSES = new Set(['accepted', 'rejected']);
 const REASON_PATTERN = /^[A-Z_]{1,32}$/;
 const JOIN_FAILURES = new Set(['ROOM_NOT_FOUND', 'INVALID_NAME', 'INVALID_TOKEN']);
@@ -248,6 +249,17 @@ export function createServer({
             if (lastUpdate?.turnPlayerId !== aim.playerId || lastUpdate.turnId !== aim.turnId) return;
             send(hostConnId, MSG.PLAYER_AIM, aim);
         },
+        [MSG.PLAYER_CLUB]: (connId, payload, context, connection) => {
+            if (context?.role !== 'player' || !isValidId(payload.turnId) || !isValidId(payload.club)) return badMessage(connId);
+            const { turnId, club } = payload;
+            const { lastUpdate, hostConnId } = context.room;
+            if (lastUpdate?.turnPlayerId !== context.playerId || lastUpdate.turnId !== turnId) return;
+            // Each change makes the host send two messages, so it must not outrun the host's own limit
+            const at = now();
+            if (at - connection.lastClubAt < CLUB_COOLDOWN_MS) return;
+            connection.lastClubAt = at;
+            send(hostConnId, MSG.PLAYER_CLUB, { playerId: context.playerId, turnId, club });
+        },
         [MSG.PLAYER_REJOIN]: (connId, payload, context, connection) => {
             if (versionMatches(connId, payload)) welcome(connId, registry.rejoinRoom(payload.code, connId, payload.token), connection);
         },
@@ -359,7 +371,7 @@ export function createServer({
     wss.on('connection', (socket) => {
         const connId = randomUUID();
         const connection = {
-            lastShotAt: 0,
+            lastShotAt: 0, lastClubAt: -Infinity,
             lastStateRequestAt: -Infinity,
             failedJoins: 0,
             tokens: rateLimit.burst,

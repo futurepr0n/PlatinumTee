@@ -24,6 +24,7 @@ function fakeGame() {
         land(next) { snapshot = { ...snapshot, ...next }; },
         setControlMode(mode) { this.calls.push(['mode', mode]); return true; },
         loadBallSnapshot(next) { this.calls.push(['load', next]); snapshot = { ...snapshot, ...next, holed: false }; return true; },
+        setCurrentClub(club) { this.club = club; },
         setDirection(value) { this.calls.push(['direction', value]); },
         takeShotFromIntent(intent) { this.calls.push(['shot', intent]); return true; },
         getBallSnapshot: () => ({ ...snapshot }),
@@ -416,4 +417,22 @@ test('the shooter\'s aim shows on the host and goes to watchers, and is cleared 
     const [reset, fired] = game.calls.slice(-2);
     assert.deepEqual(reset, ['direction', 0], 'the previewed aim is not added to the shot twice');
     assert.equal(fired[1].directionOffset, -12.5);
+});
+
+test('only the shooter can switch club, and the update carries its swing kind on the same turn', () => {
+    const { session, game, sent, roster, lastUpdate } = setup();
+    roster([A, B]);
+    session.startRound();
+    const { turnId } = lastUpdate();
+    const choose = payload => session.handleMessage(encode(MSG.PLAYER_CLUB, payload));
+    choose({ playerId: 'b', turnId, club: 'putter' });
+    choose({ playerId: 'a', turnId: 'old', club: 'putter' });
+    choose({ playerId: 'a', turnId, club: 'constructor' });
+    assert.equal(game.club, 'driver');
+
+    choose({ playerId: 'a', turnId, club: 'iron7' });
+    assert.equal(game.club, 'iron7');
+    assert.deepEqual([lastUpdate().club, lastUpdate().swingKind, lastUpdate().turnId], ['iron7', 'iron', turnId]);
+    choose({ playerId: 'a', turnId, club: 'putter' });
+    assert.equal(sent.at(-1).payload.mode, 'putting');
 });
