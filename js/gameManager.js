@@ -224,7 +224,7 @@ export class GameManager {
         const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
         const socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
         const lobby = new LobbyPanel({
-            onStart: () => this.hostSession.startRound(),
+            onStart: () => this.hostSession.requestStart(),
             onNextHole: () => this.hostSession.nextHole()
         });
 

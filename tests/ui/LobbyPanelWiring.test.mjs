@@ -38,3 +38,8 @@ test('every host-local gameplay request handler routes through acceptsLocalInput
     }
     assert.doesNotMatch(body, /Controls\.areControlsEnabled\(\)\) return/);
 });
+
+test('the host-screen START goes through the server check instead of starting directly', async () => {
+    const source = await readFile(new URL('../../js/gameManager.js', import.meta.url), 'utf8');
+    assert.match(source, /onStart: \(\) => this\.hostSession\.requestStart\(\)/);
+});

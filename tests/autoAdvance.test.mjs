@@ -56,6 +56,7 @@ function hostWithTimers() {
     let holes = 1;
     const game = {
         setControlMode: () => true,
+        getCurrentClub: () => 'driver',
         loadBallSnapshot: s => { snapshot = { ...snapshot, ...s, holed: false }; return true; },
         takeShotFromIntent: () => true,
         getBallSnapshot: () => ({ ...snapshot }),
@@ -79,7 +80,7 @@ function hostWithTimers() {
 test('the host moves to the next hole automatically after everyone holes out', async () => {
     const { session, game, bus, timers } = hostWithTimers();
 
-    session.handleMessage(encode(MSG.PLAYER_SHOT, { playerId: 'a', intent: { power: 1 } }));
+    session.handleMessage(encode(MSG.PLAYER_SHOT, { playerId: 'a', turnId: session.turnId, shotId: 's1', mode: 'classic', intent: { power: 1 } }));
     game.land({ x: 0, z: -100, strokes: 1, holed: true });
     bus.emit('holeComplete', {});
     await Promise.resolve();
@@ -94,7 +95,7 @@ test('the host moves to the next hole automatically after everyone holes out', a
 test('pressing NEXT HOLE on the host cancels the pending automatic advance', async () => {
     const { session, game, bus, timers } = hostWithTimers();
 
-    session.handleMessage(encode(MSG.PLAYER_SHOT, { playerId: 'a', intent: { power: 1 } }));
+    session.handleMessage(encode(MSG.PLAYER_SHOT, { playerId: 'a', turnId: session.turnId, shotId: 's1', mode: 'classic', intent: { power: 1 } }));
     game.land({ x: 0, z: -100, strokes: 1, holed: true });
     bus.emit('holeComplete', {});
     await Promise.resolve();

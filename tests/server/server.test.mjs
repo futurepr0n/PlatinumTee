@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
-import { createServer, resolveStaticPath } from '../../server/index.js';
-import { MSG } from '../../js/net/protocol.js';
+import { createServer, resolveStaticPath, resolveJoinConfig, DEFAULT_PUBLIC_ORIGIN } from '../../server/index.js';
+import { buildJoinUrl } from '../../js/net/joinUrl.js';
+import { MSG, PROTOCOL_VERSION } from '../../js/net/protocol.js';
+
+const V = { version: PROTOCOL_VERSION };
 
 function connect(port) {
     return new Promise((resolve, reject) => {
@@ -31,8 +34,8 @@ function connect(port) {
     });
 }
 
-async function withServer(run) {
-    const app = createServer({ port: 0 });
+async function withServer(run, options = {}) {
+    const app = createServer({ port: 0, ...options });
     const port = await app.listen();
     try {
         await run(port);
@@ -64,22 +67,21 @@ test('serves index.html and refuses .git over HTTP', async () => {
 test('host creates a room, player joins, shots are relayed with a server-assigned id', async () => {
     await withServer(async (port) => {
         const host = await connect(port);
-        host.send(MSG.HOST_CREATE);
+        host.send(MSG.HOST_CREATE, V);
         const created = await host.next(MSG.ROOM_CREATED);
         const { code } = created;
         assert.ok(Array.isArray(created.joinHosts));
         for (const entry of created.joinHosts) assert.match(entry, new RegExp(`:${port}$`));
 
         const phone = await connect(port);
-        phone.send(MSG.PLAYER_JOIN, { code, name: 'Ann' });
+        phone.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Ann' });
         const welcome = await phone.next(MSG.PLAYER_WELCOME);
         const roster = await host.next(MSG.ROOM_PLAYERS);
-        assert.deepEqual(roster.players, [{ id: welcome.playerId, name: 'Ann', connected: true }]);
+        assert.deepEqual(roster.players, [{ id: welcome.playerId, name: 'Ann', connected: true, captain: true, mode: 'trackball' }]);
 
-        phone.send(MSG.PLAYER_SHOT, { playerId: 'spoofed', intent: { power: 0.7 } });
+        phone.send(MSG.PLAYER_SHOT, { playerId: 'spoofed', turnId: 't1', shotId: 's1', mode: 'trackball', intent: { power: 0.7, source: 'x' } });
         const shot = await host.next(MSG.PLAYER_SHOT);
-        assert.equal(shot.playerId, welcome.playerId);
-        assert.deepEqual(shot.intent, { power: 0.7 });
+        assert.deepEqual(shot, { playerId: welcome.playerId, turnId: 't1', shotId: 's1', mode: 'trackball', intent: { power: 0.7 } });
 
         host.send(MSG.GAME_UPDATE, { phase: 'aiming', turnPlayerId: welcome.playerId });
         assert.equal((await phone.next(MSG.GAME_UPDATE)).turnPlayerId, welcome.playerId);
@@ -92,13 +94,13 @@ test('host creates a room, player joins, shots are relayed with a server-assigne
 test('bad room code yields an error and host disconnect closes the room for players', async () => {
     await withServer(async (port) => {
         const stray = await connect(port);
-        stray.send(MSG.PLAYER_JOIN, { code: 'ZZZZ', name: 'Bob' });
+        stray.send(MSG.PLAYER_JOIN, { ...V, code: 'ZZZZ', name: 'Bob' });
         assert.equal((await stray.next(MSG.ERROR)).code, 'ROOM_NOT_FOUND');
 
         const host = await connect(port);
-        host.send(MSG.HOST_CREATE);
+        host.send(MSG.HOST_CREATE, V);
         const { code } = await host.next(MSG.ROOM_CREATED);
-        stray.send(MSG.PLAYER_JOIN, { code, name: 'Bob' });
+        stray.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Bob' });
         await stray.next(MSG.PLAYER_WELCOME);
 
         host.close();
@@ -110,12 +112,12 @@ test('bad room code yields an error and host disconnect closes the room for play
 test('players cannot forge game updates', async () => {
     await withServer(async (port) => {
         const host = await connect(port);
-        host.send(MSG.HOST_CREATE);
+        host.send(MSG.HOST_CREATE, V);
         const { code } = await host.next(MSG.ROOM_CREATED);
         const a = await connect(port);
         const b = await connect(port);
-        a.send(MSG.PLAYER_JOIN, { code, name: 'A' });
-        b.send(MSG.PLAYER_JOIN, { code, name: 'B' });
+        a.send(MSG.PLAYER_JOIN, { ...V, code, name: 'A' });
+        b.send(MSG.PLAYER_JOIN, { ...V, code, name: 'B' });
         await a.next(MSG.PLAYER_WELCOME);
         await b.next(MSG.PLAYER_WELCOME);
 
@@ -141,8 +143,236 @@ test('oversize frame disconnects that client and server keeps serving', async ()
         await closed;
 
         const host = await connect(port);
-        host.send(MSG.HOST_CREATE);
+        host.send(MSG.HOST_CREATE, V);
         assert.match((await host.next(MSG.ROOM_CREATED)).code, /^[A-Z]{4}$/);
         host.close();
+    });
+});
+
+async function roomWithPlayers(port, names) {
+    const host = await connect(port);
+    host.send(MSG.HOST_CREATE, V);
+    const { code } = await host.next(MSG.ROOM_CREATED);
+    const phones = [];
+    for (const name of names) {
+        const phone = await connect(port);
+        phone.send(MSG.PLAYER_JOIN, { ...V, code, name });
+        phone.welcome = await phone.next(MSG.PLAYER_WELCOME);
+        phones.push(phone);
+    }
+    return { host, code, phones };
+}
+
+const shotPayload = (shotId, intent = { power: 0.5 }) => ({ turnId: 't1', shotId, mode: 'classic', intent });
+
+test('a mismatched protocol version is refused with a reload hint', async () => {
+    await withServer(async (port) => {
+        const host = await connect(port);
+        host.send(MSG.HOST_CREATE, { version: 1 });
+        assert.equal((await host.next(MSG.ERROR)).code, 'VERSION_MISMATCH');
+        host.send(MSG.HOST_CREATE, V);
+        const { code } = await host.next(MSG.ROOM_CREATED);
+
+        const phone = await connect(port);
+        phone.send(MSG.PLAYER_JOIN, { code, name: 'Old' });
+        assert.equal((await phone.next(MSG.ERROR)).code, 'VERSION_MISMATCH');
+        [host, phone].forEach(client => client.close());
+    });
+});
+
+test('invalid shots are rejected at the relay and never reach the host', async () => {
+    await withServer(async (port) => {
+        const { host, phones: [phone] } = await roomWithPlayers(port, ['Ann']);
+        phone.send(MSG.PLAYER_SHOT, shotPayload('bad', null));
+        assert.deepEqual(await phone.next(MSG.SHOT_RESULT), { turnId: 't1', shotId: 'bad', status: 'rejected', reason: 'INVALID_SHOT' });
+
+        phone.send(MSG.PLAYER_SHOT, { intent: { power: 0.5 } });
+        assert.equal((await phone.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+
+        phone.send(MSG.PLAYER_SHOT, shotPayload('good'));
+        assert.equal((await host.next(MSG.PLAYER_SHOT)).shotId, 'good');
+        [host, phone].forEach(client => client.close());
+    }, { shotCooldownMs: 0 });
+});
+
+test('shot results are delivered only to the shooter and duplicates are answered from cache', async () => {
+    await withServer(async (port) => {
+        const { host, phones: [ann, bob] } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        ann.send(MSG.PLAYER_SHOT, shotPayload('s1'));
+        await host.next(MSG.PLAYER_SHOT);
+        host.send(MSG.SHOT_RESULT, { playerId: ann.welcome.playerId, turnId: 't1', shotId: 's1', status: 'accepted' });
+        assert.deepEqual(await ann.next(MSG.SHOT_RESULT), { turnId: 't1', shotId: 's1', status: 'accepted' });
+
+        ann.send(MSG.PLAYER_SHOT, shotPayload('s1'));
+        assert.deepEqual(await ann.next(MSG.SHOT_RESULT), { turnId: 't1', shotId: 's1', status: 'accepted' });
+
+        bob.send(MSG.PLAYER_SHOT, shotPayload('b1'));
+        assert.equal((await host.next(MSG.PLAYER_SHOT)).shotId, 'b1');
+
+        bob.send(MSG.STATE_REQUEST);
+        host.send(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 't2' });
+        assert.equal((await bob.next(MSG.GAME_UPDATE)).turnId, 't2');
+        assert.equal(bob.raw.readyState, WebSocket.OPEN);
+        [host, ann, bob].forEach(client => client.close());
+    }, { shotCooldownMs: 0 });
+});
+
+test('rate-limited shots get a recoverable rejection', async () => {
+    await withServer(async (port) => {
+        const { host, phones: [phone] } = await roomWithPlayers(port, ['Ann']);
+        phone.send(MSG.PLAYER_SHOT, shotPayload('s1'));
+        phone.send(MSG.PLAYER_SHOT, shotPayload('s2'));
+        assert.equal((await host.next(MSG.PLAYER_SHOT)).shotId, 's1');
+        assert.deepEqual(await phone.next(MSG.SHOT_RESULT), { turnId: 't1', shotId: 's2', status: 'rejected', reason: 'RATE_LIMITED', retryable: true });
+        [host, phone].forEach(client => client.close());
+    }, { shotCooldownMs: 60_000 });
+});
+
+test('a state request returns the cached game update and the last shot result', async () => {
+    await withServer(async (port) => {
+        const { host, phones: [phone] } = await roomWithPlayers(port, ['Ann']);
+        host.send(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 't1' });
+        await phone.next(MSG.GAME_UPDATE);
+        host.send(MSG.SHOT_RESULT, { playerId: phone.welcome.playerId, turnId: 't1', shotId: 's9', status: 'rejected', reason: 'STALE_TURN' });
+        await phone.next(MSG.SHOT_RESULT);
+
+        phone.send(MSG.STATE_REQUEST);
+        assert.equal((await phone.next(MSG.GAME_UPDATE)).turnId, 't1');
+        assert.deepEqual(await phone.next(MSG.SHOT_RESULT), { turnId: 't1', shotId: 's9', status: 'rejected', reason: 'STALE_TURN' });
+        [host, phone].forEach(client => client.close());
+    });
+});
+
+test('only the host can send shot results and players cannot shoot as the host', async () => {
+    await withServer(async (port) => {
+        const { host, phones: [ann, bob] } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        bob.send(MSG.SHOT_RESULT, { playerId: ann.welcome.playerId, turnId: 't1', shotId: 'x', status: 'accepted' });
+        assert.equal((await bob.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        host.send(MSG.PLAYER_SHOT, shotPayload('h1'));
+        assert.equal((await host.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        [host, ann, bob].forEach(client => client.close());
+    });
+});
+
+test('the QR for room ABCD points at the production origin by default', async () => {
+    assert.equal(DEFAULT_PUBLIC_ORIGIN, 'https://platinumtee.futurepr0n.com');
+    await withServer(async (port) => {
+        const host = await connect(port);
+        host.send(MSG.HOST_CREATE, V);
+        const created = await host.next(MSG.ROOM_CREATED);
+        assert.equal(created.publicOrigin, 'https://platinumtee.futurepr0n.com');
+        assert.equal(created.lanOnly, false);
+        assert.equal(buildJoinUrl({ ...created, code: 'ABCD' }).url, 'https://platinumtee.futurepr0n.com/controller.html?room=ABCD');
+        host.close();
+    });
+});
+
+test('PUBLIC_ORIGIN accepts only an https origin without a path; LAN QR needs an explicit flag', () => {
+    assert.deepEqual(resolveJoinConfig({}), { publicOrigin: 'https://platinumtee.futurepr0n.com', lanOnly: false });
+    assert.deepEqual(resolveJoinConfig({ PUBLIC_ORIGIN: 'https://staging.example.com' }), { publicOrigin: 'https://staging.example.com', lanOnly: false });
+    assert.deepEqual(resolveJoinConfig({ PUBLIC_ORIGIN: 'https://staging.example.com:8443/' }), { publicOrigin: 'https://staging.example.com:8443', lanOnly: false });
+    for (const bad of ['http://example.com', 'https://example.com/play', 'https://example.com?x=1', 'https://user:pw@example.com', 'example.com', '']) {
+        assert.throws(() => resolveJoinConfig({ PUBLIC_ORIGIN: bad }), /PUBLIC_ORIGIN/, bad);
+    }
+    assert.deepEqual(resolveJoinConfig({ PLATINUMTEE_LAN_QR: '1' }), { publicOrigin: null, lanOnly: true });
+});
+
+test('a LAN-only server labels its join link and sends LAN hosts', async () => {
+    await withServer(async (port) => {
+        const host = await connect(port);
+        host.send(MSG.HOST_CREATE, V);
+        const created = await host.next(MSG.ROOM_CREATED);
+        assert.equal(created.publicOrigin, null);
+        assert.equal(created.lanOnly, true);
+        host.close();
+    }, { joinConfig: { publicOrigin: null, lanOnly: true } });
+});
+
+test('spectators watch, cannot shoot or start, and a fifth named joiner spectates', async () => {
+    await withServer(async (port) => {
+        const { host, code, phones } = await roomWithPlayers(port, ['Ann', 'Bob', 'Cy', 'Di']);
+        const watcher = await connect(port);
+        watcher.send(MSG.SPECTATOR_JOIN, { ...V, code });
+        assert.deepEqual(await watcher.next(MSG.SPECTATOR_WELCOME), { code, reason: null });
+        const state = await watcher.next(MSG.ROOM_STATE);
+        assert.equal(state.players.length, 4);
+        assert.equal(state.spectators, 1);
+        assert.equal(state.captainName, 'Ann');
+
+        const fifth = await connect(port);
+        fifth.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Ed' });
+        assert.deepEqual(await fifth.next(MSG.SPECTATOR_WELCOME), { code, reason: 'ROOM_FULL' });
+
+        watcher.send(MSG.PLAYER_SHOT, shotPayload('w1'));
+        assert.equal((await watcher.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        watcher.send(MSG.ROOM_START);
+        assert.equal((await watcher.next(MSG.ERROR)).code, 'NOT_CAPTAIN');
+
+        host.send(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 't1' });
+        assert.equal((await watcher.next(MSG.GAME_UPDATE)).turnId, 't1');
+
+        host.close();
+        await watcher.next(MSG.ROOM_CLOSED);
+        [watcher, fifth, ...phones].forEach(client => client.close());
+    });
+});
+
+test('only the captain starts the round, once, and late named joins spectate', async () => {
+    await withServer(async (port) => {
+        const { host, code, phones: [ann, bob] } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        bob.send(MSG.ROOM_START);
+        assert.equal((await bob.next(MSG.ERROR)).code, 'NOT_CAPTAIN');
+
+        ann.send(MSG.ROOM_START);
+        await host.next(MSG.ROOM_START);
+        let state = await bob.next(MSG.ROOM_STATE);
+        while (state.phase !== 'playing') state = await bob.next(MSG.ROOM_STATE);
+
+        host.send(MSG.ROOM_START);
+        assert.equal((await host.next(MSG.ERROR)).code, 'ALREADY_STARTED');
+
+        const late = await connect(port);
+        late.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Cy' });
+        assert.deepEqual(await late.next(MSG.SPECTATOR_WELCOME), { code, reason: 'ROUND_STARTED' });
+        [host, ann, bob, late].forEach(client => client.close());
+    });
+});
+
+test('the host-screen start goes through the same server check', async () => {
+    await withServer(async (port) => {
+        const host = await connect(port);
+        host.send(MSG.HOST_CREATE, V);
+        const { code } = await host.next(MSG.ROOM_CREATED);
+        host.send(MSG.ROOM_START);
+        assert.equal((await host.next(MSG.ERROR)).code, 'NO_PLAYERS');
+
+        const phone = await connect(port);
+        phone.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Ann' });
+        await phone.next(MSG.PLAYER_WELCOME);
+        host.send(MSG.ROOM_START);
+        await host.next(MSG.ROOM_START);
+        [host, phone].forEach(client => client.close());
+    });
+});
+
+test('a spectator who registers a name in the lobby is promoted, and modes reach the host roster', async () => {
+    await withServer(async (port) => {
+        const host = await connect(port);
+        host.send(MSG.HOST_CREATE, V);
+        const { code } = await host.next(MSG.ROOM_CREATED);
+        const phone = await connect(port);
+        phone.send(MSG.SPECTATOR_JOIN, { ...V, code });
+        await phone.next(MSG.SPECTATOR_WELCOME);
+
+        phone.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Ann' });
+        const welcome = await phone.next(MSG.PLAYER_WELCOME);
+        phone.send(MSG.PLAYER_MODE, { mode: 'classic' });
+        let roster = await host.next(MSG.ROOM_PLAYERS);
+        while (roster.players[0]?.mode !== 'classic') roster = await host.next(MSG.ROOM_PLAYERS);
+        assert.deepEqual(roster.players, [{ id: welcome.playerId, name: 'Ann', connected: true, captain: true, mode: 'classic' }]);
+
+        phone.send(MSG.PLAYER_MODE, { mode: 'cheat' });
+        assert.equal((await phone.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        [host, phone].forEach(client => client.close());
     });
 });
