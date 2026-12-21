@@ -24,7 +24,18 @@ export class ControllerClient {
         this.createId = createId;
         this.ackTimer = null;
         this.socket = null;
-        this.state = { status: 'connecting', playerId: null, name: null, code: null, update: null, shot: null, error: null };
+        this.state = {
+            status: 'connecting',
+            role: null,
+            playerId: null,
+            name: null,
+            code: null,
+            room: null,
+            update: null,
+            shot: null,
+            spectatorReason: null,
+            error: null
+        };
     }
 
     clearAckTimer() {
@@ -45,7 +56,7 @@ export class ControllerClient {
     readSession() {
         try {
             const saved = JSON.parse(this.storage?.getItem(SESSION_KEY) ?? 'null');
-            return saved?.code && saved?.token ? saved : null;
+            return saved?.code && (saved.token || saved.spectator === true) ? saved : null;
         } catch {
             return null;
         }
@@ -62,7 +73,8 @@ export class ControllerClient {
 
     handleOpen() {
         const saved = this.readSession();
-        if (saved) this.socket.send(encode(MSG.PLAYER_REJOIN, { code: saved.code, token: saved.token, version: PROTOCOL_VERSION }));
+        if (saved?.token) this.socket.send(encode(MSG.PLAYER_REJOIN, { code: saved.code, token: saved.token, version: PROTOCOL_VERSION }));
+        else if (saved) this.watch(saved.code);
         else this.set({ status: 'joining' });
     }
 
@@ -76,6 +88,21 @@ export class ControllerClient {
         this.socket.send(encode(MSG.PLAYER_JOIN, { code, name, version: PROTOCOL_VERSION }));
     }
 
+    watch(code) {
+        this.socket.send(encode(MSG.SPECTATOR_JOIN, { code, version: PROTOCOL_VERSION }));
+    }
+
+    isCaptain() {
+        const { role, room, playerId } = this.state;
+        return role === 'player' && Boolean(playerId) && room?.captainId === playerId;
+    }
+
+    startRound() {
+        if (!this.isCaptain() || this.state.room.phase !== 'lobby') return false;
+        this.socket.send(encode(MSG.ROOM_START));
+        return true;
+    }
+
     handleMessage(raw) {
         const message = decode(raw);
         if (!message) return;
@@ -83,7 +110,19 @@ export class ControllerClient {
 
         if (message.type === MSG.PLAYER_WELCOME) {
             this.writeSession({ code: payload.code, token: payload.token });
-            this.set({ status: 'joined', playerId: payload.playerId, name: payload.name, code: payload.code, error: null });
+            this.set({ status: 'joined', role: 'player', playerId: payload.playerId, name: payload.name, code: payload.code, spectatorReason: null, error: null });
+        } else if (message.type === MSG.SPECTATOR_WELCOME) {
+            this.writeSession({ code: payload.code, spectator: true });
+            this.set({
+                status: 'joined',
+                role: 'spectator',
+                playerId: null,
+                code: payload.code,
+                spectatorReason: typeof payload.reason === 'string' ? payload.reason : null,
+                error: null
+            });
+        } else if (message.type === MSG.ROOM_STATE) {
+            this.set({ room: payload });
         } else if (message.type === MSG.GAME_UPDATE) {
             this.handleUpdate(payload);
         } else if (message.type === MSG.SHOT_RESULT) {
@@ -128,6 +167,7 @@ export class ControllerClient {
     isMyTurn() {
         const { update, playerId } = this.state;
         return this.state.status === 'joined'
+            && this.state.role === 'player'
             && update?.phase === 'aiming'
             && update.turnPlayerId === playerId
             && !this.hasLiveShot();

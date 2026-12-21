@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
-import { createServer, resolveStaticPath } from '../../server/index.js';
+import { createServer, resolveStaticPath, resolveJoinConfig, DEFAULT_PUBLIC_ORIGIN } from '../../server/index.js';
+import { buildJoinUrl } from '../../js/net/joinUrl.js';
 import { MSG, PROTOCOL_VERSION } from '../../js/net/protocol.js';
 
 const V = { version: PROTOCOL_VERSION };
@@ -76,7 +77,7 @@ test('host creates a room, player joins, shots are relayed with a server-assigne
         phone.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Ann' });
         const welcome = await phone.next(MSG.PLAYER_WELCOME);
         const roster = await host.next(MSG.ROOM_PLAYERS);
-        assert.deepEqual(roster.players, [{ id: welcome.playerId, name: 'Ann', connected: true }]);
+        assert.deepEqual(roster.players, [{ id: welcome.playerId, name: 'Ann', connected: true, captain: true, mode: 'trackball' }]);
 
         phone.send(MSG.PLAYER_SHOT, { playerId: 'spoofed', turnId: 't1', shotId: 's1', mode: 'trackball', intent: { power: 0.7, source: 'x' } });
         const shot = await host.next(MSG.PLAYER_SHOT);
@@ -250,5 +251,128 @@ test('only the host can send shot results and players cannot shoot as the host',
         host.send(MSG.PLAYER_SHOT, shotPayload('h1'));
         assert.equal((await host.next(MSG.ERROR)).code, 'BAD_MESSAGE');
         [host, ann, bob].forEach(client => client.close());
+    });
+});
+
+test('the QR for room ABCD points at the production origin by default', async () => {
+    assert.equal(DEFAULT_PUBLIC_ORIGIN, 'https://platinumtee.futurepr0n.com');
+    await withServer(async (port) => {
+        const host = await connect(port);
+        host.send(MSG.HOST_CREATE, V);
+        const created = await host.next(MSG.ROOM_CREATED);
+        assert.equal(created.publicOrigin, 'https://platinumtee.futurepr0n.com');
+        assert.equal(created.lanOnly, false);
+        assert.equal(buildJoinUrl({ ...created, code: 'ABCD' }).url, 'https://platinumtee.futurepr0n.com/controller.html?room=ABCD');
+        host.close();
+    });
+});
+
+test('PUBLIC_ORIGIN accepts only an https origin without a path; LAN QR needs an explicit flag', () => {
+    assert.deepEqual(resolveJoinConfig({}), { publicOrigin: 'https://platinumtee.futurepr0n.com', lanOnly: false });
+    assert.deepEqual(resolveJoinConfig({ PUBLIC_ORIGIN: 'https://staging.example.com' }), { publicOrigin: 'https://staging.example.com', lanOnly: false });
+    assert.deepEqual(resolveJoinConfig({ PUBLIC_ORIGIN: 'https://staging.example.com:8443/' }), { publicOrigin: 'https://staging.example.com:8443', lanOnly: false });
+    for (const bad of ['http://example.com', 'https://example.com/play', 'https://example.com?x=1', 'https://user:pw@example.com', 'example.com', '']) {
+        assert.throws(() => resolveJoinConfig({ PUBLIC_ORIGIN: bad }), /PUBLIC_ORIGIN/, bad);
+    }
+    assert.deepEqual(resolveJoinConfig({ PLATINUMTEE_LAN_QR: '1' }), { publicOrigin: null, lanOnly: true });
+});
+
+test('a LAN-only server labels its join link and sends LAN hosts', async () => {
+    await withServer(async (port) => {
+        const host = await connect(port);
+        host.send(MSG.HOST_CREATE, V);
+        const created = await host.next(MSG.ROOM_CREATED);
+        assert.equal(created.publicOrigin, null);
+        assert.equal(created.lanOnly, true);
+        host.close();
+    }, { joinConfig: { publicOrigin: null, lanOnly: true } });
+});
+
+test('spectators watch, cannot shoot or start, and a fifth named joiner spectates', async () => {
+    await withServer(async (port) => {
+        const { host, code, phones } = await roomWithPlayers(port, ['Ann', 'Bob', 'Cy', 'Di']);
+        const watcher = await connect(port);
+        watcher.send(MSG.SPECTATOR_JOIN, { ...V, code });
+        assert.deepEqual(await watcher.next(MSG.SPECTATOR_WELCOME), { code, reason: null });
+        const state = await watcher.next(MSG.ROOM_STATE);
+        assert.equal(state.players.length, 4);
+        assert.equal(state.spectators, 1);
+        assert.equal(state.captainName, 'Ann');
+
+        const fifth = await connect(port);
+        fifth.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Ed' });
+        assert.deepEqual(await fifth.next(MSG.SPECTATOR_WELCOME), { code, reason: 'ROOM_FULL' });
+
+        watcher.send(MSG.PLAYER_SHOT, shotPayload('w1'));
+        assert.equal((await watcher.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        watcher.send(MSG.ROOM_START);
+        assert.equal((await watcher.next(MSG.ERROR)).code, 'NOT_CAPTAIN');
+
+        host.send(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 't1' });
+        assert.equal((await watcher.next(MSG.GAME_UPDATE)).turnId, 't1');
+
+        host.close();
+        await watcher.next(MSG.ROOM_CLOSED);
+        [watcher, fifth, ...phones].forEach(client => client.close());
+    });
+});
+
+test('only the captain starts the round, once, and late named joins spectate', async () => {
+    await withServer(async (port) => {
+        const { host, code, phones: [ann, bob] } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        bob.send(MSG.ROOM_START);
+        assert.equal((await bob.next(MSG.ERROR)).code, 'NOT_CAPTAIN');
+
+        ann.send(MSG.ROOM_START);
+        await host.next(MSG.ROOM_START);
+        let state = await bob.next(MSG.ROOM_STATE);
+        while (state.phase !== 'playing') state = await bob.next(MSG.ROOM_STATE);
+
+        host.send(MSG.ROOM_START);
+        assert.equal((await host.next(MSG.ERROR)).code, 'ALREADY_STARTED');
+
+        const late = await connect(port);
+        late.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Cy' });
+        assert.deepEqual(await late.next(MSG.SPECTATOR_WELCOME), { code, reason: 'ROUND_STARTED' });
+        [host, ann, bob, late].forEach(client => client.close());
+    });
+});
+
+test('the host-screen start goes through the same server check', async () => {
+    await withServer(async (port) => {
+        const host = await connect(port);
+        host.send(MSG.HOST_CREATE, V);
+        const { code } = await host.next(MSG.ROOM_CREATED);
+        host.send(MSG.ROOM_START);
+        assert.equal((await host.next(MSG.ERROR)).code, 'NO_PLAYERS');
+
+        const phone = await connect(port);
+        phone.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Ann' });
+        await phone.next(MSG.PLAYER_WELCOME);
+        host.send(MSG.ROOM_START);
+        await host.next(MSG.ROOM_START);
+        [host, phone].forEach(client => client.close());
+    });
+});
+
+test('a spectator who registers a name in the lobby is promoted, and modes reach the host roster', async () => {
+    await withServer(async (port) => {
+        const host = await connect(port);
+        host.send(MSG.HOST_CREATE, V);
+        const { code } = await host.next(MSG.ROOM_CREATED);
+        const phone = await connect(port);
+        phone.send(MSG.SPECTATOR_JOIN, { ...V, code });
+        await phone.next(MSG.SPECTATOR_WELCOME);
+
+        phone.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Ann' });
+        const welcome = await phone.next(MSG.PLAYER_WELCOME);
+        phone.send(MSG.PLAYER_MODE, { mode: 'classic' });
+        let roster = await host.next(MSG.ROOM_PLAYERS);
+        while (roster.players[0]?.mode !== 'classic') roster = await host.next(MSG.ROOM_PLAYERS);
+        assert.deepEqual(roster.players, [{ id: welcome.playerId, name: 'Ann', connected: true, captain: true, mode: 'classic' }]);
+
+        phone.send(MSG.PLAYER_MODE, { mode: 'cheat' });
+        assert.equal((await phone.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        [host, phone].forEach(client => client.close());
     });
 });

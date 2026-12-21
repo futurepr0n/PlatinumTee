@@ -186,3 +186,49 @@ test('a protocol version mismatch asks the player to reload', () => {
     assert.equal(client.state.status, 'outdated');
     assert.equal(client.isMyTurn(), false);
 });
+
+test('watch only joins as a spectator and rejoins as one after a reconnect', () => {
+    const { client, sent, storage, receive } = setup();
+    client.handleOpen();
+    client.watch('abcd');
+    assert.deepEqual(sent[0], { type: MSG.SPECTATOR_JOIN, payload: { code: 'abcd', version: PROTOCOL_VERSION } });
+
+    receive(MSG.SPECTATOR_WELCOME, { code: 'ABCD', reason: null });
+    assert.equal(client.state.status, 'joined');
+    assert.equal(client.state.role, 'spectator');
+    assert.deepEqual(JSON.parse(storage.getItem('platinumtee:session')), { code: 'ABCD', spectator: true });
+
+    receive(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 't1', turnPlayerId: null });
+    assert.equal(client.isMyTurn(), false);
+    assert.equal(client.sendShot({ power: 1 }, 'classic'), false);
+
+    const again = setup(storage);
+    again.client.handleOpen();
+    assert.deepEqual(again.sent[0], { type: MSG.SPECTATOR_JOIN, payload: { code: 'ABCD', version: PROTOCOL_VERSION } });
+});
+
+test('a named join that lands as a spectator keeps the reason', () => {
+    const { client, receive } = setup();
+    client.handleOpen();
+    client.join('ABCD', 'Ed');
+    receive(MSG.SPECTATOR_WELCOME, { code: 'ABCD', reason: 'ROOM_FULL' });
+    assert.equal(client.state.role, 'spectator');
+    assert.equal(client.state.spectatorReason, 'ROOM_FULL');
+});
+
+test('only the captain in the lobby can start the round', () => {
+    const { client, sent, receive } = setup();
+    receive(MSG.PLAYER_WELCOME, { playerId: 'p1', token: 't1', code: 'ABCD', name: 'Ann' });
+    assert.equal(client.state.role, 'player');
+    receive(MSG.ROOM_STATE, { phase: 'lobby', captainId: 'p2', captainName: 'Bob', players: [], spectators: 0 });
+    assert.equal(client.isCaptain(), false);
+    assert.equal(client.startRound(), false);
+
+    receive(MSG.ROOM_STATE, { phase: 'lobby', captainId: 'p1', captainName: 'Ann', players: [], spectators: 0 });
+    assert.equal(client.isCaptain(), true);
+    assert.equal(client.startRound(), true);
+    assert.deepEqual(sent.at(-1), { type: MSG.ROOM_START, payload: {} });
+
+    receive(MSG.ROOM_STATE, { phase: 'playing', captainId: 'p1', captainName: 'Ann', players: [], spectators: 0 });
+    assert.equal(client.startRound(), false);
+});

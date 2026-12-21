@@ -349,7 +349,86 @@ button {
     padding: 8px 16px;
 }
 
+#lobby-panel .lobby-qr {
+    display: block;
+    width: 168px;
+    height: 168px;
+    margin: 8px 0;
+    image-rendering: pixelated;
+}
+
+#lobby-panel .lobby-qr[hidden] {
+    display: none;
+}
+
+#lobby-panel .lobby-note {
+    font-size: 0.8rem;
+    color: #fcd34d;
+}
+
+#lobby-panel.compact .lobby-qr,
+#lobby-panel.compact .lobby-note,
 #lobby-panel.compact .lobby-url,
 #lobby-panel.compact .lobby-status {
     display: none;
+}
+
+#landing {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 24px;
+    background: #0e2a1c;
+    color: #fff;
+}
+
+#landing[hidden] {
+    display: none;
+}
+
+#landing .landing-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: min(360px, 100%);
+}
+
+#landing.join-first #landing-join {
+    order: -1;
+}
+
+#landing .landing-option {
+    padding: 14px;
+    font-size: 1.1rem;
+    border-radius: 10px;
+}
+
+#landing-join {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+#landing-join label {
+    width: 100%;
+    font-weight: 700;
+}
+
+#landing-join input {
+    flex: 1;
+    padding: 10px;
+    font-size: 1.1rem;
+    text-transform: uppercase;
+}
+
+#landing-error {
+    width: 100%;
+    margin: 0;
+    color: #fca5a5;
 }

@@ -4,7 +4,12 @@ const MSG = Object.freeze({
     PLAYER_JOIN: 'player:join',
     PLAYER_REJOIN: 'player:rejoin',
     PLAYER_WELCOME: 'player:welcome',
+    SPECTATOR_JOIN: 'spectator:join',
+    SPECTATOR_WELCOME: 'spectator:welcome',
     ROOM_PLAYERS: 'room:players',
+    ROOM_STATE: 'room:state',
+    ROOM_START: 'room:start',
+    PLAYER_MODE: 'player:mode',
     PLAYER_SHOT: 'player:shot',
     SHOT_RESULT: 'shot:result',
     STATE_REQUEST: 'state:request',
@@ -14,7 +19,13 @@ const MSG = Object.freeze({
 });
 
 const PROTOCOL_VERSION = 2;
-const INPUT_MODE_IDS = Object.freeze(['classic', 'trackball', 'motion-arcade', 'motion-pro']);
+const INPUT_MODE_LABELS = Object.freeze({
+    classic: 'Classic',
+    trackball: 'Trackball',
+    'motion-arcade': 'Motion Arcade',
+    'motion-pro': 'Motion Pro'
+});
+const INPUT_MODE_IDS = Object.freeze(Object.keys(INPUT_MODE_LABELS));
 
 const MAX_MESSAGE_BYTES = 4096;
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -72,6 +83,7 @@ export {
     MSG,
     PROTOCOL_VERSION,
     INPUT_MODE_IDS,
+    INPUT_MODE_LABELS,
     MAX_MESSAGE_BYTES,
     encode,
     decode,

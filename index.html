@@ -7,6 +7,19 @@
     <link rel="stylesheet" href="style.css?v=trackball-heft">
 </head>
 <body>
+    <div id="landing" hidden>
+        <h1>PlatinumTee</h1>
+        <div class="landing-options">
+            <button id="landing-solo" class="landing-option" type="button">Play solo</button>
+            <button id="landing-host" class="landing-option" type="button">Host a game on this screen</button>
+            <form id="landing-join" class="landing-option">
+                <label for="landing-code">Join a game</label>
+                <input id="landing-code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="CODE" required>
+                <button type="submit">JOIN</button>
+                <p id="landing-error" role="alert"></p>
+            </form>
+        </div>
+    </div>
     <div id="container"></div>
     <div id="info">Use ← → arrow keys to adjust direction, then press the SWING button to start!</div>
     <div id="club-select">

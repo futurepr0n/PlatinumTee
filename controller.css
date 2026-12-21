@@ -59,3 +59,45 @@ body {
 #join-error {
     color: #fca5a5;
 }
+
+#join-form button.secondary {
+    margin-top: 8px;
+    background: transparent;
+    color: var(--fg);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+#session-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 700;
+}
+
+#captain-badge {
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #111;
+    font-size: 0.85rem;
+}
+
+#start-button {
+    width: 100%;
+    padding: 14px;
+    font-size: 1.2rem;
+    font-weight: 700;
+    background: var(--accent);
+    border: 0;
+    border-radius: 10px;
+}
+
+#watch-notice:empty {
+    display: none;
+}
+
+#reload-button {
+    width: 100%;
+    padding: 12px;
+    font-size: 1.1rem;
+}

@@ -18,6 +18,10 @@ export class HostSession {
         this.turns = turns;
         this.code = null;
         this.joinHosts = [];
+        this.publicOrigin = null;
+        this.lanOnly = false;
+        this.captainName = null;
+        this.spectators = 0;
         this.phase = 'lobby';
         this.holeInfo = null;
         this.turnId = null;
@@ -42,10 +46,18 @@ export class HostSession {
         const message = decode(raw);
         if (!message) return;
 
+        const { payload } = message;
         if (message.type === MSG.ROOM_CREATED) {
-            this.code = message.payload.code;
-            this.joinHosts = Array.isArray(message.payload.joinHosts) ? message.payload.joinHosts : [];
+            this.code = payload.code;
+            this.joinHosts = Array.isArray(payload.joinHosts) ? payload.joinHosts : [];
+            this.publicOrigin = typeof payload.publicOrigin === 'string' && payload.publicOrigin.startsWith('https://') ? payload.publicOrigin : null;
+            this.lanOnly = payload.lanOnly === true;
         }
+        if (message.type === MSG.ROOM_STATE) {
+            this.captainName = typeof payload.captainName === 'string' ? payload.captainName : null;
+            this.spectators = Number.isInteger(payload.spectators) ? payload.spectators : 0;
+        }
+        if (message.type === MSG.ROOM_START) this.startRound();
         if (message.type === MSG.ROOM_PLAYERS) this.handleRoster(message.payload.players);
         if (message.type === MSG.PLAYER_SHOT) this.handleShot(message.payload.playerId, message.payload);
         this.onChange(this.view());
@@ -58,6 +70,10 @@ export class HostSession {
         const lostShooter = this.phase === 'aiming' && !current?.connected;
         if (lostShooter || this.phase === 'waiting') this.beginTurn();
         else this.broadcast();
+    }
+
+    requestStart() {
+        this.socket.send(encode(MSG.ROOM_START));
     }
 
     startRound() {
@@ -196,6 +212,10 @@ export class HostSession {
         return {
             code: this.code,
             joinHosts: this.joinHosts,
+            publicOrigin: this.publicOrigin,
+            lanOnly: this.lanOnly,
+            captainName: this.captainName,
+            spectators: this.spectators,
             phase: this.phase,
             players: this.turns.standings(),
             currentId: this.turns.currentId

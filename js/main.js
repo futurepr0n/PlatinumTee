@@ -5,6 +5,7 @@
 // Import necessary modules
 import * as THREE from 'three'; // Import Three.js explicitly
 import { GameManager } from './gameManager.js';
+import { landingMode, showLanding } from './ui/landing.js';
 
 // Game objects for Three.js setup
 let scene, camera, renderer;
@@ -121,4 +122,5 @@ function createGameObjects() {
     scene.add(directionArrow);
 }
 
-init();
+if (landingMode(window.location.search) === 'landing') showLanding({ onSolo: init });
+else init();

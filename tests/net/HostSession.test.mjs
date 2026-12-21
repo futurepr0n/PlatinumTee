@@ -173,11 +173,37 @@ test('removing the current shooter from the roster passes the turn', () => {
     assert.equal(lastUpdate().turnPlayerId, 'b');
 });
 
-test('room:created joinHosts are exposed in the view', () => {
+test('room:created join details are exposed in the view', () => {
     const { session } = setup();
-    session.handleMessage(encode(MSG.ROOM_CREATED, { code: 'ABCD', joinHosts: ['192.168.1.5:8000'] }));
+    session.handleMessage(encode(MSG.ROOM_CREATED, { code: 'ABCD', joinHosts: ['192.168.1.5:8000'], publicOrigin: 'https://platinumtee.futurepr0n.com', lanOnly: false }));
     assert.deepEqual(session.view().joinHosts, ['192.168.1.5:8000']);
     assert.equal(session.view().code, 'ABCD');
+    assert.equal(session.view().publicOrigin, 'https://platinumtee.futurepr0n.com');
+
+    session.handleMessage(encode(MSG.ROOM_CREATED, { code: 'ABCD', publicOrigin: 'javascript:alert(1)' }));
+    assert.equal(session.view().publicOrigin, null);
+});
+
+test('the host-screen start asks the server, and the server-approved start begins the round', () => {
+    const { session, sent, roster, lastUpdate } = setup();
+    roster([A]);
+    session.requestStart();
+    assert.deepEqual(sent.at(-1), { type: MSG.ROOM_START, payload: {} });
+    assert.equal(session.phase, 'lobby');
+
+    session.handleMessage(encode(MSG.ROOM_START, {}));
+    assert.equal(lastUpdate().phase, 'aiming');
+});
+
+test('room:state gives the captain, spectator count and modes to the view and standings', () => {
+    const { session, roster, lastUpdate } = setup();
+    roster([{ ...A, captain: true, mode: 'classic' }, B]);
+    session.handleMessage(encode(MSG.ROOM_STATE, { phase: 'lobby', captainId: 'a', captainName: 'Ann', players: [], spectators: 2 }));
+    assert.equal(session.view().captainName, 'Ann');
+    assert.equal(session.view().spectators, 2);
+    assert.deepEqual(session.view().players.map(p => p.mode), ['classic', 'trackball']);
+    session.startRound();
+    assert.equal(lastUpdate().standings[0].mode, 'classic');
 });
 
 test('a throw while beginning the next turn parks the session in waiting', async () => {

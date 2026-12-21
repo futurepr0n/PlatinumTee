@@ -11,13 +11,26 @@
         <form id="join-form" hidden>
             <h1>PlatinumTee</h1>
             <label>Room code <input id="room-input" maxlength="4" autocomplete="off" autocapitalize="characters" required></label>
-            <label>Your name <input id="name-input" maxlength="16" autocomplete="nickname" required></label>
+            <label>Your name <input id="name-input" maxlength="16" autocomplete="nickname"></label>
             <button type="submit">JOIN</button>
+            <button id="watch-button" class="secondary" type="button">Watch only</button>
             <p id="join-error" role="alert"></p>
         </form>
-        <section id="play" hidden>
-            <p id="turn-status" aria-live="polite"></p>
-            <div id="swipe-pad">Pull back, then flick forward</div>
+        <section id="session" hidden>
+            <header id="session-header">
+                <span id="room-label"></span>
+                <span id="captain-badge" hidden>Captain</span>
+            </header>
+            <p id="lobby-status" aria-live="polite"></p>
+            <button id="start-button" type="button" hidden>START ROUND</button>
+            <section id="watch">
+                <p id="watch-notice"></p>
+                <div id="watch-root"></div>
+            </section>
+            <section id="play" hidden>
+                <p id="turn-status" aria-live="polite"></p>
+                <div id="swipe-pad">Pull back, then flick forward</div>
+            </section>
             <ol id="standings"></ol>
         </section>
         <p id="connection-status"></p>

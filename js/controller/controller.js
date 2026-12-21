@@ -1,12 +1,19 @@
 import { ControllerClient } from './ControllerClient.js';
 import { interpretTrackballGesture } from '../shotControls/TrackballGesture.js';
+import { INPUT_MODE_LABELS } from '../net/protocol.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const ERROR_TEXT = {
     ROOM_NOT_FOUND: 'No room with that code.',
     ROOM_FULL: 'That room is full.',
     INVALID_NAME: 'Please enter a name.',
-    INVALID_TOKEN: 'Your previous seat expired. Join again.'
+    INVALID_TOKEN: 'Your previous seat expired. Join again.',
+    SPECTATORS_FULL: 'Too many people are watching this room.',
+    VERSION_MISMATCH: 'PlatinumTee was updated. Reload to join.'
+};
+const SPECTATOR_TEXT = {
+    ROOM_FULL: 'The room is full, so you are watching.',
+    ROUND_STARTED: 'The round already started, so you are watching.'
 };
 const SHOT_TEXT = {
     NOT_YOUR_TURN: 'Not your turn.',
@@ -17,7 +24,7 @@ const SHOT_TEXT = {
     INVALID_SHOT: 'Swing not recognized. Try again.'
 };
 const PHASE_TEXT = {
-    lobby: 'Waiting for the host to start…',
+    lobby: 'Waiting for the round to start…',
     waiting: 'Waiting for players to reconnect…',
     'hole-complete': 'Hole complete!',
     'round-complete': 'Round complete!'
@@ -28,6 +35,13 @@ const els = {
     room: document.getElementById('room-input'),
     name: document.getElementById('name-input'),
     error: document.getElementById('join-error'),
+    watchButton: document.getElementById('watch-button'),
+    session: document.getElementById('session'),
+    roomLabel: document.getElementById('room-label'),
+    captainBadge: document.getElementById('captain-badge'),
+    lobbyStatus: document.getElementById('lobby-status'),
+    startButton: document.getElementById('start-button'),
+    watchNotice: document.getElementById('watch-notice'),
     play: document.getElementById('play'),
     turn: document.getElementById('turn-status'),
     pad: document.getElementById('swipe-pad'),
@@ -58,9 +72,23 @@ function turnText(state) {
     return PHASE_TEXT[update.phase] ?? '';
 }
 
+function lobbyText(state) {
+    if (state.room?.phase !== 'lobby') return '';
+    if (client.isCaptain()) return 'You are the captain. Start whenever everyone is in.';
+    return state.room.captainName ? `Waiting for ${state.room.captainName} to start` : 'Waiting for a player to join';
+}
+
 function render(state) {
+    const joined = state.status === 'joined';
+    const isPlayer = joined && state.role === 'player';
     els.form.hidden = state.status !== 'joining';
-    els.play.hidden = state.status !== 'joined';
+    els.session.hidden = !joined;
+    els.play.hidden = !isPlayer;
+    els.roomLabel.textContent = state.code ? `Room ${state.code}${isPlayer ? ` · ${state.name}` : ' · Watching'}` : '';
+    els.captainBadge.hidden = !client.isCaptain();
+    els.lobbyStatus.textContent = lobbyText(state);
+    els.startButton.hidden = !(client.isCaptain() && state.room?.phase === 'lobby');
+    els.watchNotice.textContent = state.role === 'spectator' ? SPECTATOR_TEXT[state.spectatorReason] ?? 'You are watching.' : '';
     els.error.textContent = state.error ? ERROR_TEXT[state.error] ?? 'Could not join.' : '';
     els.connection.textContent = {
         connecting: 'Connecting…',
@@ -72,11 +100,23 @@ function render(state) {
 
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());
-    els.standings.replaceChildren(...(state.update?.standings ?? []).map((player) => {
+    els.standings.replaceChildren(...standingLines(state).map((line) => {
         const item = document.createElement('li');
-        item.textContent = `${player.name}: ${player.total} (${player.toPar >= 0 ? '+' : ''}${player.toPar})`;
+        item.textContent = line;
         return item;
     }));
+}
+
+function standingLines(state) {
+    const modeLabel = player => INPUT_MODE_LABELS[player.mode] ? ` · ${INPUT_MODE_LABELS[player.mode]}` : '';
+    if (state.update?.standings?.length) {
+        return state.update.standings.map(player => (
+            `${player.name}${modeLabel(player)}: ${player.total} (${player.toPar >= 0 ? '+' : ''}${player.toPar})`
+        ));
+    }
+    return (state.room?.players ?? []).map(player => (
+        `${player.name}${player.captain ? ' (captain)' : ''}${modeLabel(player)}${player.connected ? '' : ' (reconnecting)'}`
+    ));
 }
 
 function connect() {
@@ -96,8 +136,14 @@ els.reload.addEventListener('click', () => window.location.reload());
 
 els.form.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (!els.name.value.trim()) {
+        els.error.textContent = ERROR_TEXT.INVALID_NAME;
+        return;
+    }
     client.join(els.room.value, els.name.value);
 });
+els.watchButton.addEventListener('click', () => client.watch(els.room.value));
+els.startButton.addEventListener('click', () => client.startRound());
 
 let points = [];
 let activePointerId = null;
