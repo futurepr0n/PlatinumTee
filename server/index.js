@@ -8,15 +8,20 @@ import { WebSocketServer } from 'ws';
 
 import { MSG, PROTOCOL_VERSION, MAX_MESSAGE_BYTES, encode, decode } from '../js/net/protocol.js';
 import { validateShotRequest, isValidId } from '../js/net/shotRequest.js';
-import { validateHole, validateBall, validateCamera } from '../js/net/watchMessages.js';
+import { validateHole, validateBall, validateCamera, validateUpdate } from '../js/net/watchMessages.js';
 import { RoomRegistry } from './RoomRegistry.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BLOCKED_TOP_LEVEL = new Set(['server', 'tests', 'docs']);
+// Only what the four pages load: their HTML and CSS, the root ui.js module, js/ and three's build folder
+const STATIC_FILES = new Set(['index.html', 'controller.html', 'watch.html', 'motion-test.html', 'style.css', 'controller.css', 'watch.css', 'ui.js']);
+const STATIC_FOLDERS = [['js'], ['node_modules', 'three', 'build']];
 const SHOT_COOLDOWN_MS = 500;
 const RESULT_STATUSES = new Set(['accepted', 'rejected']);
 const REASON_PATTERN = /^[A-Z_]{1,32}$/;
+const JOIN_FAILURES = new Set(['ROOM_NOT_FOUND', 'INVALID_NAME', 'INVALID_TOKEN']);
 const MAX_BUFFERED_BALL_BYTES = 64 * 1024;
+const MAX_BUFFERED_BYTES = 1024 * 1024;
+const CLOSE_POLICY_VIOLATION = 1008;
 export const DEFAULT_PUBLIC_ORIGIN = 'https://platinumtee.futurepr0n.com';
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -39,10 +44,15 @@ export function resolveStaticPath(root, urlPath) {
 
     const segments = decoded.split('/').filter(Boolean);
     if (segments.some(segment => segment.startsWith('.'))) return null;
-    if (BLOCKED_TOP_LEVEL.has(segments[0]?.toLowerCase())) return null;
+    if (!isServedPath(segments)) return null;
 
     const fullPath = path.resolve(root, ...segments);
     return fullPath.startsWith(root + path.sep) ? fullPath : null;
+}
+
+function isServedPath(segments) {
+    if (segments.length === 1) return STATIC_FILES.has(segments[0]);
+    return STATIC_FOLDERS.some(folder => segments.length > folder.length && folder.every((name, i) => segments[i] === name));
 }
 
 export function resolveJoinConfig(env = {}) {
@@ -70,11 +80,41 @@ export function shouldSendBall(socket, sample) {
     return sample?.rest === true || socket.bufferedAmount <= MAX_BUFFERED_BALL_BYTES;
 }
 
+/**
+ * A client that stops reading must not grow server memory: past the limit its socket is dropped.
+ */
+export function sendIfWritable(socket, data, maxBufferedBytes = MAX_BUFFERED_BYTES) {
+    if (!socket || socket.readyState !== socket.OPEN) return false;
+    if (socket.bufferedAmount > maxBufferedBytes) {
+        socket.terminate();
+        return false;
+    }
+    socket.send(data);
+    return true;
+}
+
+function takeToken(bucket, { perSecond, burst }, at) {
+    bucket.tokens = Math.min(burst, bucket.tokens + (at - bucket.refilledAt) * perSecond / 1000);
+    bucket.refilledAt = at;
+    if (bucket.tokens < 1) return false;
+    bucket.tokens -= 1;
+    return true;
+}
+
 export function createServer({
     port = 8000,
     registry = new RoomRegistry(),
     shotCooldownMs = SHOT_COOLDOWN_MS,
-    joinConfig = { publicOrigin: DEFAULT_PUBLIC_ORIGIN, lanOnly: false }
+    joinConfig = { publicOrigin: DEFAULT_PUBLIC_ORIGIN, lanOnly: false },
+    maxBufferedBytes = MAX_BUFFERED_BYTES,
+    rateLimit = { perSecond: 30, burst: 60 },
+    // The host streams ball samples at 15 a second and closing it would end the room, so it gets more room
+    hostRateLimit = { perSecond: 60, burst: 120 },
+    stateRequestIntervalMs = 1000,
+    heartbeatMs = 30_000,
+    maxRooms = 500,
+    maxFailedJoins = 10,
+    now = Date.now
 } = {}) {
     const server = http.createServer(async (req, res) => {
         const filePath = resolveStaticPath(ROOT, req.url);
@@ -94,10 +134,7 @@ export function createServer({
     const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MESSAGE_BYTES });
     const sockets = new Map();
 
-    const send = (connId, type, payload) => {
-        const socket = sockets.get(connId);
-        if (socket && socket.readyState === socket.OPEN) socket.send(encode(type, payload));
-    };
+    const send = (connId, type, payload) => sendIfWritable(sockets.get(connId), encode(type, payload), maxBufferedBytes);
     const captainTimers = new Set();
     const watcherIds = room => [
         ...[...room.players.values()].map(player => player.connId).filter(Boolean),
@@ -110,8 +147,15 @@ export function createServer({
         const data = encode(MSG.GAME_BALL, sample);
         for (const watcherConnId of watcherIds(room)) {
             const socket = sockets.get(watcherConnId);
-            if (socket && socket.readyState === socket.OPEN && shouldSendBall(socket, sample)) socket.send(data);
+            if (socket && shouldSendBall(socket, sample)) sendIfWritable(socket, data, maxBufferedBytes);
         }
+    };
+    const keepRestBall = (room, sample) => {
+        for (const playerId of room.restBalls.keys()) {
+            if (!room.players.has(playerId)) room.restBalls.delete(playerId);
+        }
+        room.restBalls.set(sample.playerId, sample);
+        while (room.restBalls.size > registry.maxPlayers) room.restBalls.delete(room.restBalls.keys().next().value);
     };
     const sendRoster = (room) => {
         send(room.hostConnId, MSG.ROOM_PLAYERS, { players: registry.publicPlayers(room) });
@@ -137,7 +181,9 @@ export function createServer({
     const sendState = (connId, context) => {
         const { room } = context;
         if (room.lastHole) send(connId, MSG.GAME_HOLE, room.lastHole);
-        for (const sample of room.restBalls.values()) send(connId, MSG.GAME_BALL, sample);
+        for (const sample of room.restBalls.values()) {
+            if (room.players.has(sample.playerId)) send(connId, MSG.GAME_BALL, sample);
+        }
         if (room.lastCamera) send(connId, MSG.GAME_CAMERA, room.lastCamera);
         if (context.room.lastUpdate) send(connId, MSG.GAME_UPDATE, context.room.lastUpdate);
         const player = context.role === 'player' && context.room.players.get(context.playerId);
@@ -145,8 +191,12 @@ export function createServer({
     };
 
     const handlers = {
-        [MSG.HOST_CREATE]: (connId, payload) => {
+        [MSG.HOST_CREATE]: (connId, payload, context) => {
             if (!versionMatches(connId, payload)) return;
+            if (!context && registry.rooms.size >= maxRooms) {
+                send(connId, MSG.ERROR, { code: 'SERVER_FULL' });
+                return;
+            }
             const code = registry.createRoom(connId);
             if (code) {
                 const { port: listeningPort } = server.address() ?? { port };
@@ -159,13 +209,13 @@ export function createServer({
             }
             else send(connId, MSG.ERROR, { code: 'ALREADY_IN_ROOM' });
         },
-        [MSG.PLAYER_JOIN]: (connId, payload, context) => {
+        [MSG.PLAYER_JOIN]: (connId, payload, context, connection) => {
             if (!versionMatches(connId, payload)) return;
-            if (context?.role === 'spectator') welcome(connId, registry.promote(connId, payload.name));
-            else welcome(connId, registry.joinRoom(payload.code, connId, payload.name));
+            if (context?.role === 'spectator') welcome(connId, registry.promote(connId, payload.name), connection);
+            else welcome(connId, registry.joinRoom(payload.code, connId, payload.name), connection);
         },
-        [MSG.SPECTATOR_JOIN]: (connId, payload) => {
-            if (versionMatches(connId, payload)) welcome(connId, registry.joinSpectator(payload.code, connId));
+        [MSG.SPECTATOR_JOIN]: (connId, payload, context, connection) => {
+            if (versionMatches(connId, payload)) welcome(connId, registry.joinSpectator(payload.code, connId), connection);
         },
         [MSG.ROOM_START]: (connId) => {
             const result = registry.startRound(connId);
@@ -174,15 +224,24 @@ export function createServer({
                 return;
             }
             send(result.room.hostConnId, MSG.ROOM_START, {});
+        },
+        [MSG.ROOM_STARTED]: (connId) => {
+            const result = registry.confirmStart(connId);
+            if (result.error) return badMessage(connId);
             sendRoster(result.room);
+        },
+        [MSG.ROOM_START_FAILED]: (connId) => {
+            const result = registry.failStart(connId);
+            if (result.error) return badMessage(connId);
+            send(result.requester, MSG.ERROR, { code: 'START_FAILED' });
         },
         [MSG.PLAYER_MODE]: (connId, payload) => {
             const room = registry.setMode(connId, payload.mode);
             if (room) sendRoster(room);
             else badMessage(connId);
         },
-        [MSG.PLAYER_REJOIN]: (connId, payload) => {
-            if (versionMatches(connId, payload)) welcome(connId, registry.rejoinRoom(payload.code, connId, payload.token));
+        [MSG.PLAYER_REJOIN]: (connId, payload, context, connection) => {
+            if (versionMatches(connId, payload)) welcome(connId, registry.rejoinRoom(payload.code, connId, payload.token), connection);
         },
         [MSG.PLAYER_SHOT]: (connId, payload, context, connection) => {
             if (context?.role !== 'player') return badMessage(connId);
@@ -198,11 +257,11 @@ export function createServer({
             const player = context.room.players.get(context.playerId);
             if (player.lastShotResult?.shotId === request.shotId) return reply(player.lastShotResult);
 
-            const now = Date.now();
-            if (now - connection.lastShotAt < shotCooldownMs) {
+            const at = now();
+            if (at - connection.lastShotAt < shotCooldownMs) {
                 return reply({ turnId: request.turnId, shotId: request.shotId, status: 'rejected', reason: 'RATE_LIMITED', retryable: true });
             }
-            connection.lastShotAt = now;
+            connection.lastShotAt = at;
             send(context.room.hostConnId, MSG.PLAYER_SHOT, { playerId: context.playerId, ...request });
         },
         [MSG.SHOT_RESULT]: (connId, payload, context) => {
@@ -214,31 +273,37 @@ export function createServer({
                 turnId: isValidId(payload.turnId) ? payload.turnId : null,
                 shotId: payload.shotId,
                 status: payload.status,
-                ...(REASON_PATTERN.test(payload.reason ?? '') ? { reason: payload.reason } : {})
+                ...(typeof payload.reason === 'string' && REASON_PATTERN.test(payload.reason) ? { reason: payload.reason } : {})
             };
             player.lastShotResult = result;
             if (player.connId) send(player.connId, MSG.SHOT_RESULT, result);
         },
-        [MSG.STATE_REQUEST]: (connId, payload, context) => {
+        [MSG.STATE_REQUEST]: (connId, payload, context, connection) => {
             if (!context || context.role === 'host') return badMessage(connId);
+            const at = now();
+            if (at - connection.lastStateRequestAt < stateRequestIntervalMs) return;
+            connection.lastStateRequestAt = at;
             sendState(connId, context);
         },
         [MSG.GAME_UPDATE]: (connId, payload, context) => {
             if (context?.role !== 'host') return;
-            context.room.lastUpdate = payload;
-            sendToWatchers(context.room, MSG.GAME_UPDATE, payload);
+            const update = validateUpdate(payload);
+            if (!update) return badMessage(connId);
+            context.room.lastUpdate = update;
+            sendToWatchers(context.room, MSG.GAME_UPDATE, update);
         },
         [MSG.GAME_HOLE]: (connId, payload, context) => {
-            const hole = context?.role === 'host' && validateHole(payload);
-            if (!hole) return badMessage(connId);
+            const valid = context?.role === 'host' && validateHole(payload);
+            if (!valid) return badMessage(connId);
+            const hole = { ...valid, balls: valid.balls.filter(ball => context.room.players.has(ball.playerId)) };
             context.room.lastHole = hole;
             context.room.restBalls.clear();
             sendToWatchers(context.room, MSG.GAME_HOLE, hole);
         },
         [MSG.GAME_BALL]: (connId, payload, context) => {
             const sample = context?.role === 'host' && validateBall(payload);
-            if (!sample) return badMessage(connId);
-            if (sample.rest) context.room.restBalls.set(sample.playerId, sample);
+            if (!sample || !context.room.players.has(sample.playerId)) return badMessage(connId);
+            if (sample.rest) keepRestBall(context.room, sample);
             streamBall(context.room, sample);
         },
         [MSG.GAME_CAMERA]: (connId, payload, context) => {
@@ -249,9 +314,12 @@ export function createServer({
         }
     };
 
-    function welcome(connId, result) {
+    function welcome(connId, result, connection) {
         if (result.error) {
             send(connId, MSG.ERROR, { code: result.error });
+            if (JOIN_FAILURES.has(result.error) && ++connection.failedJoins >= maxFailedJoins) {
+                sockets.get(connId)?.close(CLOSE_POLICY_VIOLATION, 'TOO_MANY_FAILED_JOINS');
+            }
             return;
         }
         const { room, player } = result;
@@ -261,14 +329,40 @@ export function createServer({
         sendState(connId, registry.lookup(connId));
     }
 
+    const heartbeat = setInterval(() => {
+        for (const client of wss.clients) {
+            if (!client.isAlive) {
+                client.terminate();
+                continue;
+            }
+            client.isAlive = false;
+            client.ping();
+        }
+    }, heartbeatMs);
+    heartbeat.unref?.();
+
     wss.on('connection', (socket) => {
         const connId = randomUUID();
-        const connection = { lastShotAt: 0 };
+        const connection = {
+            lastShotAt: 0,
+            lastStateRequestAt: -Infinity,
+            failedJoins: 0,
+            tokens: rateLimit.burst,
+            refilledAt: now()
+        };
         sockets.set(connId, socket);
+        socket.isAlive = true;
 
         socket.on('error', () => socket.terminate());
+        socket.on('pong', () => { socket.isAlive = true; });
 
         socket.on('message', (raw) => {
+            if (socket.readyState !== socket.OPEN) return;
+            const limit = registry.lookup(connId)?.role === 'host' ? hostRateLimit : rateLimit;
+            if (!takeToken(connection, limit, now())) {
+                socket.close(CLOSE_POLICY_VIOLATION, 'RATE_LIMITED');
+                return;
+            }
             try {
                 const message = decode(raw);
                 const handler = message && handlers[message.type];
@@ -301,6 +395,7 @@ export function createServer({
         registry,
         listen: () => new Promise(resolve => server.listen(port, () => resolve(server.address().port))),
         close: () => new Promise(resolve => {
+            clearInterval(heartbeat);
             for (const timer of captainTimers) clearTimeout(timer);
             captainTimers.clear();
             for (const client of wss.clients) client.terminate();

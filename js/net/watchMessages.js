@@ -1,4 +1,4 @@
-// watchMessages.js - Validates the host's game:hole, game:ball and game:camera payloads
+// watchMessages.js - Validates the host's game:hole, game:ball, game:camera and game:update payloads
 import { isValidId } from './shotRequest.js';
 
 const UINT32_RANGE = 4294967296;
@@ -8,9 +8,17 @@ const MAX_HOLE = 99;
 const MAX_YARDS = 2000;
 const MAX_BALLS = 8;
 const CAMERA_MODES = new Set(['tee', 'flight', 'putting']);
+const UPDATE_PHASES = new Set(['lobby', 'waiting', 'aiming', 'in-flight', 'settling', 'hole-complete', 'round-complete']);
+const MAX_STANDINGS = 8;
+const MAX_TEXT_LENGTH = 32;
+const INVALID = Symbol('invalid');
 
 const isCoordinate = value => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_COORDINATE;
 const isIntegerIn = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+const optionalNumber = value => value == null ? null : typeof value === 'number' && Number.isFinite(value) ? value : INVALID;
+const optionalText = value => value == null ? null : typeof value === 'string' ? value.slice(0, MAX_TEXT_LENGTH) : INVALID;
+const optionalId = value => value == null ? null : isValidId(value) ? value : INVALID;
+const hasInvalid = object => Object.values(object).includes(INVALID);
 
 function cleanPoint(point) {
     if (!point || typeof point !== 'object') return null;
@@ -63,4 +71,43 @@ function validateCamera(payload) {
     return { mode: payload.mode, ...(isValidId(payload.playerId) ? { playerId: payload.playerId } : {}) };
 }
 
-export { validateHole, validateBall, validateCamera, CAMERA_MODES };
+function cleanStanding(entry) {
+    if (!entry || typeof entry !== 'object' || !isValidId(entry.id) || typeof entry.name !== 'string') return null;
+    const standing = {
+        id: entry.id,
+        name: entry.name.slice(0, MAX_TEXT_LENGTH),
+        connected: entry.connected === true,
+        mode: optionalText(entry.mode),
+        strokes: optionalNumber(entry.strokes),
+        total: optionalNumber(entry.total),
+        toPar: optionalNumber(entry.toPar)
+    };
+    return hasInvalid(standing) ? null : standing;
+}
+
+/**
+ * @returns {Object|null} A copy holding only the known game:update fields, or null when invalid
+ */
+function validateUpdate(payload) {
+    if (!payload || typeof payload !== 'object' || !UPDATE_PHASES.has(payload.phase)) return null;
+    const rawStandings = payload.standings ?? [];
+    if (!Array.isArray(rawStandings) || rawStandings.length > MAX_STANDINGS) return null;
+    const standings = rawStandings.map(cleanStanding);
+    if (standings.some(standing => !standing)) return null;
+
+    const update = {
+        phase: payload.phase,
+        hole: optionalNumber(payload.hole),
+        par: optionalNumber(payload.par),
+        turnId: optionalId(payload.turnId),
+        turnPlayerId: optionalId(payload.turnPlayerId),
+        turnPlayerName: optionalText(payload.turnPlayerName),
+        club: optionalText(payload.club),
+        swingKind: optionalText(payload.swingKind),
+        yardsRemaining: optionalNumber(payload.yardsRemaining),
+        standings
+    };
+    return hasInvalid(update) ? null : update;
+}
+
+export { validateHole, validateBall, validateCamera, validateUpdate, CAMERA_MODES };

@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { readFile, readdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import NodeWebSocket from 'ws';
 
-import { createServer, resolveStaticPath, resolveJoinConfig, shouldSendBall, DEFAULT_PUBLIC_ORIGIN } from '../../server/index.js';
+import { createServer, resolveStaticPath, resolveJoinConfig, shouldSendBall, sendIfWritable, DEFAULT_PUBLIC_ORIGIN } from '../../server/index.js';
+import { RoomRegistry } from '../../server/RoomRegistry.js';
 import { buildJoinUrl } from '../../js/net/joinUrl.js';
 import { MSG, PROTOCOL_VERSION } from '../../js/net/protocol.js';
 
@@ -29,6 +33,8 @@ function connect(port) {
                 return new Promise(done => waiters.push({ type, resolve: done }));
             },
             close: () => ws.close(),
+            queued: type => inbox.filter(message => message.type === type).length,
+            closed: new Promise(done => ws.addEventListener('close', event => done(event.code))),
             raw: ws
         }));
     });
@@ -121,9 +127,9 @@ test('players cannot forge game updates', async () => {
         await a.next(MSG.PLAYER_WELCOME);
         await b.next(MSG.PLAYER_WELCOME);
 
-        a.send(MSG.GAME_UPDATE, { phase: 'forged' });
-        host.send(MSG.GAME_UPDATE, { phase: 'real' });
-        assert.equal((await b.next(MSG.GAME_UPDATE)).phase, 'real');
+        a.send(MSG.GAME_UPDATE, { phase: 'round-complete' });
+        host.send(MSG.GAME_UPDATE, { phase: 'waiting' });
+        assert.equal((await b.next(MSG.GAME_UPDATE)).phase, 'waiting');
 
         [a, b, host].forEach(client => client.close());
     });
@@ -133,6 +139,59 @@ test('resolveStaticPath blocks blocked folders regardless of case', () => {
     const root = path.resolve('/srv/app');
     assert.equal(resolveStaticPath(root, '/SERVER/index.js'), null);
     assert.equal(resolveStaticPath(root, '/Tests/x'), null);
+});
+
+test('resolveStaticPath serves only the pages and the folders they load from', () => {
+    const root = path.resolve('/srv/app');
+    for (const allowed of ['/index.html', '/controller.html', '/watch.html', '/motion-test.html', '/style.css', '/controller.css', '/watch.css', '/ui.js', '/js/net/protocol.js', '/node_modules/three/build/three.module.js']) {
+        assert.equal(resolveStaticPath(root, allowed), path.join(root, allowed), allowed);
+    }
+    for (const blocked of ['/package.json', '/package-lock.json', '/CLAUDE.md', '/index_orig.html', '/script.js', '/docs/plan.md', '/node_modules/ws/index.js', '/node_modules/three/package.json', '/JS/main.js', '/js']) {
+        assert.equal(resolveStaticPath(root, blocked), null, blocked);
+    }
+});
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const PAGES = ['index.html', 'controller.html', 'watch.html', 'motion-test.html'];
+
+function localRefs(html) {
+    const refs = [
+        ...[...html.matchAll(/(?:src|href)="([^"#][^"]*)"/g)].map(match => match[1]),
+        ...[...html.matchAll(/"[\w@/-]+":\s*"(\.\/[^"]+)"/g)].map(match => match[1]),
+        ...[...html.matchAll(/from\s+['"](\.\/[^'"]+)['"]/g)].map(match => match[1])
+    ];
+    return refs.filter(ref => !/^[a-z]+:/i.test(ref)).map(ref => ref.replace(/^\.\//, '').split('?')[0]);
+}
+
+async function jsFiles(dir) {
+    const entries = await readdir(path.join(ROOT, dir), { withFileTypes: true });
+    const nested = await Promise.all(entries.map(entry => {
+        const relative = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) return jsFiles(relative);
+        return entry.name.endsWith('.js') ? [relative] : [];
+    }));
+    return nested.flat();
+}
+
+test('every page asset and every relative module import is served', async () => {
+    await withServer(async (port) => {
+        const refs = new Set();
+        for (const page of PAGES) {
+            refs.add(page);
+            for (const ref of localRefs(await readFile(path.join(ROOT, page), 'utf8'))) refs.add(ref);
+        }
+        for (const file of ['ui.js', ...await jsFiles('js')]) {
+            const source = await readFile(path.join(ROOT, file), 'utf8');
+            for (const [, specifier] of source.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
+                refs.add(path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier)));
+            }
+        }
+        refs.add('node_modules/three/build/three.core.js');
+        for (const ref of refs) {
+            assert.equal((await fetch(`http://localhost:${port}/${ref}`)).status, 200, ref);
+        }
+        assert.equal((await fetch(`http://localhost:${port}/package.json`)).status, 404);
+    });
 });
 
 test('oversize frame disconnects that client and server keeps serving', async () => {
@@ -325,6 +384,7 @@ test('only the captain starts the round, once, and late named joins spectate', a
 
         ann.send(MSG.ROOM_START);
         await host.next(MSG.ROOM_START);
+        host.send(MSG.ROOM_STARTED);
         let state = await bob.next(MSG.ROOM_STATE);
         while (state.phase !== 'playing') state = await bob.next(MSG.ROOM_STATE);
 
@@ -351,6 +411,9 @@ test('the host-screen start goes through the same server check', async () => {
         await phone.next(MSG.PLAYER_WELCOME);
         host.send(MSG.ROOM_START);
         await host.next(MSG.ROOM_START);
+        host.send(MSG.ROOM_STARTED);
+        let state = await phone.next(MSG.ROOM_STATE);
+        while (state.phase !== 'playing') state = await phone.next(MSG.ROOM_STATE);
         [host, phone].forEach(client => client.close());
     });
 });
@@ -480,4 +543,210 @@ test('ball samples are dropped for a backed-up socket but rest samples are alway
     assert.equal(shouldSendBall({ bufferedAmount: 0 }, { rest: false }), true);
     assert.equal(shouldSendBall({ bufferedAmount: 1 << 20 }, {}), false);
     assert.equal(shouldSendBall({ bufferedAmount: 1 << 20 }, { rest: true }), true);
+});
+
+test('a socket backed up past the outbound limit is terminated instead of queueing more', () => {
+    const socket = { OPEN: 1, readyState: 1, bufferedAmount: 0, sent: [], terminated: false };
+    socket.send = data => socket.sent.push(data);
+    socket.terminate = () => { socket.terminated = true; };
+
+    assert.equal(sendIfWritable(socket, 'a', 1024), true);
+    socket.bufferedAmount = 2048;
+    assert.equal(sendIfWritable(socket, 'b', 1024), false);
+    assert.deepEqual(socket.sent, ['a']);
+    assert.equal(socket.terminated, true);
+});
+
+test('a connection that exceeds its message budget is closed with 1008; the budget refills over time', async () => {
+    let clock = 0;
+    await withServer(async (port) => {
+        const steady = await connect(port);
+        for (let i = 0; i < 3; i++) steady.send(MSG.STATE_REQUEST);
+        for (let i = 0; i < 3; i++) await steady.next(MSG.ERROR);
+        clock += 1000;
+        steady.send(MSG.PLAYER_MODE, { mode: 'classic' });
+        assert.equal((await steady.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+
+        const flood = await connect(port);
+        for (let i = 0; i < 4; i++) flood.send(MSG.STATE_REQUEST);
+        assert.equal(await flood.closed, 1008);
+        assert.equal(steady.raw.readyState, WebSocket.OPEN);
+        steady.close();
+    }, { rateLimit: { perSecond: 1, burst: 3 }, now: () => clock });
+});
+
+test('state requests are answered at most once a second per connection', async () => {
+    let clock = 10_000;
+    await withServer(async (port) => {
+        const { host, phones: [phone] } = await roomWithPlayers(port, ['Ann']);
+        host.send(MSG.GAME_UPDATE, { phase: 'waiting' });
+        await phone.next(MSG.GAME_UPDATE);
+
+        phone.send(MSG.STATE_REQUEST);
+        phone.send(MSG.STATE_REQUEST);
+        phone.send(MSG.PLAYER_MODE, { mode: 'cheat' });
+        await phone.next(MSG.ERROR);
+        assert.equal(phone.queued(MSG.GAME_UPDATE), 1);
+
+        clock += 1000;
+        phone.send(MSG.STATE_REQUEST);
+        phone.send(MSG.PLAYER_MODE, { mode: 'cheat' });
+        await phone.next(MSG.ERROR);
+        assert.equal(phone.queued(MSG.GAME_UPDATE), 2);
+        [host, phone].forEach(client => client.close());
+    }, { now: () => clock });
+});
+
+test('ball samples are accepted only for players in the room and rest balls stay capped at the player limit', async () => {
+    const registry = new RoomRegistry({ maxPlayers: 1 });
+    await withServer(async (port) => {
+        const { host, code, phones: [ann] } = await roomWithPlayers(port, ['Ann']);
+        const annId = ann.welcome.playerId;
+
+        host.send(MSG.GAME_BALL, ballPayload(1, 'stranger', { rest: true }));
+        assert.equal((await host.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        host.send(MSG.GAME_BALL, ballPayload(2, annId, { rest: true }));
+        await ann.next(MSG.GAME_BALL);
+
+        ann.close();
+        let roster = await host.next(MSG.ROOM_PLAYERS);
+        while (roster.players[0]?.connected) roster = await host.next(MSG.ROOM_PLAYERS);
+        const bob = await connect(port);
+        bob.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Bob' });
+        const bobId = (await bob.next(MSG.PLAYER_WELCOME)).playerId;
+        host.send(MSG.GAME_BALL, ballPayload(3, bobId, { rest: true }));
+        await bob.next(MSG.GAME_BALL);
+        assert.deepEqual([...registry.findRoom(code).restBalls.keys()], [bobId]);
+
+        host.send(MSG.GAME_HOLE, holePayload(5, [{ playerId: bobId, x: 0, y: 0, z: 0 }, { playerId: 'ghost', x: 1, y: 0, z: 0 }]));
+        assert.deepEqual((await bob.next(MSG.GAME_HOLE)).balls.map(ball => ball.playerId), [bobId]);
+        host.send(MSG.GAME_BALL, ballPayload(4, bobId, { rest: true }));
+        await bob.next(MSG.GAME_BALL);
+
+        const watcher = await connect(port);
+        watcher.send(MSG.SPECTATOR_JOIN, { ...V, code });
+        await watcher.next(MSG.GAME_HOLE);
+        assert.equal((await watcher.next(MSG.GAME_BALL)).playerId, bobId);
+        watcher.send(MSG.PLAYER_MODE, { mode: 'cheat' });
+        await watcher.next(MSG.ERROR);
+        assert.equal(watcher.queued(MSG.GAME_BALL), 0);
+        assert.equal(registry.findRoom(code).restBalls.size, 1);
+        [host, bob, watcher].forEach(client => client.close());
+    }, { registry });
+});
+
+test('heartbeat terminates sockets that stop answering pings and keeps live ones', async () => {
+    await withServer(async (port) => {
+        const live = await connect(port);
+        const silent = new NodeWebSocket(`ws://localhost:${port}/ws`, { autoPong: false });
+        await new Promise(resolve => silent.on('open', resolve));
+        const silentClosed = new Promise(resolve => silent.on('close', resolve));
+
+        await silentClosed;
+        await new Promise(resolve => setTimeout(resolve, 60));
+        assert.equal(live.raw.readyState, WebSocket.OPEN);
+        live.close();
+    }, { heartbeatMs: 20 });
+});
+
+test('room creation stops at the server cap', async () => {
+    await withServer(async (port) => {
+        const first = await connect(port);
+        first.send(MSG.HOST_CREATE, V);
+        await first.next(MSG.ROOM_CREATED);
+        const second = await connect(port);
+        second.send(MSG.HOST_CREATE, V);
+        assert.equal((await second.next(MSG.ERROR)).code, 'SERVER_FULL');
+        [first, second].forEach(client => client.close());
+    }, { maxRooms: 1 });
+});
+
+test('a connection that keeps guessing room codes is closed', async () => {
+    await withServer(async (port) => {
+        const guesser = await connect(port);
+        guesser.send(MSG.PLAYER_JOIN, { ...V, code: 'ZZZZ', name: 'Eve' });
+        guesser.send(MSG.SPECTATOR_JOIN, { ...V, code: 'ZZZY' });
+        assert.equal((await guesser.next(MSG.ERROR)).code, 'ROOM_NOT_FOUND');
+        assert.equal((await guesser.next(MSG.ERROR)).code, 'ROOM_NOT_FOUND');
+        assert.equal(guesser.raw.readyState, WebSocket.OPEN);
+        guesser.send(MSG.PLAYER_REJOIN, { ...V, code: 'ZZZX', token: 'x' });
+        assert.equal(await guesser.closed, 1008);
+    }, { maxFailedJoins: 3 });
+});
+
+test('the room stays in the lobby until the host confirms the start', async () => {
+    await withServer(async (port) => {
+        const { host, code, phones: [ann, bob] } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        ann.send(MSG.ROOM_START);
+        await host.next(MSG.ROOM_START);
+        ann.send(MSG.ROOM_START);
+        assert.equal((await ann.next(MSG.ERROR)).code, 'START_PENDING');
+        bob.send(MSG.ROOM_STARTED);
+        assert.equal((await bob.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+
+        host.send(MSG.ROOM_START_FAILED);
+        assert.equal((await ann.next(MSG.ERROR)).code, 'START_FAILED');
+        const cy = await connect(port);
+        cy.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Cy' });
+        await cy.next(MSG.PLAYER_WELCOME);
+
+        ann.send(MSG.ROOM_START);
+        await host.next(MSG.ROOM_START);
+        host.send(MSG.ROOM_STARTED);
+        let state = await cy.next(MSG.ROOM_STATE);
+        while (state.phase !== 'playing') state = await cy.next(MSG.ROOM_STATE);
+        host.send(MSG.ROOM_STARTED);
+        assert.equal((await host.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        [host, ann, bob, cy].forEach(client => client.close());
+    });
+});
+
+test('host game updates are cleaned before they are relayed or cached; invalid ones are refused', async () => {
+    await withServer(async (port) => {
+        const { host, phones: [ann] } = await roomWithPlayers(port, ['Ann']);
+        const standing = { id: 'a1', name: 'Ann', connected: true, mode: 'classic', strokes: 2, total: 5, toPar: 1 };
+        for (const bad of [
+            { phase: 'forged' },
+            { phase: 'aiming', hole: 'x' },
+            { phase: 'aiming', standings: 'nope' },
+            { phase: 'aiming', standings: Array.from({ length: 9 }, () => standing) },
+            { phase: 'aiming', standings: [{ ...standing, name: 7 }] },
+            { phase: 'aiming', turnPlayerName: { evil: true } }
+        ]) {
+            host.send(MSG.GAME_UPDATE, bad);
+            assert.equal((await host.next(MSG.ERROR)).code, 'BAD_MESSAGE', JSON.stringify(bad));
+        }
+
+        host.send(MSG.GAME_UPDATE, {
+            phase: 'aiming',
+            hole: 1,
+            par: 4,
+            turnId: 't1',
+            turnPlayerId: 'a1',
+            turnPlayerName: 'N'.repeat(100),
+            club: 'driver',
+            swingKind: 'driver',
+            yardsRemaining: null,
+            standings: [{ ...standing, extra: 'x' }],
+            pad: 'x'.repeat(2000)
+        });
+        const relayed = await ann.next(MSG.GAME_UPDATE);
+        assert.equal(relayed.pad, undefined);
+        assert.equal(relayed.turnPlayerName.length, 32);
+        assert.deepEqual(relayed.standings, [standing]);
+        assert.equal(relayed.yardsRemaining, null);
+
+        ann.send(MSG.STATE_REQUEST);
+        assert.deepEqual(await ann.next(MSG.GAME_UPDATE), relayed);
+        [host, ann].forEach(client => client.close());
+    });
+});
+
+test('a shot result reason must be a string to be relayed', async () => {
+    await withServer(async (port) => {
+        const { host, phones: [ann] } = await roomWithPlayers(port, ['Ann']);
+        host.send(MSG.SHOT_RESULT, { playerId: ann.welcome.playerId, turnId: 't1', shotId: 's1', status: 'rejected', reason: ['STALE_TURN'] });
+        assert.deepEqual(await ann.next(MSG.SHOT_RESULT), { turnId: 't1', shotId: 's1', status: 'rejected' });
+        [host, ann].forEach(client => client.close());
+    });
 });

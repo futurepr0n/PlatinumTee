@@ -74,7 +74,7 @@ export class HostSession {
             this.captainName = typeof payload.captainName === 'string' ? payload.captainName : null;
             this.spectators = Number.isInteger(payload.spectators) ? payload.spectators : 0;
         }
-        if (message.type === MSG.ROOM_START) this.startRound();
+        if (message.type === MSG.ROOM_START) this.answerStart();
         if (message.type === MSG.ROOM_PLAYERS) this.handleRoster(message.payload.players);
         if (message.type === MSG.PLAYER_SHOT) this.handleShot(message.payload.playerId, message.payload);
         this.onChange(this.view());
@@ -93,19 +93,33 @@ export class HostSession {
         this.socket.send(encode(MSG.ROOM_START));
     }
 
+    /**
+     * The server holds the room in its lobby until the host says whether the round really began
+     */
+    answerStart() {
+        let started = false;
+        try {
+            started = this.startRound();
+        } catch (error) {
+            console.error('Failed to start the round', error);
+        }
+        this.socket.send(encode(started ? MSG.ROOM_STARTED : MSG.ROOM_START_FAILED));
+    }
+
     startRound() {
-        if (this.phase !== 'lobby' || !this.turns.hasActivePlayers()) return false;
+        if (this.phase !== 'lobby' || !this.turns.hasActivePlayers() || !this.holeInfo) return false;
 
         this.game.setControlMode(CONTROL_MODES.REMOTE);
-        this.startHole();
-        return true;
+        return this.startHole();
     }
 
     startHole() {
+        if (!this.holeInfo) return false;
         const { currentHole, par, position } = this.holeInfo;
         this.turns.startHole({ hole: currentHole, par, position, tee: TEE_POSITION });
         this.sendHole();
         this.beginTurn();
+        return true;
     }
 
     beginTurn() {

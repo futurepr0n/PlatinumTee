@@ -4,10 +4,11 @@ import { INPUT_MODE_IDS, generateRoomCode, normalizeRoomCode, sanitizeName } fro
 const DEFAULT_MODE = 'trackball';
 
 export class RoomRegistry {
-    constructor({ maxPlayers = 4, maxSpectators = 16, captainGraceMs = 30_000, random = Math.random, now = Date.now } = {}) {
+    constructor({ maxPlayers = 4, maxSpectators = 16, captainGraceMs = 30_000, startTimeoutMs = 10_000, random = Math.random, now = Date.now } = {}) {
         this.maxPlayers = maxPlayers;
         this.maxSpectators = maxSpectators;
         this.captainGraceMs = captainGraceMs;
+        this.startTimeoutMs = startTimeoutMs;
         this.random = random;
         this.now = now;
         this.rooms = new Map();
@@ -24,6 +25,7 @@ export class RoomRegistry {
             players: new Map(),
             spectators: new Set(),
             phase: 'lobby',
+            pendingStart: null,
             captainId: null,
             captainLostAt: null,
             lastUpdate: null,
@@ -129,10 +131,35 @@ export class RoomRegistry {
         const isCaptain = connection.role === 'player' && connection.playerId === room.captainId;
         if (connection.role !== 'host' && !isCaptain) return { error: 'NOT_CAPTAIN' };
         if (room.phase !== 'lobby') return { error: 'ALREADY_STARTED' };
+        if (room.pendingStart && this.now() - room.pendingStart.at < this.startTimeoutMs) return { error: 'START_PENDING' };
         if (![...room.players.values()].some(player => player.connected)) return { error: 'NO_PLAYERS' };
 
-        room.phase = 'playing';
+        room.pendingStart = { connId, at: this.now() };
         return { room };
+    }
+
+    /**
+     * The host answers a pending start; the room only leaves the lobby once the host has begun the round
+     * @returns {Object} {room, requester} or {error}
+     */
+    answerStart(hostConnId, started) {
+        const connection = this.connections.get(hostConnId);
+        const room = connection && this.rooms.get(connection.code);
+        if (connection?.role !== 'host' || !room) return { error: 'NOT_HOST' };
+        if (!room.pendingStart) return { error: 'NO_PENDING_START' };
+
+        const requester = room.pendingStart.connId;
+        room.pendingStart = null;
+        if (started) room.phase = 'playing';
+        return { room, requester };
+    }
+
+    confirmStart(hostConnId) {
+        return this.answerStart(hostConnId, true);
+    }
+
+    failStart(hostConnId) {
+        return this.answerStart(hostConnId, false);
     }
 
     setMode(connId, mode) {

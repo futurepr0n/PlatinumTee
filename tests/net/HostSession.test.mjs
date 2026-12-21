@@ -196,6 +196,20 @@ test('the host-screen start asks the server, and the server-approved start begin
 
     session.handleMessage(encode(MSG.ROOM_START, {}));
     assert.equal(lastUpdate().phase, 'aiming');
+    assert.deepEqual(sent.filter(m => m.type === MSG.ROOM_STARTED), [{ type: MSG.ROOM_STARTED, payload: {} }]);
+});
+
+test('a server start the host cannot honour is reported back instead of wedging the room', () => {
+    const { session, sent, roster } = setup();
+    session.handleMessage(encode(MSG.ROOM_START, {}));
+    assert.equal(sent.at(-1).type, MSG.ROOM_START_FAILED);
+
+    roster([A]);
+    session.holeInfo = null;
+    assert.doesNotThrow(() => session.handleMessage(encode(MSG.ROOM_START, {})));
+    assert.equal(sent.at(-1).type, MSG.ROOM_START_FAILED);
+    assert.equal(session.phase, 'lobby');
+    assert.equal(session.startHole(), false);
 });
 
 test('room:state gives the captain, spectator count and modes to the view and standings', () => {

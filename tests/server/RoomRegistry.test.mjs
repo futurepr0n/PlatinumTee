@@ -120,6 +120,7 @@ test('ghost eviction happens only in the lobby; joins after start become spectat
     const { player: ann } = registry.joinRoom(code, 'p1', 'Ann');
     registry.joinRoom(code, 'p2', 'Bob');
     assert.deepEqual(registry.startRound('p1'), { room: registry.findRoom(code) });
+    registry.confirmStart('host-conn');
     registry.leave('p2');
 
     const late = registry.joinRoom(code, 'p3', 'Cy');
@@ -139,8 +140,29 @@ test('only the captain or the host can start, once, with a connected player', ()
     assert.deepEqual(registry.startRound('p2'), { error: 'NOT_CAPTAIN' });
     assert.deepEqual(registry.startRound('s1'), { error: 'NOT_CAPTAIN' });
     assert.deepEqual(registry.startRound('stranger'), { error: 'NOT_IN_ROOM' });
-    assert.equal(registry.startRound('p1').room.phase, 'playing');
+    assert.equal(registry.startRound('p1').room.phase, 'lobby');
+    assert.deepEqual(registry.startRound('host-conn'), { error: 'START_PENDING' });
+    assert.equal(registry.confirmStart('host-conn').room.phase, 'playing');
     assert.deepEqual(registry.startRound('host-conn'), { error: 'ALREADY_STARTED' });
+});
+
+test('a start stays pending until the host confirms or reports failure, and only the host may answer', () => {
+    let clock = 0;
+    const { registry, code } = setup({ now: () => clock, startTimeoutMs: 10_000 });
+    registry.joinRoom(code, 'p1', 'Ann');
+    assert.deepEqual(registry.confirmStart('host-conn'), { error: 'NO_PENDING_START' });
+    registry.startRound('p1');
+    assert.deepEqual(registry.confirmStart('p1'), { error: 'NOT_HOST' });
+
+    const failed = registry.failStart('host-conn');
+    assert.equal(failed.requester, 'p1');
+    assert.equal(failed.room.phase, 'lobby');
+    assert.deepEqual(registry.failStart('host-conn'), { error: 'NO_PENDING_START' });
+
+    registry.startRound('p1');
+    clock += 10_000;
+    assert.equal(registry.startRound('host-conn').room.phase, 'lobby');
+    assert.equal(registry.confirmStart('host-conn').requester, 'host-conn');
 });
 
 test('the captain hands over after a 30 second grace and keeps the role on a timely rejoin', () => {
@@ -197,6 +219,7 @@ test('spectators are capped, never touch the roster and can be promoted in the l
     assert.deepEqual(registry.promote('s5', 'Bob'), { error: 'ROOM_FULL' });
     assert.deepEqual(registry.promote('p9', 'Bob'), { error: 'NOT_SPECTATOR' });
     registry.startRound('host-conn');
+    registry.confirmStart('host-conn');
     registry.leave('s1');
     assert.deepEqual(registry.promote('s5', 'Bob'), { error: 'ROUND_STARTED' });
 });
