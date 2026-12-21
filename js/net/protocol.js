@@ -6,10 +6,15 @@ const MSG = Object.freeze({
     PLAYER_WELCOME: 'player:welcome',
     ROOM_PLAYERS: 'room:players',
     PLAYER_SHOT: 'player:shot',
+    SHOT_RESULT: 'shot:result',
+    STATE_REQUEST: 'state:request',
     GAME_UPDATE: 'game:update',
     ROOM_CLOSED: 'room:closed',
     ERROR: 'error'
 });
+
+const PROTOCOL_VERSION = 2;
+const INPUT_MODE_IDS = Object.freeze(['classic', 'trackball', 'motion-arcade', 'motion-pro']);
 
 const MAX_MESSAGE_BYTES = 4096;
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -65,6 +70,8 @@ function generateRoomCode(isTaken = () => false, random = Math.random) {
 
 export {
     MSG,
+    PROTOCOL_VERSION,
+    INPUT_MODE_IDS,
     MAX_MESSAGE_BYTES,
     encode,
     decode,

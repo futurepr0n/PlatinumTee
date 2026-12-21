@@ -6,12 +6,15 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
-import { MSG, MAX_MESSAGE_BYTES, encode, decode } from '../js/net/protocol.js';
+import { MSG, PROTOCOL_VERSION, MAX_MESSAGE_BYTES, encode, decode } from '../js/net/protocol.js';
+import { validateShotRequest, isValidId } from '../js/net/shotRequest.js';
 import { RoomRegistry } from './RoomRegistry.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BLOCKED_TOP_LEVEL = new Set(['server', 'tests', 'docs']);
 const SHOT_COOLDOWN_MS = 500;
+const RESULT_STATUSES = new Set(['accepted', 'rejected']);
+const REASON_PATTERN = /^[A-Z_]{1,32}$/;
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8',
@@ -39,7 +42,7 @@ export function resolveStaticPath(root, urlPath) {
     return fullPath.startsWith(root + path.sep) ? fullPath : null;
 }
 
-export function createServer({ port = 8000, registry = new RoomRegistry() } = {}) {
+export function createServer({ port = 8000, registry = new RoomRegistry(), shotCooldownMs = SHOT_COOLDOWN_MS } = {}) {
     const server = http.createServer(async (req, res) => {
         const filePath = resolveStaticPath(ROOT, req.url);
         if (!filePath) {
@@ -69,8 +72,21 @@ export function createServer({ port = 8000, registry = new RoomRegistry() } = {}
         }
     };
 
+    const badMessage = connId => send(connId, MSG.ERROR, { code: 'BAD_MESSAGE' });
+    const versionMatches = (connId, payload) => {
+        if (payload.version === PROTOCOL_VERSION) return true;
+        send(connId, MSG.ERROR, { code: 'VERSION_MISMATCH', version: PROTOCOL_VERSION });
+        return false;
+    };
+    const sendState = (connId, context) => {
+        if (context.room.lastUpdate) send(connId, MSG.GAME_UPDATE, context.room.lastUpdate);
+        const player = context.role === 'player' && context.room.players.get(context.playerId);
+        if (player?.lastShotResult) send(connId, MSG.SHOT_RESULT, player.lastShotResult);
+    };
+
     const handlers = {
-        [MSG.HOST_CREATE]: (connId) => {
+        [MSG.HOST_CREATE]: (connId, payload) => {
+            if (!versionMatches(connId, payload)) return;
             const code = registry.createRoom(connId);
             if (code) {
                 const { port: listeningPort } = server.address() ?? { port };
@@ -78,17 +94,55 @@ export function createServer({ port = 8000, registry = new RoomRegistry() } = {}
             }
             else send(connId, MSG.ERROR, { code: 'ALREADY_IN_ROOM' });
         },
-        [MSG.PLAYER_JOIN]: (connId, payload) => welcome(connId, registry.joinRoom(payload.code, connId, payload.name)),
-        [MSG.PLAYER_REJOIN]: (connId, payload) => welcome(connId, registry.rejoinRoom(payload.code, connId, payload.token)),
+        [MSG.PLAYER_JOIN]: (connId, payload) => {
+            if (versionMatches(connId, payload)) welcome(connId, registry.joinRoom(payload.code, connId, payload.name));
+        },
+        [MSG.PLAYER_REJOIN]: (connId, payload) => {
+            if (versionMatches(connId, payload)) welcome(connId, registry.rejoinRoom(payload.code, connId, payload.token));
+        },
         [MSG.PLAYER_SHOT]: (connId, payload, context, connection) => {
-            if (context?.role !== 'player') return;
+            if (context?.role !== 'player') return badMessage(connId);
+
+            const validation = validateShotRequest(payload);
+            if (!validation.shotId && !validation.ok) return badMessage(connId);
+            const reply = result => send(connId, MSG.SHOT_RESULT, result);
+            if (!validation.ok) {
+                return reply({ turnId: validation.turnId, shotId: validation.shotId, status: 'rejected', reason: validation.reason });
+            }
+
+            const { request } = validation;
+            const player = context.room.players.get(context.playerId);
+            if (player.lastShotResult?.shotId === request.shotId) return reply(player.lastShotResult);
+
             const now = Date.now();
-            if (now - connection.lastShotAt < SHOT_COOLDOWN_MS) return;
+            if (now - connection.lastShotAt < shotCooldownMs) {
+                return reply({ turnId: request.turnId, shotId: request.shotId, status: 'rejected', reason: 'RATE_LIMITED', retryable: true });
+            }
             connection.lastShotAt = now;
-            send(context.room.hostConnId, MSG.PLAYER_SHOT, { playerId: context.playerId, intent: payload.intent ?? null });
+            send(context.room.hostConnId, MSG.PLAYER_SHOT, { playerId: context.playerId, ...request });
+        },
+        [MSG.SHOT_RESULT]: (connId, payload, context) => {
+            if (context?.role !== 'host') return badMessage(connId);
+            const player = context.room.players.get(payload.playerId);
+            if (!player || !isValidId(payload.shotId) || !RESULT_STATUSES.has(payload.status)) return badMessage(connId);
+
+            const result = {
+                turnId: isValidId(payload.turnId) ? payload.turnId : null,
+                shotId: payload.shotId,
+                status: payload.status,
+                ...(REASON_PATTERN.test(payload.reason ?? '') ? { reason: payload.reason } : {})
+            };
+            player.lastShotResult = result;
+            if (player.connId) send(player.connId, MSG.SHOT_RESULT, result);
+        },
+        [MSG.STATE_REQUEST]: (connId, payload, context) => {
+            if (!context || context.role === 'host') return badMessage(connId);
+            sendState(connId, context);
         },
         [MSG.GAME_UPDATE]: (connId, payload, context) => {
-            if (context?.role === 'host') sendToPlayers(context.room, MSG.GAME_UPDATE, payload);
+            if (context?.role !== 'host') return;
+            context.room.lastUpdate = payload;
+            sendToPlayers(context.room, MSG.GAME_UPDATE, payload);
         }
     };
 
@@ -100,6 +154,7 @@ export function createServer({ port = 8000, registry = new RoomRegistry() } = {}
         const { room, player } = result;
         send(connId, MSG.PLAYER_WELCOME, { playerId: player.id, token: player.token, code: room.code, name: player.name });
         sendRoster(room);
+        sendState(connId, registry.lookup(connId));
     }
 
     wss.on('connection', (socket) => {

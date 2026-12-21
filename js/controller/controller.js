@@ -8,6 +8,14 @@ const ERROR_TEXT = {
     INVALID_NAME: 'Please enter a name.',
     INVALID_TOKEN: 'Your previous seat expired. Join again.'
 };
+const SHOT_TEXT = {
+    NOT_YOUR_TURN: 'Not your turn.',
+    STALE_TURN: 'That swing was for an earlier turn.',
+    NOT_AIMING: 'The ball is not ready yet.',
+    NOT_READY: 'The ball is not ready yet.',
+    RATE_LIMITED: 'Too fast. Swing again.',
+    INVALID_SHOT: 'Swing not recognized. Try again.'
+};
 const PHASE_TEXT = {
     lobby: 'Waiting for the host to start…',
     waiting: 'Waiting for players to reconnect…',
@@ -24,7 +32,8 @@ const els = {
     turn: document.getElementById('turn-status'),
     pad: document.getElementById('swipe-pad'),
     standings: document.getElementById('standings'),
-    connection: document.getElementById('connection-status')
+    connection: document.getElementById('connection-status'),
+    reload: document.getElementById('reload-button')
 };
 
 function safeStorage() {
@@ -39,8 +48,10 @@ const client = new ControllerClient({ storage: safeStorage(), onChange: render }
 els.room.value = new URLSearchParams(window.location.search).get('room') ?? '';
 
 function turnText(state) {
-    const update = state.update;
+    const { update, shot } = state;
+    if (shot?.status === 'rejected' && client.isMyTurn()) return `${SHOT_TEXT[shot.reason] ?? 'Shot not taken.'} Your shot!`;
     if (client.isMyTurn()) return 'Your shot!';
+    if (shot?.status === 'pending' && shot.turnId === update?.turnId) return 'Sending shot…';
     if (!update) return PHASE_TEXT.lobby;
     if (update.phase === 'in-flight') return `${update.turnPlayerName ?? 'Ball'} in flight…`;
     if (update.phase === 'aiming') return `Waiting for ${update.turnPlayerName}`;
@@ -54,8 +65,10 @@ function render(state) {
     els.connection.textContent = {
         connecting: 'Connecting…',
         reconnecting: 'Reconnecting…',
-        closed: 'The host closed the room.'
+        closed: 'The host closed the room.',
+        outdated: 'PlatinumTee was updated. Reload to keep playing.'
     }[state.status] ?? '';
+    els.reload.hidden = state.status !== 'outdated';
 
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());
@@ -75,9 +88,11 @@ function connect() {
     socket.addEventListener('message', event => client.handleMessage(event.data));
     socket.addEventListener('close', () => {
         client.handleDisconnect();
-        if (client.state.status !== 'closed') setTimeout(connect, RECONNECT_DELAY_MS);
+        if (client.state.status !== 'closed' && client.state.status !== 'outdated') setTimeout(connect, RECONNECT_DELAY_MS);
     });
 }
+
+els.reload.addEventListener('click', () => window.location.reload());
 
 els.form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -101,7 +116,7 @@ els.pad.addEventListener('pointerup', (event) => {
     const result = interpretTrackballGesture(points);
     points = [];
     activePointerId = null;
-    if (result.valid) client.sendShot(result.intent);
+    if (result.valid) client.sendShot(result.intent, 'trackball');
 });
 els.pad.addEventListener('pointercancel', (event) => {
     if (event.pointerId !== activePointerId) return;
