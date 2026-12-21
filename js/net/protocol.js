@@ -12,6 +12,7 @@ const MSG = Object.freeze({
     ROOM_STARTED: 'room:started',
     ROOM_START_FAILED: 'room:start-failed',
     PLAYER_MODE: 'player:mode',
+    PLAYER_AIM: 'player:aim',
     PLAYER_SHOT: 'player:shot',
     SHOT_RESULT: 'shot:result',
     STATE_REQUEST: 'state:request',
@@ -19,11 +20,12 @@ const MSG = Object.freeze({
     GAME_HOLE: 'game:hole',
     GAME_BALL: 'game:ball',
     GAME_CAMERA: 'game:camera',
+    GAME_AIM: 'game:aim',
     ROOM_CLOSED: 'room:closed',
     ERROR: 'error'
 });
 
-const PROTOCOL_VERSION = 4;
+const PROTOCOL_VERSION = 5;
 const INPUT_MODE_LABELS = Object.freeze({
     classic: 'Classic',
     trackball: 'Trackball',

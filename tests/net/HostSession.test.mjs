@@ -24,6 +24,7 @@ function fakeGame() {
         land(next) { snapshot = { ...snapshot, ...next }; },
         setControlMode(mode) { this.calls.push(['mode', mode]); return true; },
         loadBallSnapshot(next) { this.calls.push(['load', next]); snapshot = { ...snapshot, ...next, holed: false }; return true; },
+        setDirection(value) { this.calls.push(['direction', value]); },
         takeShotFromIntent(intent) { this.calls.push(['shot', intent]); return true; },
         getBallSnapshot: () => ({ ...snapshot }),
         nextHole: () => true
@@ -396,4 +397,23 @@ test('flight samples stream at about 15 Hz only in flight, then a rest sample an
     const count = watchMessages(sent, MSG.GAME_BALL).length;
     session.sampleFlight({ x: 9, y: 9, z: 9 }, 5000);
     assert.equal(watchMessages(sent, MSG.GAME_BALL).length, count);
+});
+
+test('the shooter\'s aim shows on the host and goes to watchers, and is cleared before the shot', () => {
+    const { session, game, sent, roster, shot, lastUpdate } = setup();
+    roster([A, B]);
+    session.startRound();
+    const { turnId } = lastUpdate();
+    const aim = payload => session.handleMessage(encode(MSG.PLAYER_AIM, payload));
+    aim({ playerId: 'a', turnId, aim: -12.5 });
+    aim({ playerId: 'b', turnId, aim: 5 });
+    aim({ playerId: 'a', turnId: 'old', aim: 5 });
+    aim({ playerId: 'a', turnId, aim: 90 });
+    assert.deepEqual(sent.filter(m => m.type === MSG.GAME_AIM).map(m => m.payload), [{ playerId: 'a', turnId, aim: -12.5 }]);
+    assert.deepEqual(game.calls.filter(([kind]) => kind === 'direction'), [['direction', -12.5]]);
+
+    shot('a', { power: 0.5, directionOffset: -12.5 });
+    const [reset, fired] = game.calls.slice(-2);
+    assert.deepEqual(reset, ['direction', 0], 'the previewed aim is not added to the shot twice');
+    assert.equal(fired[1].directionOffset, -12.5);
 });

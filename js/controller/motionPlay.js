@@ -1,6 +1,6 @@
 // motionPlay.js - Live motion shots on the controller. One arm (a tap or a hold)
 // reads one swing and sends at most one shot, for the turn it was armed on.
-// Arcade: aim with buttons, swing for power. Pro: one hold steers, swings and
+// Arcade: hold AIM and turn the phone, then swing for power. Pro: one hold steers, swings and
 // squares the face. Follows putt's startPutt/finishStroke flow
 // (futurepr0n/putt, public/controller.js at 642993c).
 //
@@ -14,8 +14,9 @@ import Pro from '../motion/Pro.js';
 import { swingKind } from '../motion/swingKinds.js';
 import { stillBias, KIND_LABELS } from './calibration.js';
 
-export const MAX_AIM_DEG = 10;
 const MAX_DIRECTION_DEG = 45;
+const AIM_STEP_DEG = 0.5;
+const AIM_SEND_MS = 80;
 const ATTEMPT_TIMEOUT_MS = 8000;
 const TAP_SETTLE_MS = 400;
 const SCHEMES = { 'motion-arcade': 'arcade', 'motion-pro': 'pro' };
@@ -29,8 +30,10 @@ export const CUES = Object.freeze({
 
 const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
 const toGame = deg => (deg === 0 ? 0 : -deg);
+const wrapDegrees = deg => ((deg % 360) + 540) % 360 - 180;
+const toAimStep = deg => clamp(Math.round(deg / AIM_STEP_DEG) * AIM_STEP_DEG, MAX_DIRECTION_DEG) || 0;
 
-function directionText(deg) {
+export function directionText(deg) {
     return Math.abs(deg) < 0.5 ? 'Straight' : `${Math.round(Math.abs(deg))}° ${deg < 0 ? 'left' : 'right'}`;
 }
 
@@ -62,6 +65,10 @@ export class MotionPlay {
         this.vibrate = vibrate;
         this.onChange = onChange;
         this.aim = 0;
+        this.aiming = null;
+        this.aimTurnId = null;
+        this.shownAim = 0;
+        this.lastAimSent = -Infinity;
         this.tap = false;
         this.practice = false;
         this.attempt = null;
@@ -86,12 +93,56 @@ export class MotionPlay {
         return Boolean(this.attempt);
     }
 
-    aimBy(step) {
-        if (step !== 1 && step !== -1) throw new RangeError('Aim moves in 1 degree steps');
-        if (this.attempt) return this.aim;
-        this.aim = clamp(this.aim + step, MAX_AIM_DEG);
+    // Arcade aim, as in putt: while AIM is held, turning the phone turns the line from
+    // where it was. Release locks it for the swing.
+    startAim() {
+        if (this.attempt || this.aiming || this.scheme() !== 'arcade' || this.blocked()) return false;
+        if (!this.practice && !this.client.isMyTurn()) return this.refuse('Wait for your turn.');
+        const base = this.sensors.heading();
+        if (base === null) return this.refuse('No heading. Tap Enable motion and allow orientation access.');
+        this.aiming = { base, anchor: this.aim, angle: this.angle() };
+        this.message = 'Turn the phone to aim, then let go';
         this.onChange();
-        return this.aim;
+        return true;
+    }
+
+    moveAim() {
+        if (!this.aiming) return;
+        const { base, anchor, angle } = this.aiming;
+        const heading = this.sensors.heading();
+        if (heading === null) return this.endAim('Heading lost. Hold AIM again.');
+        if (this.angle() !== angle) return this.endAim('Screen rotated. Hold AIM again.');
+        const aim = toAimStep(anchor + toGame(wrapDegrees(heading - base)));
+        const moved = aim !== this.aim;
+        this.aim = aim;
+        this.showAim(aim);
+        if (moved) this.onChange();
+    }
+
+    endAim(message = `Aim set: ${directionText(this.aim).toLowerCase()}. Now swing.`) {
+        if (!this.aiming) return false;
+        this.aiming = null;
+        this.showAim(this.aim, true);
+        this.message = message;
+        this.onChange();
+        return true;
+    }
+
+    resetAim() {
+        if (this.attempt || this.aiming) return;
+        this.aim = 0;
+        this.showAim(0, true);
+        this.onChange();
+    }
+
+    // Previews the line on the host and to watchers, at most every AIM_SEND_MS unless final.
+    showAim(aim, final = false) {
+        if (this.practice || aim === this.shownAim) return;
+        const now = this.now();
+        if (!final && now - this.lastAimSent < AIM_SEND_MS) return;
+        if (!this.client.sendAim(aim)) return;
+        this.lastAimSent = now;
+        this.shownAim = aim;
     }
 
     refuse(message) {
@@ -108,7 +159,7 @@ export class MotionPlay {
             return false;
         }
         const scheme = this.scheme();
-        if (!scheme || this.blocked()) return false;
+        if (!scheme || this.aiming || this.blocked()) return false;
         const live = !this.practice;
         if (live && !this.client.isMyTurn()) return this.refuse('Wait for your turn.');
         const kind = this.kind();
@@ -161,6 +212,15 @@ export class MotionPlay {
 
     // The turn changed, the player disconnected, or the shot was answered.
     sync() {
+        const turnId = this.client.isMyTurn() ? this.client.state.update.turnId : null;
+        if (turnId && turnId !== this.aimTurnId) {
+            this.aimTurnId = turnId;
+            this.aiming = null;
+            this.aim = 0;
+            this.shownAim = 0;
+        } else if (this.aiming && !this.practice && !turnId) {
+            this.aiming = null;
+        }
         const a = this.attempt;
         if (a && !a.practice && (!this.client.isMyTurn() || this.client.state.update?.turnId !== a.turnId)) {
             this.cancel('Turn changed');
@@ -215,6 +275,7 @@ export class MotionPlay {
             this.strike(result);
             return;
         }
+        if (a.scheme === 'pro' && !a.practice) this.showAim(toAimStep(toGame(result.aimDeg)), result.phase !== this.phase);
         if (a.scheme === 'pro' && result.phase !== this.phase) {
             this.phase = result.phase;
             if (this.phase === 'swing') this.message = 'Swing through the ball';
@@ -270,6 +331,7 @@ export class MotionPlay {
 
     miss(cue) {
         if (!this.attempt) return;
+        if (this.attempt.scheme === 'pro') this.showAim(0, true);
         this.end();
         this.power = 0;
         this.phase = 'idle';
@@ -280,7 +342,9 @@ export class MotionPlay {
 
     // Stops without sending and without a cue; returns whether anything was armed.
     cancel(reason = 'Cancelled') {
+        if (this.aiming) return this.endAim(`Aim kept: ${directionText(this.aim).toLowerCase()}.`);
         if (!this.attempt) return false;
+        if (this.attempt.scheme === 'pro') this.showAim(0, true);
         this.end();
         this.power = 0;
         this.phase = 'idle';

@@ -5,7 +5,7 @@
 // Import necessary modules
 import * as THREE from 'three'; // Import Three.js explicitly
 import { GameManager } from './gameManager.js';
-import { SKY_COLOR, addLights, createBallMesh } from './sceneSetup.js';
+import { SKY_COLOR, addLights, createBallMesh, createAimArrow } from './sceneSetup.js';
 import { landingMode, showLanding } from './ui/landing.js';
 
 // Game objects for Three.js setup
@@ -74,16 +74,7 @@ function createGameObjects() {
     scene.add(ball);
     
     // Create direction arrow with improved visibility
-    const arrowGeometry = new THREE.CylinderGeometry(0.05, 0.15, 3, 8);
-    const arrowMaterial = new THREE.MeshStandardMaterial({ 
-        color: 0xff0000, 
-        transparent: true, 
-        opacity: 0.9,
-        emissive: 0xff0000,
-        emissiveIntensity: 0.3
-    });
-    directionArrow = new THREE.Mesh(arrowGeometry, arrowMaterial);
-    directionArrow.rotation.x = Math.PI / 2;
+    directionArrow = createAimArrow({ guide: landingMode(window.location.search) === 'host' });
     directionArrow.position.set(0, 0.3, -1.5);
     scene.add(directionArrow);
 }

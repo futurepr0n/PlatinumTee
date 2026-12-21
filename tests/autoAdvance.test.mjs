@@ -58,6 +58,7 @@ function hostWithTimers() {
         setControlMode: () => true,
         getCurrentClub: () => 'driver',
         loadBallSnapshot: s => { snapshot = { ...snapshot, ...s, holed: false }; return true; },
+        setDirection() {},
         takeShotFromIntent: () => true,
         getBallSnapshot: () => ({ ...snapshot }),
         nextHole: () => holes++ < 9,

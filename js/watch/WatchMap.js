@@ -5,6 +5,7 @@ import { renderOverlay } from './overlay.js';
 const VIEW_HALF_WIDTH = 50;
 const FAIRWAY_WIDTH = 50;
 const MARGIN_UNITS = 25;
+const AIM_LINE_UNITS = 30;
 const COLORS = {
     rough: '#2f7d32',
     fairway: '#4caf50',
@@ -13,7 +14,8 @@ const COLORS = {
     bunker: '#f5deb3',
     green: '#2e7d32',
     cup: '#000000',
-    tee: '#e5e7eb'
+    tee: '#e5e7eb',
+    aim: '#ff0000'
 };
 
 export class WatchMap {
@@ -90,7 +92,21 @@ export class WatchMap {
         this.layout.trees.forEach(tree => circle(tree.x, tree.z, 1, COLORS.tree));
         circle(0, 0, 1.2, COLORS.tee);
 
-        for (const [playerId, position] of this.model.positions(performance.now())) {
+        const positions = this.model.positions(performance.now());
+        const aim = this.model.currentAim();
+        const from = aim && positions.get(aim.playerId);
+        if (from) {
+            const { holePosition } = this.model.hole;
+            const angle = Math.atan2(holePosition.x - from.x, from.z - holePosition.z) + aim.aim * Math.PI / 180;
+            ctx.strokeStyle = COLORS.aim;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(map.x(from.x), map.y(from.z));
+            ctx.lineTo(map.x(from.x + Math.sin(angle) * AIM_LINE_UNITS), map.y(from.z - Math.cos(angle) * AIM_LINE_UNITS));
+            ctx.stroke();
+        }
+
+        for (const [playerId, position] of positions) {
             if (position.holed) continue;
             circle(position.x, position.z, 0.9, this.model.colorOf(playerId));
             ctx.strokeStyle = '#000000';

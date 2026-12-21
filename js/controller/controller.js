@@ -83,6 +83,7 @@ function safeStorage() {
     }
 }
 
+let typedToJoin = false;
 let points = [];
 let activePointerId = null;
 const storage = safeStorage();
@@ -122,7 +123,16 @@ function lobbyText(state) {
     return state.room.captainName ? `Waiting for ${state.room.captainName} to start` : 'Waiting for a player to join';
 }
 
+// iOS offers "Undo Typing" on a shake while the page remembers typed text, and a page cannot
+// switch that off. Reloading drops the typing history; the saved seat rejoins by itself.
+function dropTypingHistory(state) {
+    if (!typedToJoin || state.status !== 'joined' || state.role !== 'player') return;
+    typedToJoin = false;
+    if (client.readSession()?.token) window.location.reload();
+}
+
 function render(state) {
+    dropTypingHistory(state);
     const joined = state.status === 'joined';
     const isPlayer = joined && state.role === 'player';
     els.form.hidden = state.status !== 'joining';
@@ -205,6 +215,8 @@ function connect() {
     });
 }
 
+// Safari pinch zoom, which touch-action does not cover
+document.addEventListener('gesturestart', event => event.preventDefault());
 els.reload.addEventListener('click', () => window.location.reload());
 
 els.form.addEventListener('submit', (event) => {
@@ -213,6 +225,7 @@ els.form.addEventListener('submit', (event) => {
         els.error.textContent = ERROR_TEXT.INVALID_NAME;
         return;
     }
+    typedToJoin = true;
     client.join(els.room.value, els.name.value);
 });
 els.watchButton.addEventListener('click', () => client.watch(els.room.value));

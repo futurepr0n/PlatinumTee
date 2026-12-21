@@ -20,6 +20,8 @@ function still(ms, startT = 0, hz = 60) {
 function fakeSensors() {
     let pin = null;
     return {
+        alpha: 0,
+        heading() { return this.alpha; },
         source: () => 'devicemotion',
         samples: () => still(500),
         attempt(fn) {
@@ -43,19 +45,23 @@ function setup({ mode = 'motion-arcade', kind = 'iron', profile = null, practice
     receive(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 'turn1', turnPlayerId: 'p1', club: 'iron7', swingKind: kind });
     const sensors = fakeSensors();
     const watch = { paused: 0, resumed: 0, pause() { this.paused++; }, resume() { this.resumed++; } };
-    let angle = 0, currentMode = mode;
+    let angle = 0, currentMode = mode, clock = 0;
     const play = new MotionPlay({
         client,
         sensors,
         mode: () => currentMode,
         resolveProfile: ({ scheme }) => profile ?? (scheme === 'arcade' ? { ...Motion.defaults } : null),
         angle: () => angle,
+        now: () => clock,
         watch: () => watch
     });
     play.practice = practice;
+    play.sync();
     return {
         client, play, sensors, watch, receive,
         shots: () => sent.filter(m => m.type === MSG.PLAYER_SHOT).map(m => m.payload),
+        aims: () => sent.filter(m => m.type === MSG.PLAYER_AIM).map(m => m.payload),
+        tick: (ms) => { clock += ms; },
         rotate: () => { angle = 90; },
         setMode: m => { currentMode = m; }
     };
@@ -113,21 +119,69 @@ test('a tap that never settles asks the player to hold still', () => {
     assert.equal(shots().length, 0);
 });
 
-test('aim buttons step 1 degree up to 10 each way and add to the shot', () => {
-    const { play, sensors, shots } = setup({ kind: 'putt' });
-    for (let i = 0; i < 14; i++) play.aimBy(-1);
-    assert.equal(play.aim, -10);
-    for (let i = 0; i < 3; i++) play.aimBy(1);
+test('holding AIM turns the line with the phone, previews it, and the shot uses it', () => {
+    const { play, sensors, shots, aims, tick } = setup({ kind: 'putt' });
+    sensors.alpha = 355;
+    assert.equal(play.startAim(), true);
+    assert.equal(play.press(), false, 'no swing while aiming');
+    sensors.alpha = 2; // 7 degrees left, across north
+    tick(100);
+    play.moveAim();
     assert.equal(play.aim, -7);
-    assert.throws(() => play.aimBy(2), RangeError);
+    assert.deepEqual(aims(), [{ turnId: 'turn1', aim: -7 }]);
+    sensors.alpha = 1;
+    play.moveAim();
+    assert.equal(aims().length, 1, 'throttled');
+    play.endAim();
+    assert.equal(aims().at(-1).aim, -6, 'release always sends the final aim');
+
+    sensors.alpha = 90; // the phone moved between holds: aim continues from the locked line
+    play.startAim();
+    sensors.alpha = 80;
+    play.moveAim();
+    assert.equal(play.aim, 4);
+    sensors.alpha = 300;
+    play.moveAim();
+    assert.equal(play.aim, 45, 'clamped');
+    sensors.alpha = 96;
+    play.moveAim();
+    play.endAim();
+    assert.equal(play.aim, -12);
+
     play.press();
     sensors.push(arc(20));
     assert.equal(shots().length, 1);
-    assert.ok(Math.abs(shots()[0].intent.directionOffset + 7) <= 5, 'aim plus a capped putt face');
+    assert.ok(Math.abs(shots()[0].intent.directionOffset + 12) <= 5, 'aim plus a capped putt face');
+});
+
+test('aim needs a heading and my turn, stays private in practice, and resets each turn', () => {
+    const { play, sensors, aims, receive } = setup();
+    sensors.alpha = null;
+    assert.equal(play.startAim(), false);
+    sensors.alpha = 0;
+    play.startAim();
+    sensors.alpha = 350;
+    play.moveAim();
+    play.cancel('Touch interrupted');
+    assert.equal(play.aiming, null);
+    assert.equal(play.aim, 10, 'an interrupted hold keeps the line');
+    receive(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 'turn2', turnPlayerId: 'p1', swingKind: 'iron' });
+    play.sync();
+    assert.equal(play.aim, 0);
+    receive(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 'turn3', turnPlayerId: 'p2', swingKind: 'iron' });
+    assert.equal(play.startAim(), false);
+
+    const practice = setup({ practice: true });
+    practice.play.startAim();
+    practice.sensors.alpha = 20;
+    practice.play.moveAim();
+    practice.play.endAim();
+    assert.equal(practice.aims().length, 0);
+    assert.ok(aims().length > 0);
 });
 
 test('Pro: one hold steers, swings and sends aim, face and curve', () => {
-    const { play, sensors, shots } = setup({ mode: 'motion-pro', kind: 'putt', profile: proProfile });
+    const { play, sensors, shots, aims } = setup({ mode: 'motion-pro', kind: 'putt', profile: proProfile });
     play.press();
     sensors.push(Array.from({ length: 61 }, (_, i) => ({ t: i * 1000 / 60, x: 0, y: 0, z: 12 })));
     sensors.push(at(arc(20), 1020));
@@ -138,6 +192,7 @@ test('Pro: one hold steers, swings and sends aim, face and curve', () => {
     assert.ok(Math.abs(intent.directionOffset + 12) < 0.5, 'steered 12 degrees left (negative in game terms)');
     assert.equal(intent.curve, 0, 'putting stays direction-only');
     assert.ok(Math.abs(intent.power - 0.5) < 0.02);
+    assert.ok(aims().some(({ aim }) => Math.abs(aim + 12) <= 0.5), 'the steered line was previewed');
 });
 
 test('Pro without a profile refuses to arm', () => {
