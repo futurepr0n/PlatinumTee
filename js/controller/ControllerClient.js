@@ -28,7 +28,7 @@ export class ControllerClient {
         this.mode = INPUT_MODE_IDS.includes(mode) ? mode : 'trackball';
         this.ackTimer = null;
         this.clubTimer = null;
-        this.clubSent = false;
+        this.sentClub = null; // Asked for but not yet confirmed by the host
         this.socket = null;
         this.state = {
             status: 'connecting',
@@ -165,10 +165,16 @@ export class ControllerClient {
     }
 
     handleUpdate(update) {
-        const { club } = this.state;
-        if (club && (update.phase !== 'aiming' || update.turnId !== this.state.update?.turnId || (this.clubSent && update.club === club))) {
+        if (update.phase !== 'aiming' || update.turnId !== this.state.update?.turnId) {
             this.clearClubTimer();
+            this.sentClub = null;
             this.state.club = null;
+        } else if (this.sentClub && update.club === this.sentClub) {
+            this.sentClub = null;
+            if (this.state.club === update.club) {
+                this.clearClubTimer();
+                this.state.club = null;
+            }
         }
         const { shot } = this.state;
         if (shot && update.turnId !== shot.turnId) {
@@ -206,7 +212,6 @@ export class ControllerClient {
     chooseClub(club) {
         if (typeof club !== 'string' || !this.isMyTurn()) return false;
         this.clearClubTimer();
-        this.clubSent = false;
         this.clubTimer = this.setTimer(() => this.flushClub(), CLUB_SETTLE_MS);
         this.set({ club });
         return true;
@@ -215,17 +220,22 @@ export class ControllerClient {
     flushClub() {
         this.clearClubTimer();
         const { club, update } = this.state;
-        if (!club || this.clubSent) return;
-        if (!this.isMyTurn() || club === update.club) {
-            this.set({ club: null });
+        if (!club) return;
+        if (!this.isMyTurn() || (!this.sentClub && club === update.club)) {
+            this.dropClub();
             return;
         }
-        this.clubSent = true;
-        this.socket.send(encode(MSG.PLAYER_CLUB, { turnId: update.turnId, club }));
-        this.clubTimer = this.setTimer(() => {
-            this.clubTimer = null;
-            this.set({ club: null });
-        }, SHOT_ACK_TIMEOUT_MS);
+        if (club !== this.sentClub) {
+            this.sentClub = club;
+            this.socket.send(encode(MSG.PLAYER_CLUB, { turnId: update.turnId, club }));
+        }
+        this.clubTimer = this.setTimer(() => this.dropClub(), SHOT_ACK_TIMEOUT_MS);
+    }
+
+    dropClub() {
+        this.clearClubTimer();
+        this.sentClub = null;
+        this.set({ club: null });
     }
 
     clearClubTimer() {

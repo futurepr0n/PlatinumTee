@@ -64,4 +64,14 @@ test('quick taps send only the final club, and a shot sends a waiting club first
     timer();
     timer();
     assert.equal(client.state.club, null, 'an unanswered choice gives way to the host club');
+
+    client.chooseClub('wood3');
+    timer();
+    client.chooseClub('driver');
+    timer();
+    assert.equal(sent.at(-1).payload.club, 'driver', 'stepping back before the host replies is still sent');
+    update('wood3', 't2');
+    assert.equal(client.state.club, 'driver');
+    update('driver', 't2');
+    assert.equal(client.state.club, null);
 });
