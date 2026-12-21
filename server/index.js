@@ -248,6 +248,13 @@ export function createServer({
             if (lastUpdate?.turnPlayerId !== aim.playerId || lastUpdate.turnId !== aim.turnId) return;
             send(hostConnId, MSG.PLAYER_AIM, aim);
         },
+        [MSG.PLAYER_CLUB]: (connId, payload, context) => {
+            if (context?.role !== 'player' || !isValidId(payload.turnId) || !isValidId(payload.club)) return badMessage(connId);
+            const { turnId, club } = payload;
+            const { lastUpdate, hostConnId } = context.room;
+            if (lastUpdate?.turnPlayerId !== context.playerId || lastUpdate.turnId !== turnId) return;
+            send(hostConnId, MSG.PLAYER_CLUB, { playerId: context.playerId, turnId, club });
+        },
         [MSG.PLAYER_REJOIN]: (connId, payload, context, connection) => {
             if (versionMatches(connId, payload)) welcome(connId, registry.rejoinRoom(payload.code, connId, payload.token), connection);
         },

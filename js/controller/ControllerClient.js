@@ -193,6 +193,12 @@ export class ControllerClient {
             && !this.hasLiveShot();
     }
 
+    chooseClub(club) {
+        if (typeof club !== 'string' || !this.isMyTurn()) return false;
+        this.socket.send(encode(MSG.PLAYER_CLUB, { turnId: this.state.update.turnId, club }));
+        return true;
+    }
+
     // Shows the current aim on the host and to watchers; the shot itself carries its own direction.
     sendAim(aim) {
         if (!Number.isFinite(aim) || !this.isMyTurn()) return false;

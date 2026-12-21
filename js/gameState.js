@@ -572,7 +572,7 @@ function nextHole() {
     
     // Reset direction arrow
     if (state.directionArrow) {
-        state.directionArrow.position.set(0, 0.3, -1.5);
+        state.directionArrow.position.set(0, 0.3, 0);
         state.directionArrow.rotation.x = Math.PI / 2;
         state.directionArrow.rotation.z = 0;
         state.directionArrow.visible = true;
@@ -663,7 +663,7 @@ function resetGame() {
     
     // Reset direction arrow
     if (state.directionArrow) {
-        state.directionArrow.position.set(0, 0.3, -1.5);
+        state.directionArrow.position.set(0, 0.3, 0);
         state.directionArrow.rotation.x = Math.PI / 2;
         state.directionArrow.rotation.z = 0;
         state.directionArrow.visible = true;

@@ -75,7 +75,7 @@ function createGameObjects() {
     
     // Create direction arrow with improved visibility
     directionArrow = createAimArrow({ guide: landingMode(window.location.search) === 'host' });
-    directionArrow.position.set(0, 0.3, -1.5);
+    directionArrow.position.set(0, 0.3, 0);
     scene.add(directionArrow);
 }
 

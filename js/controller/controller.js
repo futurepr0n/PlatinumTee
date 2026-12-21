@@ -6,6 +6,7 @@ import { ClassicMeterView } from './ClassicMeterView.js';
 import { InputModePicker } from './inputModes.js';
 import { WatchMount } from '../watch/WatchMount.js';
 import { createMotionUi } from './motionUi.js';
+import { ClubPicker } from './ClubPicker.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const ERROR_TEXT = {
@@ -103,6 +104,11 @@ const picker = new InputModePicker({
 const client = new ControllerClient({ storage, onChange: render, mode: picker.mode });
 const classicView = new ClassicMeterView({ root: els.classic, meter: classicMeter, canStart: () => client.isMyTurn() });
 const motionUi = createMotionUi({ storage, client, picker, watch: () => watchView, rerender: () => render(client.state) });
+const clubPicker = new ClubPicker({
+    root: document.getElementById('club-picker'),
+    client,
+    locked: () => motionUi.play.armed() || Boolean(motionUi.play.aiming) || classicMeter.phase !== 'idle'
+});
 els.room.value = new URLSearchParams(window.location.search).get('room') ?? '';
 
 function turnText(state) {
@@ -159,6 +165,7 @@ function render(state) {
     els.pad.hidden = !swipeActive();
     els.classic.hidden = picker.mode !== 'classic';
     classicView.draw();
+    clubPicker.render(state);
 
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());

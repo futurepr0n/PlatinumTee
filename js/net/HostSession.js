@@ -6,6 +6,7 @@ import { clubKind } from './clubKind.js';
 import { normalizeShotIntent } from '../shotControls/ShotIntent.js';
 import { CONTROL_MODES } from '../shotControls/controlModes.js';
 import { YARDS_TO_UNITS } from '../physics.js';
+import { getAllClubs } from '../clubs.js';
 import { validateHole, validateAim } from './watchMessages.js';
 
 const TEE_POSITION = Object.freeze({ x: 0, y: 0.1, z: 0 });
@@ -80,6 +81,7 @@ export class HostSession {
             this.handleAim(payload);
             return;
         }
+        if (message.type === MSG.PLAYER_CLUB) this.handleClub(payload);
         if (message.type === MSG.PLAYER_SHOT) this.handleShot(message.payload.playerId, message.payload);
         this.onChange(this.view());
     }
@@ -138,6 +140,18 @@ export class HostSession {
         this.turnId = `t${++this.turnCounter}`;
         this.setPhase('aiming');
         this.sendCamera(this.game.getCurrentClub() === 'putter' ? 'putting' : 'tee', player.id);
+    }
+
+    /**
+     * The shooter picked another club; the update tells every screen the club and its swing kind
+     */
+    handleClub({ playerId, turnId, club }) {
+        if (this.phase !== 'aiming' || playerId !== this.turns.currentId || turnId !== this.turnId) return;
+        if (!Object.hasOwn(getAllClubs(), club) || club === this.game.getCurrentClub()) return;
+
+        this.game.setCurrentClub(club);
+        this.broadcast();
+        this.sendCamera(club === 'putter' ? 'putting' : 'tee', playerId);
     }
 
     /**

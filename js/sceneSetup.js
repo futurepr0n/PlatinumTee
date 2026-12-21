@@ -5,6 +5,9 @@ import * as THREE from 'three';
 const SKY_COLOR = 0x87ceeb;
 const BALL_RADIUS = 0.1;
 const AIM_GUIDE_LENGTH = 30;
+const AIM_START = 0.3;
+const AIM_SHAFT_LENGTH = 2;
+const AIM_HEAD_LENGTH = 1.8;
 
 /**
  * Adds the ambient and shadow-casting lights
@@ -57,7 +60,7 @@ function createBallMesh(color = 0xffffff) {
 /**
  * Creates the red aim arrow
  * @param {Object} [options] - { guide: true } adds a long thin line ahead, so small aim changes read from afar
- * @returns {Object} Three.js mesh; local -y points along the shot
+ * @returns {Object} Three.js mesh; local -y points along the shot, starting just ahead of the ball
  */
 function createAimArrow({ guide = false } = {}) {
     const material = new THREE.MeshStandardMaterial({ 
@@ -67,10 +70,17 @@ function createAimArrow({ guide = false } = {}) {
         emissive: 0xff0000,
         emissiveIntensity: 0.3
     });
-    const arrow = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.15, 3, 8), material);
+    const shaft = new THREE.CylinderGeometry(0.06, 0.06, AIM_SHAFT_LENGTH, 8);
+    shaft.translate(0, -(AIM_START + AIM_SHAFT_LENGTH / 2), 0);
+    const arrow = new THREE.Mesh(shaft, material);
     arrow.rotation.x = Math.PI / 2;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.6, AIM_HEAD_LENGTH, 12), material);
+    head.rotation.x = Math.PI; // Cones point up +y; the shot goes along -y
+    head.position.y = -(AIM_START + AIM_SHAFT_LENGTH + AIM_HEAD_LENGTH / 2);
+    head.scale.z = 0.08; // Flat, so it still reads as an arrowhead from behind the ball
+    arrow.add(head);
     if (guide) {
-        const line = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, AIM_GUIDE_LENGTH, 6), material);
+        const line = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, AIM_GUIDE_LENGTH, 6), material);
         line.position.y = -AIM_GUIDE_LENGTH / 2;
         arrow.add(line);
     }

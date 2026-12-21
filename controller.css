@@ -478,3 +478,31 @@ input {
     gap: 8px;
     margin: 8px 0;
 }
+
+#club-picker {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+#club-picker[hidden] { display: none; }
+
+#club-picker button {
+    width: 64px;
+    min-height: 52px;
+    font-size: 1.3rem;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    background: transparent;
+    color: var(--fg);
+}
+
+#club-picker button:disabled { opacity: 0.35; }
+
+#club-name {
+    flex: 1;
+    align-self: center;
+    text-align: center;
+    font-weight: 700;
+}

@@ -785,3 +785,17 @@ test('only the current shooter can preview an aim; watchers and late joiners see
         assert.equal((await late.next(MSG.GAME_AIM)).aim, 3, 'the old turn\'s aim was not replayed');
     });
 });
+
+test('club choices reach the host only from the current shooter, with the server-known player id', async () => {
+    await withServer(async (port) => {
+        const { host, phones: [ann, bob] } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        const annId = ann.welcome.playerId;
+        host.send(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 't1', turnPlayerId: annId, standings: [] });
+        await ann.next(MSG.GAME_UPDATE);
+        bob.send(MSG.PLAYER_CLUB, { turnId: 't1', club: 'putter' });
+        bob.send(MSG.PLAYER_CLUB, { turnId: 't1', club: 7 });
+        assert.equal((await bob.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        ann.send(MSG.PLAYER_CLUB, { turnId: 't1', club: 'iron7', playerId: 'forged' });
+        assert.deepEqual(await host.next(MSG.PLAYER_CLUB), { playerId: annId, turnId: 't1', club: 'iron7' });
+    });
+});
