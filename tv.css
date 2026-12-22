@@ -44,8 +44,8 @@ body.tv #menu #course-start { margin: 0; padding: 0.55em; font-size: 1.2em; }
 .tv-count { position: absolute; right: 0; top: 0; font-size: 1em; color: var(--soft); font-variant-numeric: tabular-nums; }
 body.tv .tv-hint { display: block; margin: 1vh 0 0; text-align: center; font-size: 0.85em; color: var(--soft); white-space: pre; }
 
-body.tv #menu .look-switch { top: 3vh; right: 4vw; bottom: auto !important; left: auto !important; }
-body.tv #tv-toggle { margin-left: 0; }
+body.tv #menu .look-switch { top: calc(4vh + max(3.4rem, 6vh)); right: 4vw; bottom: auto !important; left: auto !important; }
+body.tv #menu #layout-switch button { font-size: max(1rem, 1.9vh); }
 body.tv #menu #menu-credit { right: 4vw; max-width: 38vw; text-align: right; }
 
 /* The host screen during a round */

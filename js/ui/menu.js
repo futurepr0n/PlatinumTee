@@ -5,6 +5,7 @@ import { conditionsFrom, conditionsOnHole, describeReading } from '../weather/co
 import { loadWeather } from '../weather/liveWeather.js';
 import { isTelevision } from '../looks/preference.js';
 import { flagFor } from './countryFlag.js';
+import { LayoutSwitch } from './LayoutSwitch.js';
 import { TvMenu, readTvLayout, saveTvLayout, wantsTvLayout } from './tvMenu.js';
 import { joinPathFor, prefersJoinFirst, roundPath } from './landing.js';
 
@@ -60,19 +61,17 @@ function bindHome() {
 const TV_FLIP_PAUSE_MS = 350; // Flipping past courses need not draw each one
 
 function bindTv(state) {
-    state.tv = new TvMenu(byId('tv-select'), { onBack: () => { window.location.hash = ''; } });
-    const toggle = byId('tv-toggle');
-    const show = (isOn) => {
-        state.tv.show(isOn);
-        toggle.textContent = isOn ? 'Standard layout' : 'TV layout';
-    };
-    toggle.addEventListener('click', () => {
-        saveTvLayout(!state.tv.isOn);
-        show(!state.tv.isOn);
+    const layout = new LayoutSwitch(byId('layout-switch'), {
+        onChoose: (isTv) => {
+            saveTvLayout(isTv);
+            state.tv.show(isTv);
+        }
     });
+    state.tv = new TvMenu(byId('tv-select'), { layout, onBack: () => { window.location.hash = ''; } });
     const isWanted = wantsTvLayout(window.location.search, readTvLayout(), isTelevision());
     if (new URLSearchParams(window.location.search).has('tv')) saveTvLayout(isWanted); // The round is another page
-    show(isWanted);
+    layout.set(isWanted);
+    state.tv.show(isWanted);
 }
 
 function showScreen(state) {
