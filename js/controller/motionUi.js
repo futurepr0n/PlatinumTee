@@ -44,6 +44,7 @@ export function createMotionUi({ storage, client, picker, rerender, finish, watc
         aimValue: byId('aim-value'),
         swing: byId('motion-swing'),
         power: byId('motion-power').firstElementChild,
+        options: byId('motion-options'),
         tap: byId('motion-tap'),
         practice: byId('motion-practice'),
         feedback: byId('motion-feedback')
@@ -215,7 +216,8 @@ export function createMotionUi({ storage, client, picker, rerender, finish, watc
     function renderSurface(state) {
         play.sync();
         const isPro = scheme() === 'pro';
-        els.surface.hidden = !scheme() || !setup.isReady || swiping();
+        els.surface.hidden = els.options.hidden = !scheme() || !setup.isReady || swiping();
+        document.body.classList.toggle('motion-play', !els.surface.hidden);
         if (els.surface.hidden) return;
         store.setScheme(scheme());
         const kind = state.update?.swingKind ?? null;

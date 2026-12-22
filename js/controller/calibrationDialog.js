@@ -221,8 +221,13 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
         ready('Saved profile cleared.');
         onSaved(target);
     });
-    byId('cal-close').addEventListener('click', close);
-    dialog.addEventListener('cancel', close);
+    // Later ends the whole run, even on the page that says a swing is saved
+    const stop = () => {
+        isFinished = false;
+        close();
+    };
+    byId('cal-close').addEventListener('click', stop);
+    dialog.addEventListener('cancel', stop);
     dialog.addEventListener('close', () => onClosed(isFinished)); // The routine itself is already closed by now
 
     return {

@@ -376,3 +376,12 @@ test('a Pro profile that learned the twist from the screen has to be calibrated 
     store.save({ scheme: 'pro', kind: 'driver', ...ctx }, proProfile({ byFace: undefined }));
     assert.equal(store.status({ scheme: 'pro', kind: 'driver', ...ctx }), 'missing');
 });
+
+test('skipping after the first twist keeps it', () => {
+    const routine = toTwists('driver');
+    twist(routine, roll(-25), 0);
+    const measured = routine.hits()[2];
+    routine.skip();
+    assert.equal(routine.progress().done, 4);
+    assert.deepEqual(routine.hits()[2], measured);
+});

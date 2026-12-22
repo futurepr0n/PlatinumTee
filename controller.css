@@ -354,9 +354,9 @@ input {
 #cal-demo .face-head { transform: rotate(calc(-1 * var(--turn, 0deg))); }
 
 .roll-view { display: grid; place-items: center; height: clamp(104px, 18vh, 150px); perspective: 300px; }
-.roll-phone { width: 52px; height: 92px; border: 3px solid #f1f7ee; border-radius: 9px; background: linear-gradient(#7fdc93, #2f8a47); transform: rotateX(28deg) rotateY(var(--turn, 0deg)); }
-#cal-demo[data-turn="left"] .roll-phone { border-left: 8px solid #ffcb57; }
-#cal-demo[data-turn="right"] .roll-phone { border-right: 8px solid #ffcb57; }
+.roll-phone { width: 52px; height: 92px; border: 3px solid #f1f7ee; border-radius: 9px; background: linear-gradient(#7fdc93, #2f8a47); transform: rotateX(28deg) rotateY(calc(-1 * var(--turn, 0deg))); } /* The screen faces the player: rolled left, its left edge goes away */
+#cal-demo[data-turn="left"] .roll-phone { border-right: 8px solid #ffcb57; }
+#cal-demo[data-turn="right"] .roll-phone { border-left: 8px solid #ffcb57; }
 #cal-demo[data-phase="ready"][data-turn="left"] .face-head { animation: face-left 2.8s ease-in-out infinite; }
 #cal-demo[data-phase="ready"][data-turn="right"] .face-head { animation: face-right 2.8s ease-in-out infinite; }
 #cal-demo[data-phase="ready"][data-turn="left"] .roll-phone { animation: roll-left 2.8s ease-in-out infinite; }
@@ -364,8 +364,8 @@ input {
 
 @keyframes face-left { 0%, 12%, 95%, 100% { transform: rotate(0); } 45%, 68% { transform: rotate(-30deg); } }
 @keyframes face-right { 0%, 12%, 95%, 100% { transform: rotate(0); } 45%, 68% { transform: rotate(30deg); } }
-@keyframes roll-left { 0%, 12%, 95%, 100% { transform: rotateX(28deg) rotateY(0); } 45%, 68% { transform: rotateX(28deg) rotateY(48deg); } }
-@keyframes roll-right { 0%, 12%, 95%, 100% { transform: rotateX(28deg) rotateY(0); } 45%, 68% { transform: rotateX(28deg) rotateY(-48deg); } }
+@keyframes roll-left { 0%, 12%, 95%, 100% { transform: rotateX(28deg) rotateY(0); } 45%, 68% { transform: rotateX(28deg) rotateY(-48deg); } }
+@keyframes roll-right { 0%, 12%, 95%, 100% { transform: rotateX(28deg) rotateY(0); } 45%, 68% { transform: rotateX(28deg) rotateY(48deg); } }
 
 @keyframes putt-demo {
     0%, 12%, 100% { transform: rotate(0); }
@@ -541,3 +541,36 @@ body { cursor: pointer; } /* Without it, iOS Safari ignores taps on blank areas,
 /* Room for the swing and the roll-or-bite ball without scrolling */
 body:not(.trackball-play):has(#play:not([hidden])) #watch-root { height: 20vh; min-height: 120px; }
 body:has(#play:not([hidden])) #classic-button { margin-top: 12px; padding: 18px; }
+.motion-play #play { display: flex; flex-direction: column; }
+.motion-play #play > * { order: 1; }
+.motion-play #motion-panel { order: 2; } /* Ready, so the setup buttons give way to the swing */
+.motion-play #watch-root { height: 15vh !important; min-height: 96px !important; margin: 4px 0; }
+.motion-play #motion-label, .motion-play #watch-full-link { display: none; }
+.motion-play :is(#turn-status, #club-picker, #aim-row, #motion-feedback) { margin: 4px 0; }
+.motion-play #motion-aim { padding: 16px 12px; margin-top: 4px; }
+.motion-play #motion-swing { padding: 28px 12px; }
+.motion-play #spin-ball { margin: 4px 0; padding: 6px 10px; }
+
+/* Phones whose browser bars leave less room */
+@media (max-height: 740px) {
+    body:has(#play:not([hidden])) #controller { padding: 8px 14px; }
+    body:has(#play:not([hidden])) #watch-root { height: 84px !important; min-height: 0 !important; margin: 4px 0; }
+    body:has(#play:not([hidden])) #watch-full-link { display: none; }
+    body:has(#play:not([hidden])) :is(#lobby-status:empty, #motion-reason:empty) { display: none; }
+    body:has(#play:not([hidden])) #input-picker { margin: 4px 0; }
+    body:has(#play:not([hidden])) #input-picker button { padding: 5px; }
+    body:has(#play:not([hidden])) :is(#turn-status, #club-picker, .aim-picker) { margin: 4px 0; }
+    body:has(#play:not([hidden])) #turn-status { font-size: 1.05rem; }
+    #club-picker button, .aim-picker button { min-height: 42px; }
+    #classic-meter .meter-label { margin-top: 4px; }
+    #classic-meter .meter-track { height: 26px; }
+    body:has(#play:not([hidden])) #classic-button { margin-top: 8px; padding: 14px; }
+    body:has(#play:not([hidden])) #spin-ball { --spin-size: 84px; margin: 6px 0; padding: 4px 10px; }
+    .trackball-play #swipe-pad { min-width: 0; width: min(100%, 236px); }
+    .trackball-play .tb-chart { display: none; }
+    .motion-play #motion-aim { padding: 10px 12px; font-size: 1.1rem; }
+    .motion-play #motion-swing { padding: 20px 12px; }
+}
+/* The smaller view has its text top left and the wind top right */
+body:has(#play:not([hidden])):not(.trackball-play) #watch-root .look-switch { inset: auto 6px 6px auto !important; transform: none !important; }
+@media (max-height: 740px) { body:has(#play:not([hidden])) #watch-root .look-switch { display: none; } }

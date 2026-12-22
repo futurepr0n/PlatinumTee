@@ -331,6 +331,8 @@ function setAccuracy(value) {
  */
 function takeShot(intentData) {
     const intent = normalizeShotIntent(intentData);
+    const bite = intent.bite + state.bite; // Before the ball leaves: the control centres itself as soon as it does
+    state.bite = 0;
     state.power = intent.power;
     state.accuracy = intent.accuracy;
 
@@ -382,9 +384,8 @@ function takeShot(intentData) {
         club,
         shotWind,
         state.holeData.position, // Pass hole position for better collision detection
-        { side: intent.curve, back: backspinForClub(club, intent.spin), bite: intent.bite + state.bite }
+        { side: intent.curve, back: backspinForClub(club, intent.spin), bite }
     );
-    state.bite = 0;
     
     // DEBUG: Log shot parameters
     logger.debug(`Shot: club=${state.currentClub}, power=${state.power.toFixed(2)}, direction=${finalDirection.toFixed(1)}°`);

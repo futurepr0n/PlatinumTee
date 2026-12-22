@@ -179,9 +179,10 @@ export function createProfileStore({ storage = null } = {}) {
 /** Rolling the face left closes it for a right-hander and opens it for a left-hander */
 function twistStep(turn, hand) {
     const opens = (turn === 'left') === (hand === 'left');
+    const way = turn === 'left' ? 'counterclockwise' : 'clockwise';
     return {
         title: opens ? 'Open the face' : 'Close the face',
-        guide: `Hold it like a club, top of the phone toward the ground. Roll it so the ${turn} edge comes toward you, pause, then come back square. This ${opens ? 'opens' : 'closes'} the face and sends the ball ${turn}.`,
+        guide: `Hold it like a club, top of the phone toward the ground. Looking down at it, roll it ${way} like a key, pause, then come back square. This ${opens ? 'opens' : 'closes'} the face and sends the ball ${turn}.`,
         turn
     };
 }
@@ -277,7 +278,7 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
         if (longAxis !== null) {
             const roll = axis[longAxis];
             if (Math.abs(roll) < 0.5) return 'That was a swing. Keep the club still and roll the phone in your hands.';
-            if ((roll < 0) !== (turn === 'left')) return `Other way: bring the ${turn} edge toward you, with the top of the phone toward the ground.`;
+            if ((roll < 0) !== (turn === 'left')) return `Other way: roll it ${turn === 'left' ? 'counterclockwise' : 'clockwise'}, looking down with the top of the phone toward the ground.`;
         }
         if (hits[2] && turn === 'right' && Motion.dot(hits[2].axis, axis) > -0.3) return 'Roll it the opposite way from last time.';
         return null;
@@ -364,8 +365,12 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
         skip() {
             if (scheme === 'pro') {
                 if (hits.length >= 4 || phase === 'done' || phase === 'closed') return null;
-                hits.length = Math.min(hits.length, 2);
                 while (hits.length < 2) hits.push(null);
+                if (hits.length === 3) { // The first twist is already measured, and one is enough
+                    hits.push(null);
+                    toReady();
+                    return { type: 'skipped', message: `Ready for ${NOUNS[kind]}.` };
+                }
                 // Another club's twist is better than none
                 const twist = isVector(shared?.steering) ? shared.steering : null;
                 hits.push(twist && { axis: twist }, twist && { axis: twist.map(v => -v) });
