@@ -62,6 +62,8 @@ export class Look {
             shadowReach: light.shadow.camera.right,
             shadowFar: light.shadow.camera.far
         };
+        this.repaint = this.repaint.bind(this);
+        renderer.domElement?.addEventListener?.('webglcontextrestored', this.repaint);
         this.apply();
     }
 
@@ -137,6 +139,14 @@ export class Look {
         this.dome.material.uniforms.uSunColour.value = place.sunColour;
     }
 
+    /** A graphics reset, such as after sleep, wipes the painted sky */
+    repaint() {
+        const { placeName } = this;
+        if (!placeName) return;
+        this.placeName = null;
+        this.goTo(placeName);
+    }
+
     addDome() {
         this.dome = new THREE.Mesh(new THREE.SphereGeometry(DOME_RADIUS, 48, 32), new THREE.ShaderMaterial({
             vertexShader: DOME_VERTEX,
@@ -192,6 +202,7 @@ export class Look {
     }
 
     dispose() {
+        this.renderer.domElement?.removeEventListener?.('webglcontextrestored', this.repaint);
         this.clear();
     }
 }

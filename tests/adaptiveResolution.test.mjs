@@ -33,3 +33,13 @@ test('it settles instead of climbing back to a ratio that was too slow', () => {
 test('hidden tabs and loading pauses are ignored', () => {
     assert.deepEqual(run(1000, 200).ratios, [2]);
 });
+
+test('a device crawling at a few frames a second gives up quickly, but one long pause does not', () => {
+    let struggles = 0;
+    const adaptive = new AdaptiveResolution({ setPixelRatio() {} }, 2, () => struggles++);
+    let now = 0;
+    for (let i = 0; i < 300; i++) adaptive.tick(now += i % 20 ? 16 : 900);
+    assert.equal(struggles, 0);
+    for (let i = 0; i < 14; i++) adaptive.tick(now += 300);
+    assert.equal(struggles, 1);
+});

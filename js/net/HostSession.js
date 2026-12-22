@@ -218,7 +218,7 @@ export class HostSession {
         if (this.phase !== 'in-flight') return;
 
         const snapshot = this.game.getBallSnapshot();
-        this.sendBall(snapshot, this.now(), { rest: true, ...(snapshot.holed ? { holed: true } : {}) });
+        if (this.turns.currentId) this.sendBall(snapshot, this.now(), { rest: true, ...(snapshot.holed ? { holed: true } : {}) });
         this.turns.recordShot(this.turns.currentId, {
             ball: snapshot,
             strokes: snapshot.strokes,

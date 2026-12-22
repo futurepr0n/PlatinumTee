@@ -6,7 +6,8 @@ const STEP = 0.85;
 const FLOOR = 0.6;
 const STRUGGLING_MS = 42; // under 24 frames a second even at the lowest sharpness
 const STRUGGLING_ROUNDS = 3;
-const PAUSE_MS = 250; // longer gaps are hidden tabs or loading, not slow drawing
+const PAUSE_MS = 250; // longer gaps are usually hidden tabs or loading, not slow drawing
+const CRAWLING_FRAMES = 12; // unless this many come in a row
 
 export class AdaptiveResolution {
     /**
@@ -22,6 +23,7 @@ export class AdaptiveResolution {
         this.ratio = best;
         this.floor = best * FLOOR;
         this.ceiling = best;
+        this.crawling = 0;
         this.last = null;
         this.total = 0;
         this.frames = 0;
@@ -32,7 +34,15 @@ export class AdaptiveResolution {
     tick(now) {
         const gap = this.last === null ? Infinity : now - this.last;
         this.last = now;
-        if (gap > PAUSE_MS) return;
+        if (gap > PAUSE_MS) {
+            this.crawling = Number.isFinite(gap) && !globalThis.document?.hidden ? this.crawling + 1 : 0;
+            if (this.crawling >= CRAWLING_FRAMES) {
+                this.crawling = 0;
+                this.onStruggle?.();
+            }
+            return;
+        }
+        this.crawling = 0;
 
         this.total += gap;
         if (++this.frames < SAMPLE_FRAMES) return;
