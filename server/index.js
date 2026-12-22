@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
 import { MSG, PROTOCOL_VERSION, MAX_MESSAGE_BYTES, encode, decode } from '../js/net/protocol.js';
-import { validateShotRequest, isValidId } from '../js/net/shotRequest.js';
+import { describeSwing, validateShotRequest, isValidId } from '../js/net/shotRequest.js';
 import { validateHole, validateBall, validateCamera, validateAim, validateUpdate } from '../js/net/watchMessages.js';
 import { RoomRegistry } from './RoomRegistry.js';
 
@@ -106,6 +106,7 @@ export function createServer({
     port = 8000,
     registry = new RoomRegistry(),
     shotCooldownMs = SHOT_COOLDOWN_MS,
+    log = console.log,
     joinConfig = { publicOrigin: DEFAULT_PUBLIC_ORIGIN, lanOnly: false },
     maxBufferedBytes = MAX_BUFFERED_BYTES,
     rateLimit = { perSecond: 30, burst: 60 },
@@ -282,6 +283,8 @@ export function createServer({
                 return reply({ turnId: request.turnId, shotId: request.shotId, status: 'rejected', reason: 'RATE_LIMITED', retryable: true });
             }
             connection.lastShotAt = at;
+            const swing = describeSwing(payload.swing, request);
+            if (swing) log(swing);
             send(context.room.hostConnId, MSG.PLAYER_SHOT, { playerId: context.playerId, ...request });
         },
         [MSG.SHOT_RESULT]: (connId, payload, context) => {

@@ -69,7 +69,7 @@ for (const kind of ['iron', 'driver']) {
                 const crossing = 200 + s.backMs + s.downMs / 2;
                 assert(Math.abs(hit.impactT - crossing) < 1000 / hz, `impact ${hit.impactT} vs ${crossing}`);
                 assert(hit.impactT > 200 + s.backMs, 'no impact before reversal');
-                assert(hit.power > 0 && hit.power < 1);
+                assert(hit.power > 0 && hit.power <= 1);
                 return hit.power;
             });
             assert(powers[0] < powers[1] && powers[1] < powers[2], powers.join(' < '));
@@ -144,8 +144,26 @@ for (const kind of ['iron', 'driver']) {
         swings.forEach((a, i) => {
             const { impacts } = run(a, undefined, profile);
             assert.equal(impacts.length, 1);
-            assert(Math.abs(impacts[0].power - [0.24, 0.54, 0.9][i]) < 0.05, `${impacts[0].power}`);
+            assert(Math.abs(impacts[0].power - [0.5, 0.75, 1][i]) < 0.05, `${impacts[0].power}`);
         });
+        const nearlyFull = { ...STRENGTHS[kind][2], amplitude: STRENGTHS[kind][2].amplitude * 0.95 };
+        assert(run(swing(nearlyFull), undefined, profile).impacts[0].power > 0.95);
+    });
+
+    test(`${kind}: three alike calibration swings make that swing full power`, () => {
+        const alike = swing({ ...STRENGTHS[kind][1], amplitude: 70 });
+        const learn = () => alike.map(Motion.learnSwing([0, 0, 0], kind)).find(s => s.through);
+        const profile = Motion.fitGrip([learn(), learn(), learn()], [0, 0, 0], undefined, kind);
+        assert.equal(profile.tuned, false);
+        assert(run(alike, undefined, profile).impacts[0].power > 0.97);
+        const halfOnly = Motion.fitGrip([learn()], [0, 0, 0], undefined, kind);
+        assert(Math.abs(run(alike, undefined, halfOnly).impacts[0].power - 0.5) < 0.05);
+    });
+
+    test(`${kind}: a profile saved without its own anchors plays like an uncalibrated one`, () => {
+        const old = { ...Motion.defaults, points: [0.24, 0.54, 0.9], tuned: false };
+        const samples = swing(STRENGTHS[kind][1]);
+        assert.equal(run(samples, kind, old).impacts[0].power, run(samples, kind).impacts[0].power);
     });
 }
 
@@ -257,4 +275,15 @@ test('Pro.fit records the kind and defaults to putt', () => {
     const hits = [0.2, 0.21, 0.22, 0.5, 0.49, 0.51, 0.9, 0.85, 0.89].map(raw => ({ raw, axis: [1, 0, 0] }));
     assert.equal(Pro.fit([...directions, ...hits], [0, 0, 0]).kind, 'putt');
     assert.equal(Pro.fit([...directions, ...hits], [0, 0, 0], undefined, 'driver').kind, 'driver');
+});
+
+test('calibration swings along different axes still scale from the strongest one', () => {
+    const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    const hits = [0.4, 0.6, 0.8].map((raw, i) => ({ raw, axis: axes[i] }));
+    assert.deepEqual(Motion.fitGrip(hits, [0, 0, 0], undefined, 'driver').points, [0.5 * 0.8, 0.75 * 0.8, 0.8]);
+});
+
+test('an impact reports the anchors it was scored with', () => {
+    const old = { ...Motion.defaults, points: [0.24, 0.54, 0.9], tuned: false };
+    assert.deepEqual(run(swing(STRENGTHS.driver[1]), 'driver', old).impacts[0].points, [0.375, 0.5625, 0.75]);
 });

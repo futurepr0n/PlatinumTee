@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 
 import {
     profileKey, createProfileStore, stepsFor, stillBias, createRoutine, profilePrompt,
@@ -317,4 +318,10 @@ test('calibration and its store have no path to send gameplay messages', () => {
     store.save({ scheme: 'arcade', kind: 'putt', ...ctx }, last.profile);
     assert.equal(sent.length, 0);
     assert.ok(!('send' in routine) && !('sendShot' in routine) && !('send' in store));
+});
+
+test('the swing drawing is upside down on screen, and left-handers get its mirror image', async () => {
+    const css = await readFile(new URL('../../controller.css', import.meta.url), 'utf8');
+    assert.match(css, /#cal-demo svg \{ transform: rotate\(180deg\); \}/);
+    assert.match(css, /#cal-demo\[data-side="left"\] svg \{ transform: scaleY\(-1\); \}/);
 });

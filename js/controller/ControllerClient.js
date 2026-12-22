@@ -250,13 +250,13 @@ export class ControllerClient {
         return true;
     }
 
-    sendShot(intent, mode) {
+    sendShot(intent, mode, swing) {
         if (!intent || typeof intent !== 'object' || !this.isMyTurn()) return false;
 
         this.flushClub();
         const shot = { turnId: this.state.update.turnId, shotId: this.createId(), status: 'pending', reason: null };
         this.clearAckTimer();
-        this.socket.send(encode(MSG.PLAYER_SHOT, { turnId: shot.turnId, shotId: shot.shotId, mode, intent }));
+        this.socket.send(encode(MSG.PLAYER_SHOT, { turnId: shot.turnId, shotId: shot.shotId, mode, intent, swing }));
         this.set({ shot });
         this.ackTimer = this.setTimer(() => {
             this.ackTimer = null;
