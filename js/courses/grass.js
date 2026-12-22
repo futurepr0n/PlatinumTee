@@ -31,9 +31,9 @@ function tuftGeometry() {
 }
 
 /**
- * @param {Object} options - {grid, mask, bounds, theme, time, clearing}; clearing is the ball's x, z
+ * @param {Object} options - {grid, mask, bounds, theme, time, clearing, look}; clearing is the ball's x, z
  */
-export function createGrass({ grid, mask, bounds, theme, time, clearing }) {
+export function createGrass({ grid, mask, bounds, theme, time, clearing, look = null }) {
     const heights = new THREE.DataTexture(Float32Array.from(grid.heights), grid.columns, grid.rows, THREE.RedFormat, THREE.FloatType);
     heights.needsUpdate = true;
     const uniforms = {
@@ -98,6 +98,7 @@ transformed.xz += wind * tip * tall;`);
             .replace('#include <color_fragment>', 'diffuseColor.rgb = roughColour(vRoot) * mix(0.62, 1.5, vTip) * (0.85 + 0.3 * hash21(floor(vRoot * 9.0)));')
             .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     };
+    look?.finish(material, 'grass', { through: 1.5 });
     const mesh = new THREE.Mesh(tuftGeometry(), material);
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;

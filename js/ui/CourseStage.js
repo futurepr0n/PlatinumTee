@@ -1,10 +1,12 @@
 // CourseStage.js - Flies over a hole behind the menu; drag and scroll to look around
 import * as THREE from 'three';
 import * as Course from '../course.js';
-import { createCamera, setupRenderer, addLights } from '../sceneSetup.js';
+import { prefersLowDetail, createCamera, setupRenderer, addLights } from '../sceneSetup.js';
 import { followShadowLight } from '../lighting.js';
 import { addSky } from '../sky.js';
 import { AdaptiveResolution } from '../adaptiveResolution.js';
+import { Look } from '../looks/Look.js';
+import { LookSwitch } from '../looks/LookSwitch.js';
 
 const FLIGHT_SPEED = 9; // units per second
 const IDLE_BEFORE_FLIGHT_MS = 7000;
@@ -14,17 +16,19 @@ const MAX_ZOOM = 260;
 export class CourseStage {
     constructor(container) {
         this.container = container;
-        this.low = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+        this.low = prefersLowDetail();
         this.still = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
         this.renderer = new THREE.WebGLRenderer({ antialias: !this.low, powerPreference: 'high-performance' });
-        this.resolution = new AdaptiveResolution(this.renderer, Math.min(window.devicePixelRatio || 1, this.low ? 1.5 : 2));
+        this.resolution = new AdaptiveResolution(this.renderer, Math.min(window.devicePixelRatio || 1, this.low ? 1.5 : 2), () => this.lookSwitch.tooSlow());
         setupRenderer(this.renderer, { shadows: !this.low });
         container.appendChild(this.renderer.domElement);
         this.scene = new THREE.Scene();
         addSky(this.scene);
         this.camera = createCamera();
         this.light = addLights(this.scene, { shadows: !this.low });
-        Course.initCourse(this.scene, { low: this.low });
+        this.look = new Look({ scene: this.scene, renderer: this.renderer, light: this.light, low: this.low });
+        this.lookSwitch = new LookSwitch(container.parentElement, { look: this.look, onChange: Course.redrawHole, atBottom: true });
+        Course.initCourse(this.scene, { low: this.low, look: this.look });
         this.line = [[0, 0], [0, -100]];
         this.travelled = 0;
         this.orbit = null;
@@ -106,7 +110,8 @@ export class CourseStage {
         this.camera.lookAt(focus);
         followShadowLight(this.light, focus);
         this.resolution.tick(now);
-        this.renderer.render(this.scene, this.camera);
+        this.lookSwitch.tick(now);
+        this.look.render(this.scene, this.camera);
     }
 
     placeOrbit() {

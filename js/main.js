@@ -5,6 +5,9 @@ import { GameManager } from './gameManager.js';
 import * as GameState from './gameState.js';
 import { prefersLowDetail, createCamera, setupRenderer, addLights, createBallMesh, createAimArrow } from './sceneSetup.js';
 import { addSky } from './sky.js';
+import * as Course from './course.js';
+import { Look } from './looks/Look.js';
+import { LookSwitch } from './looks/LookSwitch.js';
 import { AdaptiveResolution } from './adaptiveResolution.js';
 import { findCourse, loadHole } from './courses/courseStore.js';
 import { landingMode, roundFrom } from './ui/landing.js';
@@ -13,6 +16,7 @@ import { landingMode, roundFrom } from './ui/landing.js';
 let scene, camera, renderer;
 let ball, directionArrow;
 let shadowLight;
+let look;
 
 /**
  * Loads the chosen course, then starts the game; without a course the holes are generated
@@ -41,8 +45,9 @@ async function init() {
     document.body.classList.toggle('hosting', landingMode(window.location.search) === 'host');
     document.getElementById('game-credit').hidden = !realHoles;
     loading.hidden = true;
+    const lookSwitch = new LookSwitch(document.body, { look, onChange: Course.redrawHole });
     new GameManager(scene, camera, renderer, ball, directionArrow, shadowLight, realHoles,
-        new AdaptiveResolution(renderer, Math.min(window.devicePixelRatio || 1, 2))).start();
+        new AdaptiveResolution(renderer, Math.min(window.devicePixelRatio || 1, 2), () => lookSwitch.tooSlow()), look, lookSwitch).start();
 }
 
 /**
@@ -80,6 +85,7 @@ function setupScene() {
     setupRenderer(renderer, { shadows: !prefersLowDetail() });
     document.getElementById('container').appendChild(renderer.domElement);
     shadowLight = addLights(scene);
+    look = new Look({ scene, renderer, light: shadowLight, low: prefersLowDetail() });
 }
 
 /**

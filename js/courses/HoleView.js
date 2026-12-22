@@ -7,6 +7,7 @@ import { setSky } from '../sky.js';
 import { treeShapes, leafMaterial, barkMaterial } from './trees.js';
 import { treeAt } from './treePlacement.js';
 import { createGrass } from './grass.js';
+import { waterMaterial } from '../looks/water.js';
 import { noiseUniform, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, WATER_FRAGMENT } from './groundShaders.js';
 
 export const CUP_LIFT = 0.012;
@@ -64,18 +65,20 @@ export class HoleView {
     /**
      * @param {Object} scene - Three.js scene
      * @param {Object} hole - HoleModel or generated hole
-     * @param {Object} [options] - { low: true } halves detail for phones
+     * @param {Object} [options] - { low: true } halves detail for phones; look draws the enhanced version
      */
-    constructor(scene, hole, { low = false } = {}) {
+    constructor(scene, hole, { low = false, look = null } = {}) {
         this.scene = scene;
         this.hole = hole;
         this.low = low;
-        this.theme = themeOf(hole.theme);
+        this.look = look?.rich ? look : null;
+        this.theme = look?.themeFor(themeOf(hole.theme)) ?? themeOf(hole.theme);
         this.group = new THREE.Group();
         this.group.name = 'hole';
         this.time = { value: 0 };
         this.clearing = { value: new THREE.Vector2(0, 0) };
-        setSky(scene, skyOf(this.theme));
+        if (this.look) this.look.goTo(hole.theme);
+        else setSky(scene, skyOf(this.theme));
         this.addGround();
         this.addSurroundings();
         this.addWater();
@@ -143,6 +146,7 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
                 .replace('#include <color_fragment>', 'diffuseColor.rgb = groundColour();')
                 .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = bumpNormal(normal);');
         };
+        this.look?.finish(material, 'ground', { through: 0.55 });
         const ground = this.add('ground', new THREE.Mesh(geometry, material));
         ground.receiveShadow = true;
         ground.onBeforeRender = () => { this.time.value = performance.now() / 1000 % 3600; };
@@ -166,16 +170,23 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
             shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec2 vGround;\n${NOISE}\nvoid main() {`)
                 .replace('#include <color_fragment>', 'diffuseColor.rgb *= 0.55 + 0.5 * fbm(vGround * 0.02) + 0.4 * fbm(vGround * 0.16);');
         };
+        this.look?.finish(material, 'surroundings', { through: 0.35 });
         this.add('surroundings', new THREE.Mesh(geometry, material));
-        if (this.hole.horizon) this.add('horizon', createHorizon(this.hole.horizon, this.theme, skyOf(this.theme).horizon));
+        if (this.hole.horizon) this.add('horizon', createHorizon(this.hole.horizon, this.theme, skyOf(this.theme).horizon, this.look));
         if (Number.isFinite(this.hole.seaLevel)) {
-            const sea = this.add('sea', new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), this.waterMaterial()));
+            const sea = this.add('sea', new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), this.look ? this.richWater(this.hole) : this.waterMaterial()));
             sea.rotation.x = -Math.PI / 2;
             sea.position.set((bounds.minX + bounds.maxX) / 2, this.hole.seaLevel, (bounds.minZ + bounds.maxZ) / 2);
         }
     }
 
+    /** @param {Object} [hole] - Given for the sea, which breaks on this hole's shore */
+    richWater(hole = null) {
+        return waterMaterial({ look: this.look, theme: this.theme, time: this.time, low: this.low, hole });
+    }
+
     waterMaterial() {
+        if (this.look) return this.water ??= this.richWater();
         if (this.water) return this.water;
         this.water = new THREE.MeshStandardMaterial({ color: this.theme.water ?? 0x2f6a80, roughness: 0.16, metalness: 0.25 });
         this.water.onBeforeCompile = shader => {
@@ -191,7 +202,7 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
 
     addGrass() {
         const { grid, bounds } = this.hole;
-        this.grass = createGrass({ grid, bounds, mask: this.mask, theme: this.theme, time: this.time, clearing: this.clearing });
+        this.grass = createGrass({ grid, bounds, mask: this.mask, theme: this.theme, time: this.time, clearing: this.clearing, look: this.look });
         this.add('grass', this.grass.mesh);
     }
 
@@ -211,6 +222,10 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         });
     }
 
+    finished(material, kind, options) {
+        return this.look?.finish(material, kind, options) ?? material;
+    }
+
     addTrees() {
         const leaves = new Map(), bark = new Map();
         const remember = (map, key, make) => map.get(key) ?? map.set(key, make()).get(key);
@@ -225,8 +240,8 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
             placed.forEach((members, v) => {
                 if (!members.length) return;
                 const shape = shapes[v];
-                const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => leafMaterial(shape.texture, this.time)), members.length));
-                const trunk = this.add('trees', new THREE.InstancedMesh(shape.wood, remember(bark, shape.bark, () => barkMaterial(shape.bark)), members.length));
+                const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => this.finished(leafMaterial(shape.texture, this.time), 'leaves', { through: 0.75, shade: 0.62 })), members.length));
+                const trunk = this.add('trees', new THREE.InstancedMesh(shape.wood, remember(bark, shape.bark, () => this.finished(barkMaterial(shape.bark), 'bark')), members.length));
                 members.forEach(({ x, z, height, spin, wideX, wideZ }, slot) => {
                     dummy.position.set(x, heightAt(x, z) - 0.1, z);
                     dummy.rotation.set(Math.sin(spin * 7) * 0.04, spin, Math.cos(spin * 5) * 0.04);

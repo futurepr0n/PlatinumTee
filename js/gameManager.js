@@ -28,8 +28,8 @@ export class GameManager {
     /**
      * @param {Map} [realHoles] - Hole number to HoleModel; generated holes are used when omitted
      */
-    constructor(scene, camera, renderer, ball, directionArrow, shadowLight = null, realHoles = null, resolution = null) {
-        this.resolution = resolution;
+    constructor(scene, camera, renderer, ball, directionArrow, shadowLight = null, realHoles = null, resolution = null, look = null, lookSwitch = null) {
+        Object.assign(this, { resolution, look, lookSwitch });
         this.realHoles = realHoles;
         this.scene = scene;
         this.camera = camera;
@@ -58,7 +58,7 @@ export class GameManager {
         // Initialize modules
         Camera.initCamera(this.camera);
         Camera.setGround(Course.getTerrainHeightAt);
-        Course.initCourse(this.scene, { low: prefersLowDetail() });
+        Course.initCourse(this.scene, { low: prefersLowDetail(), look: this.look });
         UI.initUI();
         
         // Initialize game state after creating game objects
@@ -292,7 +292,8 @@ export class GameManager {
         followShadowLight(this.shadowLight, this.ball.position);
         Course.setClearing(this.ball.position);
         this.resolution?.tick(performance.now());
-        this.renderer.render(this.scene, this.camera);
+        this.lookSwitch?.tick(performance.now());
+        (this.look ?? this.renderer).render(this.scene, this.camera);
     }
 
     onWindowResize() {

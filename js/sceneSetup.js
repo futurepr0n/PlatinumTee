@@ -1,6 +1,7 @@
 // sceneSetup.js - Camera, renderer, lights and ball meshes shared by the game and the watch view
 
 import * as THREE from 'three';
+import { isTelevision } from './looks/preference.js';
 
 const SHADOW_REACH = 48;
 const VIEW_DISTANCE = 2500;
@@ -12,9 +13,11 @@ const AIM_HEAD_FROM = 0.62; // Fraction of the length where the head begins
 const AIM_RISE = 1.05;
 const AIM_EDGE = 0.07;
 
-/** Phones and tablets get simpler trees, no grass blades and no shadows */
+/** Phones, tablets and TVs get simpler trees, no grass blades and no shadows; ?detail=low or high overrides it */
 function prefersLowDetail() {
-    return Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches);
+    const asked = new URLSearchParams(globalThis.location?.search ?? '').get('detail');
+    if (asked === 'low' || asked === 'high') return asked === 'low';
+    return Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches) || isTelevision();
 }
 
 /**
@@ -41,7 +44,9 @@ function setupRenderer(renderer, { shadows = true } = {}) {
  * @returns {Object} The directional light, for followShadowLight
  */
 function addLights(scene, { shadows = true } = {}) {
-    scene.add(new THREE.HemisphereLight(0xcfe4f7, 0x5a6b3a, 1.5));
+    const ambient = new THREE.HemisphereLight(0xcfe4f7, 0x5a6b3a, 1.5);
+    ambient.name = 'ambient';
+    scene.add(ambient);
 
     const directionalLight = new THREE.DirectionalLight(0xfff0d6, 2.6);
     directionalLight.position.set(52, 62, 58);

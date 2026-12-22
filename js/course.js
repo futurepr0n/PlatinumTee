@@ -49,6 +49,7 @@ const HOLE_X_VARIANCE_SPREAD = 10; // +/- 5 units left/right
 
 let scene = null;
 let lowDetail = false;
+let look = null;
 let view = null;
 let realHole = null; // HoleModel while playing a real course, null on generated holes
 let hills = [];
@@ -60,18 +61,27 @@ let trees = null;
 /**
  * Initialize the course module with a scene reference
  * @param {Object} sceneRef - Reference to Three.js scene
- * @param {Object} [options] - { low: true } lowers detail for phones
+ * @param {Object} [options] - { low: true } lowers detail for phones; look is the view's Look
  */
-function initCourse(sceneRef, { low = false } = {}) {
+function initCourse(sceneRef, { low = false, look: lookRef = null } = {}) {
     clearCourse();
     scene = sceneRef;
     lowDetail = low;
+    look = lookRef;
+}
+
+/** Draws the current hole again after the look changed */
+function redrawHole() {
+    if (!view) return;
+    const { hole } = view;
+    view.dispose();
+    view = new HoleView(scene, hole, { low: lowDetail, look });
 }
 
 function show(hole) {
     view?.dispose();
     trees = new TreeColliders(hole.trees, themeOf(hole.theme), (x, z) => hole.heightAt(x, z));
-    view = new HoleView(scene, Object.assign(hole, { cupRadius: HOLE_RADIUS_VISUAL }), { low: lowDetail });
+    view = new HoleView(scene, Object.assign(hole, { cupRadius: HOLE_RADIUS_VISUAL }), { low: lowDetail, look });
 }
 
 /**
@@ -373,6 +383,7 @@ function isOutOfBounds(position) {
 // Export the module functions
 export {
     initCourse,
+    redrawHole,
     createHole,
     showRealHole,
     generateNewHole,
