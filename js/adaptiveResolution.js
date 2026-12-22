@@ -12,7 +12,20 @@ const STRUGGLING_ROUNDS = 3;
 const PAUSE_MS = 250; // longer gaps are usually hidden tabs or loading, not slow drawing
 const CRAWLING_FRAMES = 12; // unless this many come in a row
 
-const median = values => [...values].sort((a, b) => a - b)[values.length >> 1];
+const HITCH = 2.2; // times the usual gap; anything longer is a hitch, not the pace
+const TV_PACE = [19.2, 20.8]; // 50 Hz, which no 60 Hz screen shows steadily
+const SLOWEST_PACE = 35; // 30 Hz
+
+const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/** The usual frame time without the hitches, and whether nearly every frame took that long */
+function paceOf(gaps) {
+    const middle = [...gaps].sort((a, b) => a - b)[gaps.length >> 1];
+    return {
+        typical: mean(gaps.map(gap => Math.min(gap, middle * HITCH))),
+        isSteady: gaps.filter(gap => Math.abs(gap - middle) < middle * 0.15).length >= gaps.length * 0.9
+    };
+}
 
 export class AdaptiveResolution {
     /**
@@ -63,20 +76,22 @@ export class AdaptiveResolution {
 
         this.gaps.push(gap);
         if (this.gaps.length < SAMPLE_FRAMES) return;
-        const typical = this.fast ? median(this.gaps) : this.gaps.reduce((sum, each) => sum + each, 0) / this.gaps.length;
+        const { typical, isSteady } = this.fast ? paceOf(this.gaps) : { typical: mean(this.gaps) };
         this.gaps = [];
         this.struggling = typical > STRUGGLING_MS && this.ratio <= this.floor ? this.struggling + 1 : 0;
         if (this.struggling >= STRUGGLING_ROUNDS) {
             this.struggling = 0;
             this.onStruggle?.();
         }
-        if (this.fast) this.judgeFast(typical);
+        if (this.fast) this.judgeFast(typical, isSteady);
         else if (typical > SLOW_MS && this.ratio > this.floor) this.drop();
         else if (typical < FAST_MS && this.ratio < this.ceiling) this.climb();
     }
 
     /** The fast look asks for more, so it takes care not to lose sharpness for nothing */
-    judgeFast(typical) {
+    judgeFast(typical, isSteady) {
+        if (isSteady && typical > TV_PACE[0] && typical < TV_PACE[1]) this.slow = TV_PACE[1] + 1;
+        else if (typical < FAST_SLOW_MS) this.slow = FAST_SLOW_MS;
         if (typical <= this.slow) {
             this.slowRounds = 0;
             if (typical < FAST_MS && this.ratio < this.ceiling) this.climb();
@@ -95,8 +110,8 @@ export class AdaptiveResolution {
             if (this.retried) this.patience *= 2; // Each retry that fails is a longer wait for the next
             this.retried = false;
             this.drop();
-        } else if (this.before !== null && typical > this.before * 0.9) {
-            // Fewer pixels changed nothing: a 50 Hz TV, or something else sets the pace
+        } else if (this.before !== null && isSteady && typical < SLOWEST_PACE && typical > this.before * 0.9) {
+            // Fewer pixels changed nothing: the screen sets the pace, as a phone saving power does
             this.slow = typical * 1.1;
             this.ceiling = this.sharpestNow;
             this.before = null;

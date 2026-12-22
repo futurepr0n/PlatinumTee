@@ -140,3 +140,4 @@ body.menu-open > :not(#menu):not(#loading) { display: none; }
     #menu:not(.choosing) #menu-credit { position: static; order: 9; margin: 0 20px 16px; }
     #menu:not(.choosing) .menu-home { padding-bottom: 20px; }
 }
+@media (max-width: 380px) { #menu .menu-top { gap: 8px; } #menu #layout-switch { zoom: 0.8; } #menu .menu-top .menu-back { padding-inline: 10px; } }

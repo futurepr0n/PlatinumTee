@@ -85,3 +85,40 @@ test('the fast look finds a sharpness a slow graphics chip can hold, and recover
     busy.go(16.7, 20000);
     assert.equal(busy.adaptive.ratio, 1.25);
 });
+
+/** Frame times of a chip that must wait for the screen's next refresh; cost is ms at a ratio of 1.25 */
+function play(best, seconds, costAt, refresh) {
+    const adaptive = new AdaptiveResolution({ setPixelRatio() {} }, best, null, () => true);
+    let clock = 0, ready = 0, frames = 0, late = 0;
+    while (clock < seconds * 1000) {
+        ready = Math.max(ready, clock - refresh) + costAt(clock) * (adaptive.ratio / 1.25) ** 2;
+        const shown = Math.max(clock + refresh, Math.ceil(ready / refresh - 1e-6) * refresh);
+        clock = shown;
+        adaptive.tick(clock);
+        if (clock > seconds * 500) { frames++; late = clock; }
+    }
+    return { ratio: adaptive.ratio, fps: frames / (late - seconds * 500) * 1000 };
+}
+
+test('the fast look gives up sharpness when only some frames are late', () => {
+    for (const cost of [20, 22, 24, 28, 40]) {
+        const { fps } = play(2, 60, () => cost, 1000 / 60);
+        assert.ok(fps > 55, `${cost} ms gave ${fps.toFixed(1)} fps`);
+    }
+    for (const cost of [24, 28]) {
+        const { fps } = play(2, 60, () => cost, 20);
+        assert.ok(fps > 47, `${cost} ms on 50 Hz gave ${fps.toFixed(1)} fps`);
+    }
+});
+
+test('the fast look is sharp again after a slow start on a 50 Hz screen, and on a 30 Hz one', () => {
+    assert.equal(play(2, 400, clock => (clock < 5000 ? 45 : 8), 20).ratio, 1.25);
+    assert.equal(play(2, 60, () => 8, 1000 / 30).ratio, 1.25);
+});
+
+test('a long slow spell does not lower what the fast look asks for afterwards', () => {
+    const { adaptive, go } = fast();
+    go(50, 600);
+    go(() => Math.max(16.7, 40 * (adaptive.ratio / 1.25) ** 2), 3000);
+    assert.ok(adaptive.ratio < 0.9, String(adaptive.ratio));
+});
