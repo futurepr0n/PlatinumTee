@@ -89,6 +89,21 @@ test('a refusal without a tap leaves the next tap free to ask', async () => {
     assert.equal(guide.isReady, true);
 });
 
+test('a gap in the readings never takes motion away once it has worked', async () => {
+    const { guide, world } = setup({ results: [{ ok: true }, { ok: false, reason: 'no-data' }, { ok: true }] });
+    let gaveUp = 0;
+    guide.giveUp = () => gaveUp++;
+    await guide.enable();
+    guide.lost('no-data');
+    await guide.enable();
+    assert.equal(gaveUp, 0);
+    assert.match(guide.message, /Tap anywhere/);
+    guide.tapped();
+    await new Promise(setImmediate);
+    assert.equal(guide.isReady, true);
+    assert.equal(world.asked, 3);
+});
+
 test('taps outside a motion mode never ask', () => {
     const { guide, world } = setup({ scheme: null });
     guide.tapped();

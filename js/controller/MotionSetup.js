@@ -13,6 +13,7 @@ export const SENSOR_TEXT = Object.freeze({
     stopped: 'Motion stopped. Tap Enable motion.'
 });
 const NEVER_WORKS = new Set(['insecure-context', 'unsupported', 'no-data', 'all-null']);
+const DROPPED = 'Motion dropped out. Tap anywhere to turn it back on.';
 const ORDER = ['driver', 'iron', 'putt'];
 
 export class MotionSetup {
@@ -31,6 +32,7 @@ export class MotionSetup {
         this.status = 'off'; // 'checking' or 'ready'
         this.message = SENSOR_TEXT['permission-error'];
         this.isDenied = false;
+        this.hasWorked = false; // Then a gap in the readings is only a gap
         this.guided = new Set(); // Schemes already walked through since they were chosen
         this.queue = null;
         this.total = 0;
@@ -62,10 +64,14 @@ export class MotionSetup {
         this.onChange();
         const { ok, reason } = await asked;
         this.status = ok ? 'ready' : 'off';
+        this.hasWorked ||= ok;
         const isRefused = reason === 'permission-denied';
         this.isDenied = isRefused && !quiet;
         this.message = ok ? 'Motion ready' : (isRefused && quiet ? SENSOR_TEXT['permission-error'] : SENSOR_TEXT[reason]) ?? SENSOR_TEXT.stopped;
-        if (!ok && NEVER_WORKS.has(reason) && this.scheme()) this.giveUp(this.message);
+        if (!ok && NEVER_WORKS.has(reason)) {
+            if (this.hasWorked) this.message = DROPPED;
+            else if (this.scheme()) this.giveUp(this.message);
+        }
         this.guide();
         this.onChange();
     }
@@ -73,7 +79,7 @@ export class MotionSetup {
     /** The sensors stopped by themselves */
     lost(reason) {
         this.status = 'off';
-        this.message = reason === 'hidden' ? SENSOR_TEXT.hidden : 'Motion dropped out. Tap anywhere to turn it back on.';
+        this.message = reason === 'hidden' ? SENSOR_TEXT.hidden : DROPPED;
         if (this.queue) this.guided.delete(this.scheme()); // Carry on once motion is back
         this.queue = null;
     }

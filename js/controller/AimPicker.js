@@ -37,7 +37,7 @@ export class AimPicker {
 
     render(state, isShown) {
         const turnId = state.update?.turnId ?? null;
-        if (turnId !== this.turnId) {
+        if (turnId !== null && turnId !== this.turnId) { // A dropped connection can resume the same turn
             this.turnId = turnId;
             this.aim = 0;
         }

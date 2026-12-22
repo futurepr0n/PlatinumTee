@@ -64,6 +64,23 @@ test('aim is fixed during a swing and hidden off turn, and a refused shot shows 
     assert.equal(root.hidden, true);
 });
 
+test('the aim survives a dropped connection that resumes the same turn', () => {
+    const { picker, client } = setup();
+    picker.step(1);
+    const state = client.state;
+    picker.render({ update: null, shot: null }, false);
+    picker.render(state, true);
+    assert.equal(picker.aim, 1);
+});
+
+test('a held arrow stops turning once it is hidden', async () => {
+    const { picker, root } = setup();
+    root.children[2].on.pointerdown({ button: 0 });
+    root.hidden = true;
+    await new Promise(resolve => setTimeout(resolve, 480));
+    assert.equal(picker.aim, 1);
+});
+
 test('aim reads plainly', () => {
     assert.equal(aimText(0), 'Aim: Straight');
     assert.equal(aimText(-2), 'Aim: 2° left');

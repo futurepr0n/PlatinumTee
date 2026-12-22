@@ -151,14 +151,16 @@ export class TvMenu {
     key(event, onBack) {
         if (!this.isOn || event.target.matches?.('input, select')) return;
         const stops = this.stops();
-        const index = stops.indexOf(document.activeElement);
-        const row = this.rows.find(each => each.element === document.activeElement);
+        const active = document.activeElement;
+        const row = this.rows.find(each => each.element.contains(active)); // A mouse may have left an arrow button focused
+        const index = stops.indexOf(row ? row.element : active);
         const isBack = BACK_KEYS.has(event.key) || BACK_CODES.has(event.keyCode);
         if (event.key === 'ArrowDown') stops[Math.min(stops.length - 1, index + 1)].focus();
         else if (event.key === 'ArrowUp') stops[Math.max(0, index - 1)].focus();
         else if (event.key === 'ArrowLeft' && this.isChoosing) this.flip(row ?? this.course, -1);
         else if (event.key === 'ArrowRight' && this.isChoosing) this.flip(row ?? this.course, 1);
-        else if (event.key === 'Enter' && row) this.start.focus(); // A second press starts the round
+        else if (event.key === 'Enter' && event.repeat) { /* One long press is one choice */ }
+        else if (event.key === 'Enter' && active === row?.element) this.start.focus(); // A second press starts the round
         else if (isBack && this.isChoosing) onBack();
         else return;
         event.preventDefault();

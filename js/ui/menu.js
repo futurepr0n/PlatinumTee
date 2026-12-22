@@ -70,7 +70,9 @@ function bindTv(state) {
         saveTvLayout(!state.tv.isOn);
         show(!state.tv.isOn);
     });
-    show(wantsTvLayout(window.location.search, readTvLayout(), isTelevision()));
+    const isWanted = wantsTvLayout(window.location.search, readTvLayout(), isTelevision());
+    if (new URLSearchParams(window.location.search).has('tv')) saveTvLayout(isWanted); // The round is another page
+    show(isWanted);
 }
 
 function showScreen(state) {

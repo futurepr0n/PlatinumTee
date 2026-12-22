@@ -144,6 +144,7 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
     function modeChosen(mode) {
         if (!MOTION_MODES[mode]) plainMode = mode;
         note = '';
+        swipeTurnId = null;
         setup.choose();
     }
 

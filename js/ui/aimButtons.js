@@ -20,7 +20,7 @@ export function bindAimButtons(root, { onStep, onReset }) {
         timer = null;
     };
     const turn = (button, step, wait) => {
-        if (button.disabled) return stop();
+        if (button.disabled || root.hidden) return stop();
         onStep(step);
         timer = setTimeout(() => turn(button, step, REPEAT_EVERY_MS), wait);
     };
