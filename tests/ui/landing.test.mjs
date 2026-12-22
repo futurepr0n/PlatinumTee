@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { landingMode, joinPathFor, prefersJoinFirst, roundFrom, roundPath } from '../../js/ui/landing.js';
+import { landingMode, joinPathFor, prefersJoinFirst, roundFrom, roundPath, watchPathFor } from '../../js/ui/landing.js';
 
 test('direct links skip the landing view; a bare visit shows it', () => {
     assert.equal(landingMode('?host'), 'host');
@@ -41,4 +41,9 @@ test('a bare visit opens the menu with the game controls hidden', async () => {
     for (const id of ['landing', 'landing-solo', 'landing-host', 'landing-join', 'landing-code', 'course-select', 'course-list', 'course-start']) {
         assert.match(html, new RegExp(`id="${id}"`), id);
     }
+});
+
+test('a room code can open the game to watch instead of to play', () => {
+    assert.equal(watchPathFor(' abcd '), 'watch.html?room=ABCD');
+    assert.equal(watchPathFor('AB'), null);
 });

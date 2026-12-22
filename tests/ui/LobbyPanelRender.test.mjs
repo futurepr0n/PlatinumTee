@@ -35,7 +35,7 @@ test('the lobby shows the production join link, a QR code, the captain and playe
         captainName: 'Ann',
         spectators: 1
     });
-    assert.equal(lobby.joinUrl.textContent, 'https://platinumtee.futurepr0n.com/controller.html?room=ABCD');
+    assert.equal(lobby.joinUrl.textContent, 'platinumtee.futurepr0n.com');
     assert.equal(lobby.joinNote.textContent, '');
     assert.equal(lobby.qr.hidden, false);
     assert.ok(lobby.qr.width > 0);
@@ -48,7 +48,7 @@ test('the lobby shows the production join link, a QR code, the captain and playe
 test('LAN-only rooms show the Classic and Trackball note and no code hides the QR', async () => {
     const lobby = await panel();
     lobby.render({ code: 'ABCD', phase: 'lobby', players: [], currentId: null, joinHosts: ['192.168.1.5:8000'], publicOrigin: null });
-    assert.equal(lobby.joinUrl.textContent, 'http://192.168.1.5:8000/controller.html?room=ABCD');
+    assert.equal(lobby.joinUrl.textContent, '192.168.1.5:8000');
     assert.equal(lobby.joinNote.textContent, 'Classic and Trackball only');
 
     lobby.render({ code: null, phase: 'lobby', players: [], currentId: null });

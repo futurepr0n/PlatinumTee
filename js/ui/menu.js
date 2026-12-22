@@ -5,8 +5,9 @@ import { conditionsFrom, conditionsOnHole, describeReading } from '../weather/co
 import { loadWeather } from '../weather/liveWeather.js';
 import { isTelevision } from '../looks/preference.js';
 import { flagFor } from './countryFlag.js';
+import { LayoutSwitch } from './LayoutSwitch.js';
 import { TvMenu, readTvLayout, saveTvLayout, wantsTvLayout } from './tvMenu.js';
-import { joinPathFor, prefersJoinFirst, roundPath } from './landing.js';
+import { joinPathFor, prefersJoinFirst, roundPath, watchPathFor } from './landing.js';
 
 const GENERATED = Object.freeze({
     id: null,
@@ -49,30 +50,32 @@ function bindHome() {
     byId('landing-solo').addEventListener('click', () => { window.location.hash = 'solo'; });
     byId('landing-host').addEventListener('click', () => { window.location.hash = 'host'; });
     byId('menu-back').addEventListener('click', () => { window.location.hash = ''; });
-    byId('landing-join').addEventListener('submit', event => {
-        event.preventDefault();
-        const path = joinPathFor(byId('landing-code').value);
+    const enter = (pathFor) => {
+        const path = pathFor(byId('landing-code').value);
         if (path) window.location.assign(path);
         else byId('landing-error').textContent = 'Room codes are four letters.';
+    };
+    byId('landing-join').addEventListener('submit', event => {
+        event.preventDefault();
+        enter(joinPathFor);
     });
+    byId('landing-watch').addEventListener('click', () => enter(watchPathFor));
 }
 
 const TV_FLIP_PAUSE_MS = 350; // Flipping past courses need not draw each one
 
 function bindTv(state) {
-    state.tv = new TvMenu(byId('tv-select'), { onBack: () => { window.location.hash = ''; } });
-    const toggle = byId('tv-toggle');
-    const show = (isOn) => {
-        state.tv.show(isOn);
-        toggle.textContent = isOn ? 'Standard layout' : 'TV layout';
-    };
-    toggle.addEventListener('click', () => {
-        saveTvLayout(!state.tv.isOn);
-        show(!state.tv.isOn);
+    const layout = new LayoutSwitch(byId('layout-switch'), {
+        onChoose: (isTv) => {
+            saveTvLayout(isTv);
+            state.tv.show(isTv);
+        }
     });
+    state.tv = new TvMenu(byId('tv-select'), { layout, onBack: () => { window.location.hash = ''; } });
     const isWanted = wantsTvLayout(window.location.search, readTvLayout(), isTelevision());
     if (new URLSearchParams(window.location.search).has('tv')) saveTvLayout(isWanted); // The round is another page
-    show(isWanted);
+    layout.set(isWanted);
+    state.tv.show(isWanted);
 }
 
 function showScreen(state) {

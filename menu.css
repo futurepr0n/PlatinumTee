@@ -42,7 +42,7 @@ body.menu-open > :not(#menu):not(#loading) { display: none; }
 .menu-home h1 { margin: 0 0 14px; font-size: clamp(2.5rem, 6vw, 4.4rem); line-height: 1.02; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance; }
 .menu-lead { margin: 0 0 28px; max-width: 36ch; font-size: 1.1rem; line-height: 1.5; color: var(--soft); }
 
-.landing-options { display: grid; gap: 12px; }
+.landing-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .join-first #landing-join { order: -1; }
 #menu .landing-option {
     display: grid;
@@ -62,10 +62,10 @@ body.menu-open > :not(#menu):not(#loading) { display: none; }
 #menu .landing-option.primary:hover, #menu .menu-start:hover { background: #e5fa8c; }
 .landing-option.primary span { color: rgba(23, 35, 15, 0.78); }
 #landing-join label { display: grid; gap: 3px; }
-.landing-code-row { display: flex; gap: 10px; margin-top: 10px; }
-#landing-code { flex: 1; min-width: 0; padding: 10px 14px; border: 1px solid var(--edge); border-radius: 10px; background: rgba(0, 0, 0, 0.3); color: var(--ink); font: 600 1.15rem/1.2 inherit; font-family: inherit; letter-spacing: 0.2em; text-transform: uppercase; }
+.landing-code-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+#landing-code { flex: 1 1 130px; width: 0; min-width: 0; padding: 10px 14px; border: 1px solid var(--edge); border-radius: 10px; background: rgba(0, 0, 0, 0.3); color: var(--ink); font: 600 1.15rem/1.2 inherit; font-family: inherit; letter-spacing: 0.2em; text-transform: uppercase; }
 #landing-code::placeholder { color: rgba(244, 246, 239, 0.5); }
-#menu .landing-code-row button { padding: 10px 20px; border-radius: 10px; background: rgba(244, 246, 239, 0.16); font-weight: 650; }
+#menu .landing-code-row button { flex: 0 1 auto; padding: 10px 20px; border-radius: 10px; background: rgba(244, 246, 239, 0.16); font-weight: 650; }
 #landing-error { margin: 0; color: #ffc2b5; font-size: 0.93rem; }
 #landing-error:not(:empty) { margin-top: 8px; }
 
@@ -120,7 +120,24 @@ body.menu-open > :not(#menu):not(#loading) { display: none; }
     #menu #hole-browser { position: static; margin: 0 20px 64px; }
     .hole-facts { justify-content: space-between; }
 }
-#tv-toggle { margin-left: auto; }
+/* Monitor or TV: the marker slides to the layout in use */
+#layout-switch { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-left: auto; padding: 3px; border: 1px solid var(--edge); border-radius: 999px; background: var(--panel); }
+#layout-switch::before { content: ''; position: absolute; inset: 3px 50% 3px 3px; border-radius: 999px; background: var(--lime); transition: transform 180ms ease-out; }
+#layout-switch.is-tv::before { transform: translateX(100%); }
+#menu #layout-switch button { position: relative; display: grid; place-items: center; width: 3.3em; height: 2.5em; margin: 0; padding: 0; border-radius: 999px; background: none; color: var(--soft); font-size: 1rem; }
+#menu #layout-switch button[aria-checked="true"] { color: #17230f; }
+#menu #layout-switch button:hover[aria-checked="false"] { color: var(--ink); }
+#layout-switch svg { width: 1.6em; height: 1.6em; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { #layout-switch::before { transition: none; } }
 #tv-select { display: none; }
 .course-flag { display: inline-block; width: 1.5em; height: 1em; margin-right: 0.5em; vertical-align: -0.12em; border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
 .course-flag svg { display: block; width: 100%; height: 100%; }
+@media (min-width: 761px) { #menu:not(.choosing) .look-switch { left: auto !important; right: 16px; bottom: 44px !important; } } /* Clear of the join box */
+@media (max-width: 430px) { #landing-code { flex-basis: 100%; } #menu .landing-code-row button { flex: 1; } }
+@media (max-width: 760px) { /* After the options, not over them */
+    #menu:not(.choosing) { grid-template-rows: auto 1fr auto auto; }
+    #menu:not(.choosing) .look-switch { position: static !important; order: 8; align-self: flex-start; margin: 0 20px 12px; }
+    #menu:not(.choosing) #menu-credit { position: static; order: 9; margin: 0 20px 16px; }
+    #menu:not(.choosing) .menu-home { padding-bottom: 20px; }
+}
+@media (max-width: 380px) { #menu .menu-top { gap: 8px; } #menu #layout-switch { zoom: 0.8; } #menu .menu-top .menu-back { padding-inline: 10px; } }

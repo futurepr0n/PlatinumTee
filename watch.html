@@ -21,6 +21,12 @@
         <label>Room code <input id="watch-code" maxlength="4" autocomplete="off" autocapitalize="characters" required></label>
         <button type="submit">WATCH</button>
     </form>
+    <aside id="watch-invite" aria-label="Join this game" hidden>
+        <strong id="watch-invite-code"></strong>
+        <canvas id="watch-invite-qr"></canvas>
+        <small id="watch-invite-url"></small>
+        <span>Scan to play with your phone, or enter the code at this address.</span>
+    </aside>
     <p id="watch-status" class="watch-panel" role="status" aria-live="polite">Connecting…</p>
     <script type="module" src="js/watch/watchPage.js"></script>
 </body>

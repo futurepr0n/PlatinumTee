@@ -19,7 +19,7 @@ export class CourseStage {
         this.low = prefersLowDetail();
         this.still = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
         this.renderer = new THREE.WebGLRenderer({ antialias: !this.low, powerPreference: 'high-performance' });
-        this.resolution = new AdaptiveResolution(this.renderer, Math.min(window.devicePixelRatio || 1, this.low ? 1.5 : 2), () => this.lookSwitch.tooSlow());
+        this.resolution = new AdaptiveResolution(this.renderer, Math.min(window.devicePixelRatio || 1, this.low ? 1.5 : 2), () => this.lookSwitch.tooSlow(), () => !this.look?.rich);
         setupRenderer(this.renderer, { shadows: !this.low });
         container.appendChild(this.renderer.domElement);
         this.scene = new THREE.Scene();

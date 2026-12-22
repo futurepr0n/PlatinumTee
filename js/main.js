@@ -53,7 +53,7 @@ async function init() {
     loading.hidden = true;
     const lookSwitch = new LookSwitch(document.body, { look, onChange: Course.redrawHole });
     new GameManager(scene, camera, renderer, ball, directionArrow, shadowLight, realHoles,
-        new AdaptiveResolution(renderer, Math.min(window.devicePixelRatio || 1, 2), () => lookSwitch.tooSlow()), look, lookSwitch, conditions).start();
+        new AdaptiveResolution(renderer, Math.min(window.devicePixelRatio || 1, 2), () => lookSwitch.tooSlow(), () => !look.rich), look, lookSwitch, conditions).start();
 }
 
 /**

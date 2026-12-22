@@ -1,11 +1,11 @@
 import qrcode from '../vendor/qrcode-generator.mjs';
-import { buildJoinUrl } from '../net/joinUrl.js';
+import { buildJoinUrl, siteOf } from '../net/joinUrl.js';
 import { INPUT_MODE_LABELS } from '../net/protocol.js';
 
 const QR_MODULE_PX = 4;
 const QR_QUIET_MODULES = 2;
 const PHASE_TITLES = {
-    lobby: 'Scan the code or open the link on your phone to join',
+    lobby: 'Scan, or enter the code at this address.',
     waiting: 'Waiting for a player to reconnect…',
     'hole-complete': 'Hole complete',
     'round-complete': 'Round complete!',
@@ -73,7 +73,7 @@ export class LobbyPanel {
     render({ code, phase, players, currentId, joinHosts = [], publicOrigin = null, captainName = null, spectators = 0 }) {
         this.code.textContent = code ? `Room ${code}` : 'Creating room…';
         const join = buildJoinUrl({ code, publicOrigin, joinHosts, location: window.location });
-        this.joinUrl.textContent = join.url;
+        this.joinUrl.textContent = siteOf(join.url);
         this.joinNote.textContent = join.note;
         this.renderQr(join.url);
 
