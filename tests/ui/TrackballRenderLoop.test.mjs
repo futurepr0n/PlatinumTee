@@ -83,3 +83,14 @@ test('the near side of the ball rolls with the finger', () => {
     assert.ok(x > 0.19 && y > 0.09 && z < 1);
     assert.ok(Math.abs(Math.hypot(x, y, z) - 1) < 1e-9);
 });
+
+test('a forward nudge before the pull back does not cut the swing short', async () => {
+    const { send, shots } = createPad({ autoFinish: true });
+    send('pointerdown', 150, 150, 0);
+    send('pointermove', 150, 115, 30); // Reads as a tiny forward swing
+    send('pointermove', 150, 260, 120);
+    await new Promise(resolve => setTimeout(resolve, 230)); // Slow at the top of the back swing
+    send('pointermove', 150, 150, 400);
+    send('pointerup', 150, 100, 430);
+    assert.equal(shots.length, 1);
+});

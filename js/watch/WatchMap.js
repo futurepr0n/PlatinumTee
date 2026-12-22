@@ -1,7 +1,7 @@
 // WatchMap.js - Top-down 2D fallback when WebGL is unavailable; same seed layout and samples
 import { generateHoleLayout } from '../course.js';
 import { fairwayRing } from '../courses/generatedHole.js';
-import { loadHole } from '../courses/courseStore.js';
+import { loadHoleWhile } from '../courses/courseStore.js';
 import { renderOverlay } from './overlay.js';
 
 const VIEW_HALF_WIDTH = 50;
@@ -55,9 +55,10 @@ export class WatchMap {
             this.layout = generateHoleLayout(hole.seed);
             return;
         }
-        loadHole(hole.course, hole.hole).then(real => {
-            if (this.model.hole.course === hole.course && this.model.hole.hole === hole.hole) this.real = real;
-        }).catch(error => console.error('Could not load the hole', error));
+        const isWanted = () => !this.destroyed && this.model.hole.course === hole.course && this.model.hole.hole === hole.hole;
+        loadHoleWhile(isWanted, hole.course, hole.hole).then(real => {
+            if (real) this.real = real;
+        });
     }
 
     /**
@@ -154,6 +155,7 @@ export class WatchMap {
     }
 
     destroy() {
+        this.destroyed = true;
         this.pause();
         this.canvas.remove();
         this.overlay?.remove();

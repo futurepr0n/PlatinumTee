@@ -12,6 +12,11 @@ const AIM_HEAD_FROM = 0.62; // Fraction of the length where the head begins
 const AIM_RISE = 1.05;
 const AIM_EDGE = 0.07;
 
+/** Phones and tablets get simpler trees, no grass blades and no shadows */
+function prefersLowDetail() {
+    return Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches);
+}
+
 /**
  * Creates the camera every 3D view uses
  */
@@ -154,4 +159,4 @@ function pointAimArrow(arrow, position, direction) {
     arrow.rotation.z = direction * Math.PI / 180;
 }
 
-export { createCamera, setupRenderer, addLights, createBallMesh, createAimArrow, pointAimArrow };
+export { prefersLowDetail, createCamera, setupRenderer, addLights, createBallMesh, createAimArrow, pointAimArrow };

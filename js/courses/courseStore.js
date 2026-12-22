@@ -40,6 +40,23 @@ export async function loadCourseMap(id) {
     return loadJson(`${id}/map.json`);
 }
 
+/**
+ * Keeps trying a hole while it is still wanted, so one dropped connection does not leave a watcher on the old one
+ * @returns {Promise<HoleModel|null>} null once it is no longer wanted
+ */
+export async function loadHoleWhile(isWanted, id, number, { load = loadHole, delay = 2000 } = {}) {
+    while (isWanted()) {
+        try {
+            const hole = await load(id, number);
+            return isWanted() ? hole : null;
+        } catch (error) {
+            console.warn('Could not load the hole, trying again', error);
+            await new Promise(resolve => setTimeout(resolve, delay));
+        }
+    }
+    return null;
+}
+
 export function loadHole(id, number) {
     if (!isCourseId(id) || !Number.isInteger(number) || number < 1) return Promise.reject(new Error('Unknown hole'));
     const key = `${id}/hole-${number}.json`;

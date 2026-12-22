@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GameManager } from './gameManager.js';
 import * as GameState from './gameState.js';
-import { createCamera, setupRenderer, addLights, createBallMesh, createAimArrow } from './sceneSetup.js';
+import { prefersLowDetail, createCamera, setupRenderer, addLights, createBallMesh, createAimArrow } from './sceneSetup.js';
 import { addSky } from './sky.js';
 import { AdaptiveResolution } from './adaptiveResolution.js';
 import { findCourse, loadHole } from './courses/courseStore.js';
@@ -29,7 +29,13 @@ async function init() {
         return;
     }
 
-    setupScene();
+    try {
+        setupScene();
+    } catch (error) {
+        console.error('Could not start 3D graphics', error);
+        loading.textContent = 'This browser could not start 3D graphics. Try another browser or device.';
+        return;
+    }
     createGameObjects();
     document.body.classList.remove('menu-open');
     document.body.classList.toggle('hosting', landingMode(window.location.search) === 'host');
@@ -71,7 +77,7 @@ function setupScene() {
 
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    setupRenderer(renderer);
+    setupRenderer(renderer, { shadows: !prefersLowDetail() });
     document.getElementById('container').appendChild(renderer.domElement);
     shadowLight = addLights(scene);
 }

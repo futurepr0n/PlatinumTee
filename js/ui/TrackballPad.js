@@ -136,11 +136,11 @@ export class TrackballPad {
 
         const result = interpretTrackballGesture(this.points);
         this.show(readSwingZones(this.points), result);
+        clearTimeout(this.finishTimer);
         if (!this.autoFinish || !result.valid) return;
         if (this.isOutside(next)) {
             this.finish();
         } else {
-            clearTimeout(this.finishTimer);
             this.finishTimer = setTimeout(() => this.finish(), PAUSE_ENDS_SWING_MS);
         }
     }

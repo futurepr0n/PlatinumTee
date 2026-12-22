@@ -1,5 +1,6 @@
 // js/gameManager.js - Manages the overall game flow and coordination
 
+import { prefersLowDetail } from './sceneSetup.js';
 import * as GameState from './gameState.js';
 import * as Physics from './physics.js';
 import * as Course from './course.js';
@@ -57,7 +58,7 @@ export class GameManager {
         // Initialize modules
         Camera.initCamera(this.camera);
         Camera.setGround(Course.getTerrainHeightAt);
-        Course.initCourse(this.scene);
+        Course.initCourse(this.scene, { low: prefersLowDetail() });
         UI.initUI();
         
         // Initialize game state after creating game objects

@@ -234,7 +234,8 @@ class BallPhysics {
             
             // Ball radius is 0.1, hole radius is 0.15
             // If ball is over the hole and slow enough, it should fall in
-            if (distanceToHoleSquared < HOLE_RADIUS_SQUARED && speed < HOLE_ENTRY_SPEED_THRESHOLD && ball.position.y <= this.holePosition.y + HOLE_VERTICAL_TOLERANCE) {
+            // Once caught it stays caught, even if it drifts past the edge while sinking
+            if (this.inHole || (distanceToHoleSquared < HOLE_RADIUS_SQUARED && speed < HOLE_ENTRY_SPEED_THRESHOLD && ball.position.y <= this.holePosition.y + HOLE_VERTICAL_TOLERANCE)) {
                 // Ball is in hole! Slowly lower it
                 this.inHole = true;
                 this.velocity.x *= 0.5;

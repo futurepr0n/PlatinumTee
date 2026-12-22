@@ -5,7 +5,7 @@ import * as Camera from '../camera.js';
 import { followShadowLight } from '../lighting.js';
 import { addSky } from '../sky.js';
 import { AdaptiveResolution } from '../adaptiveResolution.js';
-import { loadHole } from '../courses/courseStore.js';
+import { loadHoleWhile } from '../courses/courseStore.js';
 import { createCamera, setupRenderer, addLights, createBallMesh, createAimArrow, pointAimArrow } from '../sceneSetup.js';
 import { renderOverlay } from './overlay.js';
 
@@ -84,14 +84,14 @@ export class WatchView {
         const { hole } = this.model;
         this.builtHole = null;
         if (hole.course) {
-            loadHole(hole.course, hole.hole).then(real => {
-                // The host may have moved on, or this view may be gone, while the file loaded
-                const now = this.model.hole;
-                if (this.destroyed || now.course !== hole.course || now.hole !== hole.hole) return;
+            // The host may move on, or this view may close, while the file loads
+            const isWanted = () => !this.destroyed && this.model.hole.course === hole.course && this.model.hole.hole === hole.hole;
+            loadHoleWhile(isWanted, hole.course, hole.hole).then(real => {
+                if (!real) return;
                 Course.showRealHole(real);
                 this.builtHole = hole;
                 this.appliedCamera = null;
-            }).catch(error => console.error('Could not load the hole', error));
+            }).catch(error => console.error('Could not show the hole', error));
         } else {
             Course.generateNewHole(hole.seed);
             this.builtHole = hole;
