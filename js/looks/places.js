@@ -17,7 +17,10 @@ const PLACES = {
     georgianBay: { azimuth: 40, elevation: 22, clouds: 0.48 },
     muskoka: { azimuth: -42, elevation: 27, clouds: 0.5, sunColour: 0xffe6c8 },
     oldLinks: { azimuth: -40, elevation: 18, clouds: 0.62 },
-    irishLinks: { azimuth: 40, elevation: 20, clouds: 0.62 }
+    irishLinks: { azimuth: 40, elevation: 20, clouds: 0.62 },
+    capeLinks: { azimuth: 42, elevation: 24, clouds: 0.36, sunColour: 0xffe2bd },
+    capeParkland: { azimuth: -44, elevation: 27, clouds: 0.38, sunColour: 0xffe8cb },
+    winelands: { azimuth: -38, elevation: 22, clouds: 0.42, sunColour: 0xffdfb6 }
 };
 
 /** Direction toward the sun; the tee looks along -z */

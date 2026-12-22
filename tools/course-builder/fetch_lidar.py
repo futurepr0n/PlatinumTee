@@ -1,6 +1,6 @@
 """Prepares elevation outside the USA in the form build.mjs reads.
 
-Usage: uv run --no-project --python 3.12 --with rasterio python tools/course-builder/fetch_lidar.py <id> <canada|scotland|ireland> <west,south,east,north>
+Usage: uv run --no-project --python 3.12 --with rasterio python tools/course-builder/fetch_lidar.py <id> <canada|scotland|ireland|satellite> <west,south,east,north>
 Writes <id>.dem.tif, <id>.far.tif, <id>.horizon.tif and, where a surface model exists, <id>.dsm.tif to .cache
 """
 import json
@@ -87,6 +87,15 @@ def ireland(box):
     return dtm, dsm, 'EPSG:2157'
 
 
+def satellite(box):
+    return [], [], None  # No survey: 30 m satellite heights only
+
+
+def soften(data, metres):
+    from scipy.ndimage import gaussian_filter
+    return gaussian_filter(data, metres).astype('float32')
+
+
 def copernicus(box):
     west, south, east, north = box
     urls = []
@@ -147,11 +156,13 @@ def main():
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_HTTP_TIMEOUT='40', GDAL_HTTP_MAX_RETRY='3'):
         wide = (west - HORIZON_PAD * 1.4, south - HORIZON_PAD, east + HORIZON_PAD * 1.4, north + HORIZON_PAD)
         world = copernicus(wide)
-        dtm, dsm, crs = {'canada': canada, 'scotland': scotland, 'ireland': ireland}[region](box)
+        dtm, dsm, crs = {'canada': canada, 'scotland': scotland, 'ireland': ireland, 'satellite': satellite}[region](box)
         ground = warp(dtm, box, *size, crs)
         print('lidar covers', round(float((ground != VOID).mean()), 3))
         surface = warp(dsm, box, *size, crs) if dsm else None
         coarse = warp(world, box, *size)
+        if region == 'satellite':
+            coarse = soften(coarse, 28)  # Rounds off the 30 m cells, along with trees and roofs
         if surface is not None:
             save(f'{course}.dsm.tif', np.where((surface == VOID) | (ground == VOID), VOID, surface - ground))
         save(f'{course}.dem.tif', np.where(ground == VOID, coarse, ground))
@@ -160,4 +171,5 @@ def main():
         save(f'{course}.horizon.tif', warp(world, wide, 700, round(700 * (wide[3] - wide[1]) / (wide[2] - wide[0]))))
 
 
-main()
+if __name__ == "__main__":
+    main()

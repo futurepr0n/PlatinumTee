@@ -36,6 +36,13 @@ vec3 roughColour(vec2 p) {
 }
 `;
 
+// Granite breaks through on banks and in patches on the flat; blades use the same rule so none grow on it
+export const ROCK = `
+float bareRock(vec2 p, float steep) {
+    return smoothstep(0.045, 0.085, steep + (fbm(p * 0.22) - 0.5) * 0.12 + (fbm(p * 0.05 + 9.0) - 0.5) * 0.14);
+}
+`;
+
 export const GROUND_VERTEX = `
 varying vec2 vGround;
 varying vec2 vMaskUv;
@@ -53,7 +60,7 @@ uniform sampler2D uMask;
 uniform vec3 uFairway, uFairwayLight, uGreen, uSand, uFloor, uRock;
 uniform float uRocky;
 varying float vSteep;
-${NOISE}${ROUGH}
+${NOISE}${ROUGH}${ROCK}
 float stripe(float v) { return smoothstep(-0.25, 0.25, sin(v)); }
 float gBump = 0.0; // How uneven the surface is here, for lighting
 
@@ -74,10 +81,10 @@ vec3 groundColour() {
     rough = mix(rough, uFloor * (0.75 + 0.5 * fbm(vGround * 0.9)) * (1.0 + detail * (blades - 0.5) * 0.4), smoothstep(0.03, 0.2, vShade));
 
     if (uRocky > 0.0) {
-        // Granite shows where soil cannot hold, banded by ice and spotted with lichen
-        float bare = smoothstep(0.17, 0.34, vSteep + (fbm(vGround * 0.22) - 0.5) * 0.3 + (fbm(vGround * 0.05 + 9.0) - 0.62) * 0.35);
+        // Banded by ice and spotted with lichen
+        float bare = bareRock(vGround, vSteep);
         float bands = noise2(vec2(vGround.x * 0.5 + vGround.y * 0.3, vGround.y * 2.4 - vGround.x * 1.2));
-        vec3 rock = uRock * (0.62 + 0.42 * bands + 0.24 * detail * (blades - 0.5));
+        vec3 rock = uRock * (0.72 + 0.42 * bands + 0.24 * detail * (blades - 0.5));
         rock = mix(rock, uRock * vec3(0.62, 0.68, 0.5), smoothstep(0.62, 0.8, fbm(vGround * 1.1 + 5.0)) * 0.6);
         rough = mix(rough, rock, bare);
     }

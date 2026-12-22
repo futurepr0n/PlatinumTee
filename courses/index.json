@@ -1101,6 +1101,506 @@
       ]
     },
     {
+      "id": "table-bay-links",
+      "name": "Table Bay Links",
+      "location": "Melkbosstrand, Cape Town",
+      "blurb": "Windswept dunes with Table Mountain standing across the bay.",
+      "theme": "capeLinks",
+      "credit": "City of Cape Town open data, Copernicus DEM",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 441
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 384
+        },
+        {
+          "number": 3,
+          "par": 3,
+          "yards": 165
+        },
+        {
+          "number": 4,
+          "par": 5,
+          "yards": 494
+        },
+        {
+          "number": 5,
+          "par": 4,
+          "yards": 330
+        },
+        {
+          "number": 6,
+          "par": 5,
+          "yards": 484
+        },
+        {
+          "number": 7,
+          "par": 4,
+          "yards": 420
+        },
+        {
+          "number": 8,
+          "par": 3,
+          "yards": 141
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 365
+        },
+        {
+          "number": 10,
+          "par": 5,
+          "yards": 528
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 377
+        },
+        {
+          "number": 12,
+          "par": 4,
+          "yards": 370
+        },
+        {
+          "number": 13,
+          "par": 5,
+          "yards": 531
+        },
+        {
+          "number": 14,
+          "par": 3,
+          "yards": 175
+        },
+        {
+          "number": 15,
+          "par": 4,
+          "yards": 394
+        },
+        {
+          "number": 16,
+          "par": 3,
+          "yards": 155
+        },
+        {
+          "number": 17,
+          "par": 4,
+          "yards": 422
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 298
+        }
+      ]
+    },
+    {
+      "id": "old-cape",
+      "name": "Old Cape",
+      "location": "Wynberg, Cape Town",
+      "blurb": "Flat, historic parkland under the back of Table Mountain.",
+      "theme": "capeParkland",
+      "credit": "City of Cape Town open data, Copernicus DEM",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 398
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 376
+        },
+        {
+          "number": 3,
+          "par": 4,
+          "yards": 496
+        },
+        {
+          "number": 4,
+          "par": 3,
+          "yards": 140
+        },
+        {
+          "number": 5,
+          "par": 5,
+          "yards": 524
+        },
+        {
+          "number": 6,
+          "par": 4,
+          "yards": 384
+        },
+        {
+          "number": 7,
+          "par": 5,
+          "yards": 513
+        },
+        {
+          "number": 8,
+          "par": 3,
+          "yards": 179
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 408
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 348
+        },
+        {
+          "number": 11,
+          "par": 5,
+          "yards": 480
+        },
+        {
+          "number": 12,
+          "par": 4,
+          "yards": 346
+        },
+        {
+          "number": 13,
+          "par": 3,
+          "yards": 181
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 423
+        },
+        {
+          "number": 15,
+          "par": 3,
+          "yards": 163
+        },
+        {
+          "number": 16,
+          "par": 5,
+          "yards": 505
+        },
+        {
+          "number": 17,
+          "par": 4,
+          "yards": 433
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 383
+        }
+      ]
+    },
+    {
+      "id": "helderberg-estate",
+      "name": "Helderberg Estate",
+      "location": "Somerset West, Western Cape",
+      "blurb": "Fairways climbing toward the Helderberg peaks.",
+      "theme": "winelands",
+      "credit": "City of Cape Town open data, Copernicus DEM",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 464
+        },
+        {
+          "number": 2,
+          "par": 3,
+          "yards": 194
+        },
+        {
+          "number": 3,
+          "par": 5,
+          "yards": 498
+        },
+        {
+          "number": 4,
+          "par": 4,
+          "yards": 420
+        },
+        {
+          "number": 5,
+          "par": 4,
+          "yards": 345
+        },
+        {
+          "number": 6,
+          "par": 4,
+          "yards": 490
+        },
+        {
+          "number": 7,
+          "par": 5,
+          "yards": 608
+        },
+        {
+          "number": 8,
+          "par": 3,
+          "yards": 165
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 450
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 361
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 344
+        },
+        {
+          "number": 12,
+          "par": 3,
+          "yards": 179
+        },
+        {
+          "number": 13,
+          "par": 5,
+          "yards": 542
+        },
+        {
+          "number": 14,
+          "par": 3,
+          "yards": 193
+        },
+        {
+          "number": 15,
+          "par": 4,
+          "yards": 375
+        },
+        {
+          "number": 16,
+          "par": 5,
+          "yards": 591
+        },
+        {
+          "number": 17,
+          "par": 4,
+          "yards": 494
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 425
+        }
+      ]
+    },
+    {
+      "id": "tygerberg-hills",
+      "name": "Tygerberg Hills",
+      "location": "Durbanville, Western Cape",
+      "blurb": "Rolling parkland in the hills north of the city.",
+      "theme": "capeParkland",
+      "credit": "City of Cape Town open data, Copernicus DEM",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 395
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 306
+        },
+        {
+          "number": 3,
+          "par": 4,
+          "yards": 420
+        },
+        {
+          "number": 4,
+          "par": 3,
+          "yards": 151
+        },
+        {
+          "number": 5,
+          "par": 5,
+          "yards": 478
+        },
+        {
+          "number": 6,
+          "par": 5,
+          "yards": 490
+        },
+        {
+          "number": 7,
+          "par": 3,
+          "yards": 169
+        },
+        {
+          "number": 8,
+          "par": 4,
+          "yards": 354
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 376
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 349
+        },
+        {
+          "number": 11,
+          "par": 5,
+          "yards": 499
+        },
+        {
+          "number": 12,
+          "par": 3,
+          "yards": 186
+        },
+        {
+          "number": 13,
+          "par": 4,
+          "yards": 323
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 392
+        },
+        {
+          "number": 15,
+          "par": 5,
+          "yards": 507
+        },
+        {
+          "number": 16,
+          "par": 4,
+          "yards": 426
+        },
+        {
+          "number": 17,
+          "par": 3,
+          "yards": 209
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 380
+        }
+      ]
+    },
+    {
+      "id": "berg-river-valley",
+      "name": "Berg River Valley",
+      "location": "Paarl, Western Cape",
+      "blurb": "Lakeside parkland among the vineyards, ringed by mountains.",
+      "theme": "winelands",
+      "credit": "Copernicus DEM",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 322
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 410
+        },
+        {
+          "number": 3,
+          "par": 3,
+          "yards": 204
+        },
+        {
+          "number": 4,
+          "par": 5,
+          "yards": 509
+        },
+        {
+          "number": 5,
+          "par": 4,
+          "yards": 328
+        },
+        {
+          "number": 6,
+          "par": 3,
+          "yards": 169
+        },
+        {
+          "number": 7,
+          "par": 4,
+          "yards": 320
+        },
+        {
+          "number": 8,
+          "par": 4,
+          "yards": 411
+        },
+        {
+          "number": 9,
+          "par": 5,
+          "yards": 499
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 394
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 381
+        },
+        {
+          "number": 12,
+          "par": 5,
+          "yards": 490
+        },
+        {
+          "number": 13,
+          "par": 3,
+          "yards": 171
+        },
+        {
+          "number": 14,
+          "par": 5,
+          "yards": 517
+        },
+        {
+          "number": 15,
+          "par": 4,
+          "yards": 330
+        },
+        {
+          "number": 16,
+          "par": 4,
+          "yards": 419
+        },
+        {
+          "number": 17,
+          "par": 3,
+          "yards": 174
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 435
+        }
+      ]
+    },
+    {
       "id": "fife-old-links",
       "name": "Fife Old Links",
       "location": "Fife, Scotland",

@@ -5,7 +5,11 @@ const METRES = 1 / 1.8288; // units in a metre
 const FOOTING = 1.2; // units of wall below ground, for slopes
 const WIDEST_PITCH = 24; // metres; wider buildings get flat roofs
 const BOXY = 0.72; // share of its bounding box a plan must fill to get one ridge
+const CAPE = { walls: [0xf4f1e9, 0xece6d8, 0xe2d6c0], roofs: [0x4a4743, 0x6b5a45, 0x8a5a44], bridge: 0x8f8672 }; // Whitewash under thatch and tile
 const STYLES = {
+    capeLinks: CAPE,
+    capeParkland: CAPE,
+    winelands: CAPE,
     oldLinks: { walls: [0xb9a88a, 0xa89a80, 0xc9bda4, 0xd8d0c0], roofs: [0x4b4f55, 0x5a5552, 0x6b4a3c], bridge: 0xb5ab98 },
     irishLinks: { walls: [0xe4e0d6, 0xd6cdbb, 0xb9a994], roofs: [0x4f5358, 0x6a4b3f], bridge: 0x8d8678 },
     georgia: { walls: [0xf1eee6, 0xe9e6dc], roofs: [0x5b5f5c, 0x4a4f4b], bridge: 0xa79f8d },

@@ -1,7 +1,7 @@
 // grass.js - Blades standing in the rough around the camera; placed entirely on the graphics card
 import * as THREE from 'three';
 import { createRandom } from '../random.js';
-import { noiseUniform, NOISE, ROUGH } from './groundShaders.js';
+import { noiseUniform, NOISE, ROUGH, ROCK } from './groundShaders.js';
 
 const PATCH = 60; // units across; tufts wrap round as the camera moves
 const TUFTS = 15000;
@@ -45,6 +45,7 @@ export function createGrass({ grid, mask, bounds, theme, time, clearing, look = 
         uGrid: { value: new THREE.Vector3(grid.minX, grid.minZ, grid.spacing) },
         uMask: { value: mask },
         uBounds: { value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) },
+        uRocky: { value: theme.rock ? 1 : 0 },
         uTall: { value: theme.grassHeight },
         uRough: { value: new THREE.Color(theme.rough) },
         uRoughDry: { value: new THREE.Color(theme.roughDry) }
@@ -55,7 +56,7 @@ export function createGrass({ grid, mask, bounds, theme, time, clearing, look = 
         shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
 attribute vec4 spot;
 attribute float tip;
-uniform float uTime, uTall;
+uniform float uTime, uTall, uRocky;
 uniform vec2 uEye, uClearing;
 uniform vec3 uGrid;
 uniform vec4 uBounds;
@@ -76,13 +77,18 @@ float groundAt(vec2 p) {
     float corner = texelFetch(uHeights, c + ivec2(1, 1), 0).r;
     return corner + (below - corner) * (1.0 - f.x) + (right - corner) * (1.0 - f.y);
 }
-${NOISE}`)
+${NOISE}${ROCK}`)
             .replace('#include <begin_vertex>', `
 vec2 root = uEye + mod(spot.xy - uEye, ${PATCH}.0) - ${PATCH / 2}.0;
 vec2 maskAt = (root - uBounds.xy) / uBounds.zw;
 vec4 mask = texture2D(uMask, maskAt);
 float onRough = 1.0 - smoothstep(0.04, 0.3, max(max(mask.r, mask.g), max(mask.b, mask.a)));
 onRough *= step(0.0, maskAt.x) * step(maskAt.x, 1.0) * step(0.0, maskAt.y) * step(maskAt.y, 1.0);
+if (uRocky > 0.0) {
+    float here = groundAt(root);
+    vec2 slope = vec2(groundAt(root + vec2(1.0, 0.0)), groundAt(root + vec2(0.0, 1.0))) - here;
+    onRough *= 1.0 - smoothstep(0.2, 0.6, bareRock(root, 1.0 - 1.0 / sqrt(1.0 + dot(slope, slope))));
+}
 float edge = 1.0 - smoothstep(${PATCH * 0.3}.0, ${PATCH * 0.49}, distance(root, uEye));
 float tall = uTall * spot.w * onRough * edge * (0.55 + 0.9 * noise2(root * 0.35));
 tall *= 0.35 + 0.65 * smoothstep(0.3, 1.4, distance(root, uClearing)); // The ball stays easy to see
