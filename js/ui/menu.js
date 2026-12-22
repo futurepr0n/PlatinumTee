@@ -4,6 +4,7 @@ import { drawCourseMap } from './courseMap.js';
 import { conditionsFrom, conditionsOnHole, describeReading } from '../weather/conditions.js';
 import { loadWeather } from '../weather/liveWeather.js';
 import { isTelevision } from '../looks/preference.js';
+import { flagFor } from './countryFlag.js';
 import { TvMenu, readTvLayout, saveTvLayout, wantsTvLayout } from './tvMenu.js';
 import { joinPathFor, prefersJoinFirst, roundPath } from './landing.js';
 
@@ -196,6 +197,13 @@ function courseCard(state, course) {
     };
     line('strong', course.name);
     line('small', course.location);
+    const flag = flagFor(course.location);
+    if (flag) {
+        const holder = document.createElement('span');
+        holder.className = 'course-flag';
+        holder.innerHTML = flag.svg; // Our own drawing, never course data
+        text.lastChild.prepend(holder);
+    }
     if (course.holes.length) {
         const sum = key => course.holes.reduce((total, hole) => total + hole[key], 0);
         line('small', `${course.holes.length} holes · Par ${sum('par')} · ${sum('yards').toLocaleString('en-US')} yds`);
