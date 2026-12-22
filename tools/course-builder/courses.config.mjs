@@ -138,6 +138,19 @@ export const COURSES = [
         trees: 'surface'
     },
     {
+        id: 'glen-abbey',
+        name: 'Abbey Valley',
+        location: 'Oakville, Ontario',
+        blurb: 'Championship parkland that drops into a wooded river valley.',
+        theme: 'riverValley',
+        credit: CANADA,
+        region: 'canada',
+        bbox: [-79.7265, 43.4460, -79.7075, 43.4595],
+        within: 'Glen Abbey',
+        horizon: true,
+        trees: 'surface'
+    },
+    {
         id: 'table-bay-links',
         name: 'Table Bay Links',
         location: 'Melkbosstrand, Cape Town',
