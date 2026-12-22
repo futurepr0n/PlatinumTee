@@ -9,6 +9,8 @@ import { ClubPicker } from './ClubPicker.js';
 import { AimPicker } from './AimPicker.js';
 import { SpinPicker } from './SpinPicker.js';
 import { Scorecard } from './Scorecard.js';
+import { SignaturePad } from './SignaturePad.js';
+import { FlyButton } from './FlyButton.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const ERROR_TEXT = {
@@ -113,6 +115,8 @@ const picker = new InputModePicker({
 });
 const client = new ControllerClient({ storage, onChange: render, mode: picker.mode });
 const spinPicker = new SpinPicker({ root: document.getElementById('spin-ball'), client });
+const flyButton = new FlyButton({ button: document.getElementById('fly-button'), client, onLook: held => watchView.look(held) });
+const signaturePad = new SignaturePad(document.getElementById('signature'), { nameInput: els.name, storage });
 let clubPicker = null; // The meter view draws once before the pickers exist
 let aimPicker = null;
 const classicView = new ClassicMeterView({ root: els.classic, meter: classicMeter, canStart: () => client.isMyTurn(),
@@ -192,6 +196,7 @@ function render(state) {
     clubPicker.render(state);
     renderAim();
     spinPicker.render(state);
+    flyButton.render(state);
 
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());
@@ -248,7 +253,8 @@ els.form.addEventListener('submit', (event) => {
         return;
     }
     typedToJoin = true;
-    client.join(els.room.value, els.name.value);
+    signaturePad.save();
+    client.join(els.room.value, els.name.value, signaturePad.value());
 });
 els.watchButton.addEventListener('click', () => client.watch(els.room.value));
 els.startButton.addEventListener('click', () => client.startRound());

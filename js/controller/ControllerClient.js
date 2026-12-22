@@ -42,7 +42,8 @@ export class ControllerClient {
             shot: null,
             spectatorReason: null,
             error: null,
-            notice: null
+            notice: null,
+            signatures: {} // Player id to a packed signature
         };
     }
 
@@ -92,8 +93,8 @@ export class ControllerClient {
         this.set({ status: 'reconnecting', update: null });
     }
 
-    join(code, name) {
-        this.socket.send(encode(MSG.PLAYER_JOIN, { code, name, version: PROTOCOL_VERSION }));
+    join(code, name, signature = null) {
+        this.socket.send(encode(MSG.PLAYER_JOIN, { code, name, version: PROTOCOL_VERSION, ...(signature ? { signature } : {}) }));
     }
 
     watch(code) {
@@ -145,6 +146,8 @@ export class ControllerClient {
             });
         } else if (message.type === MSG.ROOM_STATE) {
             this.set({ room: payload, notice: payload.phase === 'lobby' ? this.state.notice : null });
+        } else if (message.type === MSG.PLAYER_SIGNATURE) {
+            this.set({ signatures: { ...this.state.signatures, [payload.playerId]: payload.signature } });
         } else if (message.type === MSG.GAME_UPDATE) {
             this.handleUpdate(payload);
         } else if (message.type === MSG.SHOT_RESULT) {
@@ -247,6 +250,14 @@ export class ControllerClient {
     sendAim(aim) {
         if (!Number.isFinite(aim) || !this.isMyTurn()) return false;
         this.socket.send(encode(MSG.PLAYER_AIM, { turnId: this.state.update.turnId, aim }));
+        return true;
+    }
+
+    /** The fly button; letting go counts even when the turn has just ended */
+    sendLook(held) {
+        const turnId = this.state.update?.turnId;
+        if (!turnId || (held && !this.isMyTurn())) return false;
+        this.socket.send(encode(MSG.PLAYER_LOOK, { turnId, held }));
         return true;
     }
 

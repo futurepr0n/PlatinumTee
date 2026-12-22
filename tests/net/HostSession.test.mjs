@@ -462,3 +462,19 @@ test('updates carry the scorecard: the round, the pars so far and each finished 
     session.nextHole();
     assert.deepEqual([lastUpdate().hole, lastUpdate().round.pars, lastUpdate().standings[0].scores], [2, [4, 3], [3]]);
 });
+
+test('only the shooter may fly on the host screen, and the next turn ends it', () => {
+    const { session, bus, roster, lastUpdate } = setup();
+    const asked = [];
+    bus.on('lookRequested', ({ held }) => asked.push(held));
+    roster([A, B]);
+    session.startRound();
+    asked.length = 0;
+    const look = (playerId, turnId, held) => session.handleMessage(encode(MSG.PLAYER_LOOK, { playerId, turnId, held }));
+    look('b', lastUpdate().turnId, true);
+    look('a', 'old', true);
+    assert.deepEqual(asked, []);
+    look('a', lastUpdate().turnId, true);
+    roster([{ ...A, connected: false }, B]);
+    assert.deepEqual(asked, [true, false]);
+});

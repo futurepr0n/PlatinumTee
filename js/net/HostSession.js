@@ -50,6 +50,7 @@ export class HostSession {
             ...(clearTimer ? { clearTimer } : {})
         });
 
+        this.bus = bus;
         bus.on('holeDataUpdated', ({ holeData }) => { this.holeInfo = holeData; });
         this.wind = null;
         bus.on('windDataUpdated', ({ windData }) => { this.wind = windData; });
@@ -81,6 +82,10 @@ export class HostSession {
         if (message.type === MSG.ROOM_PLAYERS) this.handleRoster(message.payload.players);
         if (message.type === MSG.PLAYER_AIM) {
             this.handleAim(payload);
+            return;
+        }
+        if (message.type === MSG.PLAYER_LOOK) {
+            this.handleLook(payload);
             return;
         }
         if (message.type === MSG.PLAYER_CLUB) this.handleClub(payload);
@@ -131,6 +136,7 @@ export class HostSession {
     }
 
     beginTurn() {
+        this.bus.emit('lookRequested', { held: false });
         const player = this.turns.advance();
         if (!player) {
             if (this.turns.isHoleComplete()) this.finishHole();
@@ -142,6 +148,12 @@ export class HostSession {
         this.turnId = `t${++this.turnCounter}`;
         this.setPhase('aiming');
         this.sendCamera(this.game.getCurrentClub() === 'putter' ? 'putting' : 'tee', player.id);
+    }
+
+    /** The shooter holds or lets go of the fly button */
+    handleLook({ playerId, turnId, held }) {
+        if (this.phase !== 'aiming' || playerId !== this.turns.currentId || turnId !== this.turnId) return;
+        this.bus.emit('lookRequested', { held: held === true });
     }
 
     /**

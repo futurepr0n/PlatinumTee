@@ -11,9 +11,9 @@
 .card-tabs button[aria-pressed="true"] { border-color: var(--ink); font-weight: 700; opacity: 1; }
 
 /* Each nine slides to its end, then the next swipe turns the page */
-.card-pages { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.card-pages { display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .card-pages::-webkit-scrollbar, .card-page::-webkit-scrollbar { display: none; }
-.card-page { position: relative; flex: 0 0 100%; width: 100%; overflow-x: auto; scroll-snap-align: start; scroll-snap-stop: always; scrollbar-width: none; }
+.card-page { position: relative; flex: 0 0 100%; width: 100%; overflow: auto hidden; scroll-snap-align: start; scroll-snap-stop: always; scrollbar-width: none; }
 .card-page:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 
 .scorecard table { min-width: 100%; border-collapse: separate; border-spacing: 0; font: 0.85rem Palatino, 'Palatino Linotype', 'Book Antiqua', 'Noto Serif', serif; text-align: center; }
@@ -45,3 +45,18 @@
 .card-score:is(.eagle, .double)::after { content: ''; position: absolute; inset: 2px; border: 1.3px solid rgba(59, 63, 69, 0.65); border-radius: inherit; }
 .card-foot { display: flex; gap: 20px; padding: 18px 14px 12px; font-size: 0.7rem; font-style: italic; }
 .card-foot span { flex: 1; padding-top: 3px; border-top: 1px solid var(--rule); }
+
+/* Signed by hand, in the shape of the card's name box */
+.pencil.signed .pencil-line { stroke-width: 4.6; }
+.pencil.signed .pencil-grain { stroke-width: 2.4; transform: translate(1.2px, 1.2px); }
+.card-name .pencil.signed { width: 90px; }
+#signature { margin: 0 0 14px; }
+.sign-title { display: block; margin-bottom: 4px; }
+.sign-paper { aspect-ratio: 288 / 64; overflow: hidden; border: 1px solid #9db7a4; border-radius: 4px; background: linear-gradient(170deg, #fbf7e9, #f1ead3); }
+.sign-paper.signing { border: 2px dashed #c8952b; touch-action: none; cursor: crosshair; }
+.sign-paper .pencil { display: block; height: 100%; max-width: 100%; }
+.sign-paper .pencil-text { display: block; padding: 0 8px; font-size: 2.4rem; line-height: 1.7; }
+.sign-hint { display: block; min-height: 1.3em; opacity: 0.8; }
+.sign-buttons { display: flex; gap: 8px; }
+#join-form .sign-buttons button { margin: 0; padding: 9px; font-size: 1rem; }
+#join-form .sign-buttons [hidden] { display: none; }

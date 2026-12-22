@@ -373,3 +373,13 @@ body.hosting #controls, body.hosting #info, body.hosting #club-select, body.host
     border-radius: 10px;
 }
 @media (max-width: 600px) { .sound-switch { top: 90px !important; min-height: 40px !important; } } /* Between the clubs and the hint, clear of the trackball */
+
+/* Held to fly to the hole or read the green */
+#fly-control { position: absolute; left: 10px; top: calc(50% + 104px); z-index: 30; transform: translateY(-50%); min-height: 44px; margin: 0; padding: 8px 14px; border: 1px solid rgba(216, 242, 110, 0.7); border-radius: 10px; background: rgba(16, 28, 20, 0.72); color: #ecffa0; font: 600 13px/1.25 system-ui, sans-serif; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#fly-control.held { background: #d8f26e; color: #14241a; }
+#fly-control[hidden], body.hosting #fly-control { display: none; }
+@media (max-width: 600px) {
+    #fly-control { left: auto; right: 10px; top: 256px; transform: none; }
+    body[data-control-mode="trackball"] #fly-control { top: 212px; width: 92px; padding: 6px; }
+}
+@media (max-width: 600px) and (max-height: 760px) { body[data-control-mode="trackball"] #fly-control { top: 146px; min-height: 0; padding: 5px; font-size: 12px; } }

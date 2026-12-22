@@ -63,6 +63,11 @@ export class WatchMount {
         return new WatchMap({ container: this.container, model: this.model });
     }
 
+    /** The fly button on this device; the 2D map has no such view */
+    look(held) {
+        this.view?.setLook?.(held);
+    }
+
     pause() {
         this.paused = true;
         this.view?.pause();

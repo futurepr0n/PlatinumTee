@@ -24,6 +24,7 @@
             <h1>PlatinumTee</h1>
             <label>Room code <input id="room-input" maxlength="4" autocomplete="off" autocapitalize="characters" required></label>
             <label>Your name <input id="name-input" maxlength="16" autocomplete="nickname"></label>
+            <div id="signature"></div>
             <button type="submit">JOIN</button>
             <button id="watch-button" class="secondary" type="button">Watch only</button>
             <p id="join-error" role="alert"></p>
@@ -43,7 +44,7 @@
             <section id="play" hidden>
                 <div id="input-picker" role="group" aria-label="How you swing"></div>
                 <p id="motion-reason" role="status"></p>
-                <p id="turn-status" aria-live="polite"></p>
+                <div id="turn-row"><p id="turn-status" aria-live="polite"></p><button id="fly-button" type="button" hidden>Hold to fly</button></div>
                 <div id="club-picker" role="group" aria-label="Club" hidden>
                     <button id="club-longer" type="button" aria-label="Longer club">◀</button>
                     <output id="club-name" aria-live="polite"></output>

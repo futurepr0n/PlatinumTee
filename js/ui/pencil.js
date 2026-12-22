@@ -1,4 +1,6 @@
 // pencil.js - Handwritten capitals and figures drawn as pencil strokes, so they look the same on every device
+import { SIGNATURE_HEIGHT, SIGNATURE_WIDTH, strokePath } from '../net/signature.js';
+
 const SVG = 'http://www.w3.org/2000/svg';
 const HEIGHT = 32;
 // [width, strokes] for each character, on a line 32 high
@@ -77,6 +79,22 @@ export function pencil(text, doc = document) {
             path.setAttribute('class', className);
             path.setAttribute('d', d);
             path.setAttribute('transform', `translate(${x + shift} ${y + shift}) rotate(${lean} 9 16)`);
+            svg.append(path);
+        }
+    }
+    return svg;
+}
+
+/** A signature in the same pencil; the caller labels it with the name */
+export function pencilStrokes(strokes, doc = document) {
+    const svg = doc.createElementNS(SVG, 'svg');
+    svg.setAttribute('class', 'pencil signed');
+    svg.setAttribute('viewBox', `0 0 ${SIGNATURE_WIDTH} ${SIGNATURE_HEIGHT}`);
+    for (const stroke of strokes) {
+        for (const className of ['pencil-line', 'pencil-grain']) {
+            const path = doc.createElementNS(SVG, 'path');
+            path.setAttribute('class', className);
+            path.setAttribute('d', strokePath(stroke));
             svg.append(path);
         }
     }

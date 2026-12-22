@@ -1,5 +1,6 @@
 // Scorecard.js - The round as a paper scorecard, a page for each nine, filled in with pencil
-import { pencil } from '../ui/pencil.js';
+import { pencil, pencilStrokes } from '../ui/pencil.js';
+import { unpackSignature } from '../net/signature.js';
 import { findCourse } from '../courses/courseStore.js';
 import { scorecard } from './scorecardModel.js';
 
@@ -30,6 +31,7 @@ export class Scorecard {
      */
     render(state, courseId) {
         this.last = [state, courseId];
+        this.signatures = state.signatures ?? {};
         if (courseId && courseId !== this.courseId) {
             this.courseId = courseId;
             findCourse(courseId).then((course) => {
@@ -110,14 +112,16 @@ export class Scorecard {
     fill(card) {
         for (const [key, head] of this.heads) head.classList.toggle('card-now', key === card.current);
         for (const player of card.players) {
+            const signature = this.signatures[player.id] ?? '';
+            const strokes = unpackSignature(signature);
             const note = [player.standing, player.note].filter(Boolean).join(' · ');
             for (const head of this.names.get(player.id)) {
                 head.parentNode.classList.toggle('card-me', player.me);
-                this.write(head, player.name, note, () => {
+                this.write(head, player.name, `${note}|${signature}`, () => {
                     const name = make('span', 'card-name');
                     name.setAttribute('role', 'img');
                     name.setAttribute('aria-label', player.name);
-                    name.append(pencil(player.name));
+                    name.append(strokes ? pencilStrokes(strokes) : pencil(player.name));
                     return [name, make('small', '', note)];
                 });
             }

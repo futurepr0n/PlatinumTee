@@ -574,3 +574,8 @@ body:has(#play:not([hidden])) #classic-button { margin-top: 12px; padding: 18px;
 /* The smaller view has its text top left and the wind top right */
 body:has(#play:not([hidden])):not(.trackball-play) #watch-root .look-switch { inset: auto 6px 6px auto !important; transform: none !important; }
 @media (max-height: 740px) { body:has(#play:not([hidden])) #watch-root .look-switch { display: none; } }
+#turn-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
+#fly-button { min-height: 40px; padding: 6px 16px; border: 1px solid #d8f26e; border-radius: 999px; background: rgba(216, 242, 110, 0.14); color: #ecffa0; font: 700 0.95rem system-ui, sans-serif; touch-action: none; -webkit-touch-callout: none; }
+#fly-button.held { background: #d8f26e; color: #14241a; }
+#fly-button[hidden] { display: none; }
+@media (max-height: 740px) { #turn-row, #fly-button { min-height: 34px; } #fly-button { padding: 3px 14px; } }

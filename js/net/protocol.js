@@ -14,6 +14,8 @@ const MSG = Object.freeze({
     PLAYER_MODE: 'player:mode',
     PLAYER_CLUB: 'player:club',
     PLAYER_AIM: 'player:aim',
+    PLAYER_LOOK: 'player:look',
+    PLAYER_SIGNATURE: 'player:signature',
     PLAYER_SHOT: 'player:shot',
     SHOT_RESULT: 'shot:result',
     STATE_REQUEST: 'state:request',
