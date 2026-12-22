@@ -42,3 +42,7 @@
 .trackball .tb-club[data-club-step="1"] { right: 6%; }
 
 .tb-readout { display: block; min-height: 1.4em; margin-top: 6px; padding: 4px 8px; border-radius: 8px; background: rgba(6, 11, 8, 0.82); font: 600 12px/1.4 system-ui, sans-serif; text-align: center; }
+
+/* Putting: only the length of the stroke counts */
+.putting .tb-chart { display: none; }
+.putting .tb-zone { opacity: 0.25; }

@@ -833,3 +833,15 @@ test('the fly button reaches the host only from the current shooter', async () =
         assert.deepEqual(await host.next(MSG.PLAYER_LOOK), { playerId: annId, turnId: 't1', held: true });
     });
 });
+
+test('the flag choice reaches the host only from the current shooter', async () => {
+    await withServer(async (port) => {
+        const { host, phones: [ann, bob] } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        const annId = ann.welcome.playerId;
+        host.send(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 't1', turnPlayerId: annId, flag: { isIn: false, canChoose: true }, standings: [] });
+        assert.deepEqual((await ann.next(MSG.GAME_UPDATE)).flag, { isIn: false, canChoose: true });
+        bob.send(MSG.PLAYER_FLAG, { turnId: 't1', isIn: false });
+        ann.send(MSG.PLAYER_FLAG, { turnId: 't1', isIn: true });
+        assert.deepEqual(await host.next(MSG.PLAYER_FLAG), { playerId: annId, turnId: 't1', isIn: true });
+    });
+});

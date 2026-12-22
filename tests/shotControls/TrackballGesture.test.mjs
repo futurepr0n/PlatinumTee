@@ -158,3 +158,18 @@ test('the back swing shows before the forward swing begins', () => {
     assert.deepEqual(readSwingZones(swing(-45, 0).slice(0, 2)), { back: 'A', forward: null });
     assert.deepEqual(readSwingZones([{ x: 0, y: 0, t: 0 }, { x: 2, y: 5, t: 10 }]), { back: null, forward: null });
 });
+
+const stroke = (length, ms) => Array.from({ length: 21 }, (_, i) => ({ x: 100, y: 300 - length * i / 20, t: ms * i / 20 }));
+const putt = (length, ms) => interpretTrackballGesture(stroke(length, ms), { isPutt: true });
+
+test('putts run from a tap of about a yard to full power by the length of the stroke', () => {
+    const powers = [20, 60, 120, 200, 300].map(length => putt(length, length / 0.7).intent.power);
+    assert.ok(powers[0] < 0.07 && powers[1] > 0.15 && powers[1] < 0.25 && powers[4] === 1, powers.join());
+    for (let i = 1; i < powers.length; i++) assert.ok(powers[i] > powers[i - 1]);
+    assert.equal(putt(8, 50).valid, false);
+});
+
+test('the pace of a putting stroke only trims its power', () => {
+    const slow = putt(100, 600).intent.power, fast = putt(100, 60).intent.power;
+    assert.ok(fast > slow && fast < slow * 1.65, `${slow} ${fast}`);
+});

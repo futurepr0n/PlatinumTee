@@ -478,3 +478,18 @@ test('only the shooter may fly on the host screen, and the next turn ends it', (
     roster([{ ...A, connected: false }, B]);
     assert.deepEqual(asked, [true, false]);
 });
+
+test('the shooter chooses the flag, and every screen is told', () => {
+    const { session, game, roster, lastUpdate } = setup();
+    let isIn = false;
+    game.getFlag = () => ({ isIn, canChoose: true });
+    game.setFlagIn = (next) => { isIn = next; return true; };
+    roster([A, B]);
+    session.startRound();
+    assert.deepEqual(lastUpdate().flag, { isIn: false, canChoose: true });
+    const ask = playerId => session.handleMessage(encode(MSG.PLAYER_FLAG, { playerId, turnId: lastUpdate().turnId, isIn: true }));
+    ask('b');
+    assert.equal(lastUpdate().flag.isIn, false);
+    ask('a');
+    assert.equal(lastUpdate().flag.isIn, true);
+});

@@ -11,6 +11,7 @@ import { SpinPicker } from './SpinPicker.js';
 import { Scorecard } from './Scorecard.js';
 import { SignaturePad } from './SignaturePad.js';
 import { FlyButton } from './FlyButton.js';
+import { flagLabel } from '../ui/FlagControl.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const ERROR_TEXT = {
@@ -61,6 +62,7 @@ const els = {
     watchNotice: document.getElementById('watch-notice'),
     play: document.getElementById('play'),
     turn: document.getElementById('turn-status'),
+    flag: document.getElementById('flag-button'),
     pad: document.getElementById('swipe-pad'),
     picker: document.getElementById('input-picker'),
     classic: document.getElementById('classic-meter'),
@@ -197,11 +199,17 @@ function render(state) {
     renderAim();
     spinPicker.render(state);
     flyButton.render(state);
+    const isPutting = state.update?.swingKind === 'putt' && client.isMyTurn();
+    trackball.setPutting(isPutting);
+    document.body.classList.toggle('putting', isPutting);
+    const flag = client.isMyTurn() ? state.update.flag : null;
+    els.flag.hidden = !flag?.canChoose;
+    if (flag) els.flag.textContent = flagLabel(flag.isIn);
 
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());
     document.body.classList.toggle('trackball-play', swipeActive() && !els.play.hidden);
-    if (joined) card.render(state, watchView.model.hole?.course ?? null);
+    if (joined) card.render(state, watchView.model.hole?.course);
 }
 
 function renderAim() {
@@ -257,6 +265,7 @@ els.form.addEventListener('submit', (event) => {
     client.join(els.room.value, els.name.value, signaturePad.value());
 });
 els.watchButton.addEventListener('click', () => client.watch(els.room.value));
+els.flag.addEventListener('click', () => client.sendFlag(!client.state.update?.flag?.isIn));
 els.startButton.addEventListener('click', () => client.startRound());
 
 render(client.state);

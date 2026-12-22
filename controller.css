@@ -575,7 +575,21 @@ body:has(#play:not([hidden])) #classic-button { margin-top: 12px; padding: 18px;
 body:has(#play:not([hidden])):not(.trackball-play) #watch-root .look-switch { inset: auto 6px 6px auto !important; transform: none !important; }
 @media (max-height: 740px) { body:has(#play:not([hidden])) #watch-root .look-switch { display: none; } }
 #turn-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
-#fly-button { min-height: 40px; padding: 6px 16px; border: 1px solid #d8f26e; border-radius: 999px; background: rgba(216, 242, 110, 0.14); color: #ecffa0; font: 700 0.95rem system-ui, sans-serif; touch-action: none; -webkit-touch-callout: none; }
+:is(#fly-button, #flag-button) { min-height: 40px; padding: 6px 16px; border: 1px solid #d8f26e; border-radius: 999px; background: rgba(216, 242, 110, 0.14); color: #ecffa0; font: 700 0.95rem system-ui, sans-serif; touch-action: none; -webkit-touch-callout: none; }
 #fly-button.held { background: #d8f26e; color: #14241a; }
-#fly-button[hidden] { display: none; }
-@media (max-height: 740px) { #turn-row, #fly-button { min-height: 34px; } #fly-button { padding: 3px 14px; } }
+:is(#fly-button, #flag-button)[hidden] { display: none; }
+#turn-status { flex: 1; }
+@media (max-height: 740px) { #turn-row, #fly-button, #flag-button { min-height: 34px; } :is(#fly-button, #flag-button) { padding: 3px 14px; } }
+
+/* With the putter the dial takes all the width the screen allows, for finer strokes */
+.trackball-play.putting #club-picker { display: none; } /* The dial's reading gives the distance */
+.trackball-play.putting #watch-root { height: 104px; }
+.trackball-play.putting #swipe-pad { min-width: 0; width: min(100%, 100vh - 478px); width: min(100%, 100svh - 478px); }
+@media (max-height: 740px) {
+    body.trackball-play.putting #session-header { display: none; }
+    body.trackball-play.putting #play #spin-ball { --spin-size: 64px; margin: 4px 0; }
+    body.trackball-play.putting #play #spin-ball small { display: none; }
+    body.trackball-play.putting #swipe-pad { width: min(100%, 100vh - 362px); width: min(100%, 100svh - 362px); }
+}
+.putting #turn-status { white-space: nowrap; font-size: 1.05rem; }
+.putting :is(#fly-button, #flag-button) { padding-inline: 11px; margin: 0; }

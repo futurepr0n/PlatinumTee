@@ -88,6 +88,7 @@ export class HostSession {
             this.handleLook(payload);
             return;
         }
+        if (message.type === MSG.PLAYER_FLAG) this.handleFlag(payload);
         if (message.type === MSG.PLAYER_CLUB) this.handleClub(payload);
         if (message.type === MSG.PLAYER_SHOT) this.handleShot(message.payload.playerId, message.payload);
         this.onChange(this.view());
@@ -156,6 +157,12 @@ export class HostSession {
         this.bus.emit('lookRequested', { held: held === true });
     }
 
+    /** The shooter, on the green, wants the flag in or out */
+    handleFlag({ playerId, turnId, isIn }) {
+        if (this.phase !== 'aiming' || playerId !== this.turns.currentId || turnId !== this.turnId) return;
+        if (this.game.setFlagIn(isIn === true)) this.broadcast();
+    }
+
     /**
      * The shooter picked another club; the update tells every screen the club and its swing kind
      */
@@ -163,6 +170,7 @@ export class HostSession {
         if (this.phase !== 'aiming' || playerId !== this.turns.currentId || turnId !== this.turnId) return;
         if (!Object.hasOwn(getAllClubs(), club) || club === this.game.getCurrentClub()) return;
 
+        this.bus.emit('lookRequested', { held: false });
         this.game.setCurrentClub(club);
         this.broadcast();
         this.sendCamera(club === 'putter' ? 'putting' : 'tee', playerId);
@@ -343,6 +351,7 @@ export class HostSession {
             club,
             swingKind: clubKind(club),
             yardsRemaining: this.yardsRemaining(current),
+            flag: this.game.getFlag?.() ?? null,
             round: this.round(),
             standings: this.turns.standings()
         }));

@@ -90,6 +90,7 @@ export class WatchView {
      * Reacts to a model change reported by WatchModel.handle
      */
     changed(kind) {
+        if (kind === 'update') Course.setFlag(this.model.update?.flag?.isIn ?? true);
         if (kind === 'hole') this.buildHole();
         if (kind === 'hole' || kind === 'update') this.overlay = renderOverlay(this.container, this.overlay, this.model);
     }

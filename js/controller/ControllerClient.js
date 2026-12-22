@@ -253,6 +253,13 @@ export class ControllerClient {
         return true;
     }
 
+    sendFlag(isIn) {
+        const { update } = this.state;
+        if (!this.isMyTurn() || !update.flag?.canChoose) return false;
+        this.socket.send(encode(MSG.PLAYER_FLAG, { turnId: update.turnId, isIn }));
+        return true;
+    }
+
     /** The fly button; letting go counts even when the turn has just ended */
     sendLook(held) {
         const turnId = this.state.update?.turnId;

@@ -274,6 +274,15 @@ export function createServer({
             if (lastUpdate?.turnPlayerId !== context.playerId || lastUpdate.turnId !== payload.turnId) return;
             send(hostConnId, MSG.PLAYER_LOOK, { playerId: context.playerId, turnId: payload.turnId, held: payload.held });
         },
+        [MSG.PLAYER_FLAG]: (connId, payload, context, connection) => {
+            if (context?.role !== 'player' || !isValidId(payload.turnId) || typeof payload.isIn !== 'boolean') return badMessage(connId);
+            const { lastUpdate, hostConnId } = context.room;
+            if (lastUpdate?.turnPlayerId !== context.playerId || lastUpdate.turnId !== payload.turnId) return;
+            const at = now();
+            if (at - connection.lastFlagAt < CLUB_COOLDOWN_MS) return;
+            connection.lastFlagAt = at;
+            send(hostConnId, MSG.PLAYER_FLAG, { playerId: context.playerId, turnId: payload.turnId, isIn: payload.isIn });
+        },
         [MSG.PLAYER_CLUB]: (connId, payload, context, connection) => {
             if (context?.role !== 'player' || !isValidId(payload.turnId) || !isValidId(payload.club)) return badMessage(connId);
             const { turnId, club } = payload;
@@ -399,7 +408,7 @@ export function createServer({
     wss.on('connection', (socket) => {
         const connId = randomUUID();
         const connection = {
-            lastShotAt: 0, lastClubAt: -Infinity,
+            lastShotAt: 0, lastClubAt: -Infinity, lastFlagAt: -Infinity,
             lastStateRequestAt: -Infinity,
             failedJoins: 0,
             tokens: rateLimit.burst,

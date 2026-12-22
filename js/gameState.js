@@ -26,6 +26,7 @@ const GameState = {
 const ARROW_LIFT = 0.2;
 const TEE_BALL_POSITION = Object.freeze({ x: 0, y: 0.1, z: 0 });
 const SETTLE_FRAMES = Object.freeze({ land: 75, water: 125, hole: 35 }); // How long the camera stays on a finished shot
+const FLAG_CHOICE_DISTANCE = 1.5; // units; nearer than this the flag is always out
 const SINK_FRAMES = 60;
 const SINK_SPEED = 0.008;
 const DROP_CLEARANCE = 1; // units from the water, about two club lengths
@@ -38,6 +39,7 @@ let state = {
     direction: 0,
     power: 0,
     accuracy: 0,
+    flagChoice: null, // In (true) or out (false) as the player on the green asked; null for the custom
     bite: 0, // Roll or bite set on this screen for the next shot
     shotOrigin: null,
     shotInfo: { power: 0, accuracy: 0, direction: 0, club: '', controlMode: CONTROL_MODES.CLASSIC },
@@ -91,9 +93,7 @@ function setGameState(newStateValue) {
     state.gameState = newStateValue;
     
     eventBus.emit('gameStateChanged', { oldState, newState: newStateValue, fullState: getFullState() });
-    
-    // Update UI information (this will be handled by event listeners now)
-    // updateInfo(); // No longer needed directly here
+    announceFlag();
 }
 
 /**
@@ -189,6 +189,29 @@ function setDirection(value) {
 /** Sets roll (-1) or bite (1) for the next shot from this screen */
 function setBite(bite) {
     state.bite = bite;
+}
+
+/**
+ * The flag stays in for shots from off the green. On it, the flag comes out unless the player far
+ * enough away asks for it, to have something to putt against.
+ * @returns {Object} {isIn, canChoose}
+ */
+function getFlag() {
+    if (state.gameState === GameState.IN_FLIGHT || state.gameState === GameState.EVALUATING) return { isIn: state.ballPhysics?.flagIn ?? true, canChoose: false };
+    if (!state.ball || getSurfaceAt(state.ball.position.x, state.ball.position.z) !== 'green') return { isIn: true, canChoose: false };
+    if (getDistanceToHole() < FLAG_CHOICE_DISTANCE) return { isIn: false, canChoose: false };
+    return { isIn: state.flagChoice ?? false, canChoose: state.gameState === GameState.AIMING };
+}
+
+function setFlagIn(isIn) {
+    if (!getFlag().canChoose) return false;
+    state.flagChoice = isIn;
+    announceFlag();
+    return true;
+}
+
+function announceFlag() {
+    eventBus.emit('flagChanged', getFlag());
 }
 
 /**
@@ -331,6 +354,8 @@ function setAccuracy(value) {
  */
 function takeShot(intentData) {
     const intent = normalizeShotIntent(intentData);
+    const { isIn: flagIn } = getFlag();
+    state.flagChoice = null;
     const bite = intent.bite + state.bite; // Before the ball leaves: the control centres itself as soon as it does
     state.bite = 0;
     state.power = intent.power;
@@ -384,8 +409,10 @@ function takeShot(intentData) {
         club,
         shotWind,
         state.holeData.position, // Pass hole position for better collision detection
-        { side: intent.curve, back: backspinForClub(club, intent.spin), bite }
+        { side: intent.curve, back: backspinForClub(club, intent.spin), bite },
+        flagIn
     );
+    announceFlag();
     
     // DEBUG: Log shot parameters
     logger.debug(`Shot: club=${state.currentClub}, power=${state.power.toFixed(2)}, direction=${finalDirection.toFixed(1)}°`);
@@ -412,6 +439,7 @@ function updateBallPhysics() {
     const treeHitBefore = state.ballPhysics.treeHit;
     const isStillMoving = state.ballPhysics.update(state.ball, terrain);
     if (state.ballPhysics.treeHit !== treeHitBefore) eventBus.emit('treeHit', { part: state.ballPhysics.treeHit });
+    if (state.ballPhysics.flagHit) eventBus.emit('flagHit', { speed: state.ballPhysics.flagHit });
     if (state.ballPhysics.impact) eventBus.emit('ballLanded', state.ballPhysics.impact);
     if (state.ballPhysics.inWater) eventBus.emit('ballSplashed');
     
@@ -824,6 +852,8 @@ export {
     generateWind,
     adjustDirection,
     setBite,
+    getFlag,
+    setFlagIn,
     setDirection,
     startPowerMeter,
     setPower,

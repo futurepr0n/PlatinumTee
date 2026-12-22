@@ -16,6 +16,8 @@ export class FlyButton {
         const isMine = this.client.isMyTurn();
         if (!isMine) this.hold.release();
         this.button.hidden = !isMine;
+        if (this.kind !== state.update?.swingKind) this.hold.release(); // The view it held no longer fits the club
+        this.kind = state.update?.swingKind;
         this.button.textContent = flyLabel(state.update?.swingKind === 'putt');
     }
 }

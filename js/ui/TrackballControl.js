@@ -12,6 +12,8 @@ export class TrackballControl {
             onShot: intent => eventBus.emit('trackballShotRequested', intent),
             onClub: stepClub
         });
+        eventBus.on('clubSelected', ({ clubName }) => clubName && this.pad.setPutting(clubName === 'putter'));
+        eventBus.on('gameStateChanged', ({ newState, fullState }) => newState === 'aiming' && this.pad.setPutting(fullState?.currentClub === 'putter'));
     }
 
     show() {

@@ -10,11 +10,12 @@ const CLEARANCE = 3;
 const LONGEST_HOLD_MS = 20000; // In case the word to stop never arrives
 
 const PUTT_REACH = 60; // From farther away the putter gets the flight too
-const SPACING = 0.75, HALF_WIDTH = 6, MAX_LENGTH = 48;
-const BEYOND = 3;
-const LIFT = 0.035;
-const LINE_WIDTH = 0.055, DOT_SIZE = 0.13;
-const STEEP = 0.05; // This slope is as red as it gets
+const SPACING = 1, DETAIL = 3; // Units between lines, and points along each stretch of line
+const HALF_WIDTH = 13, MAX_LENGTH = 48, BEYOND = 9; // Enough to take in the whole green
+const LIFT = 0.04;
+const LINE_WIDTH = 0.05, DOT_SIZE = 0.13;
+const SHADED_SLOPE = 0.045, SUNLIT = 0.26, SHADOW = 0.42; // Slope at full light or shadow, and how strong each is
+const STEEP = 0.08; // This slope is as red as it gets
 const DOT_SPEED = 26; // Lengths of a square each second for a slope of 1
 const LEVEL = 0.002; // Too flat to move a dot
 const COLOURS = [new THREE.Color('#7CFF9B'), new THREE.Color('#FFE45C'), new THREE.Color('#FF4B3E')];
@@ -42,32 +43,73 @@ function spotTexture() {
 }
 
 /**
- * The squares of the green around a putt, lined up with it
- * @returns {Array} Sides as { a, b, slope }: a and b are {x, y, z}, b the lower end; slope is the fall per unit
+ * The shape of the green around a putt, sampled finely enough to follow every rise
+ * @returns {Object} lines: strips of { x, y, z, slope } along and across the putt, ending at the green's edge;
+ *   skin: { points, columns, cells } for shading it, where a missing point is off the green
  */
-export function greenLines({ from, pin, heightAt, surfaceAt }) {
+export function greenShape({ from, pin, heightAt, surfaceAt }) {
     const distance = Math.hypot(pin.x - from.x, pin.z - from.z) || 1;
     const ahead = { x: (pin.x - from.x) / distance, z: (pin.z - from.z) / distance };
-    const rows = Math.ceil((Math.min(distance, MAX_LENGTH) + BEYOND * 2) / SPACING);
-    const columns = Math.round(HALF_WIDTH / SPACING);
-    const points = new Map();
+    const back = Math.round(BEYOND / SPACING) * DETAIL;
+    const rows = back + Math.ceil((Math.min(distance, MAX_LENGTH) + BEYOND) / SPACING) * DETAIL;
+    const half = Math.round(HALF_WIDTH / SPACING) * DETAIL, columns = half * 2 + 1;
+    const step = SPACING / DETAIL;
+    const place = (row, column) => {
+        const along = (row - back) * step, across = (column - half) * step;
+        return { x: from.x + ahead.x * along - ahead.z * across, z: from.z + ahead.z * along + ahead.x * across };
+    };
+    const isGreen = ({ x, z }) => surfaceAt(x, z) === 'green';
+    const sample = ({ x, z }) => {
+        const fallX = (heightAt(x + step, z) - heightAt(x - step, z)) / (2 * step), fallZ = (heightAt(x, z + step) - heightAt(x, z - step)) / (2 * step);
+        return { x, y: heightAt(x, z), z, fallX, fallZ, slope: Math.hypot(fallX, fallZ) };
+    };
+    const points = [];
     for (let row = 0; row <= rows; row++) {
-        for (let column = -columns; column <= columns; column++) {
-            const along = row * SPACING - BEYOND, across = column * SPACING;
-            const x = from.x + ahead.x * along - ahead.z * across, z = from.z + ahead.z * along + ahead.x * across;
-            if (surfaceAt(x, z) === 'green') points.set(`${row},${column}`, { x, y: heightAt(x, z), z });
+        for (let column = 0; column < columns; column++) {
+            const spot = place(row, column);
+            points.push(isGreen(spot) ? sample(spot) : null);
         }
     }
-    const sides = [];
-    for (const [key, point] of points) {
-        const [row, column] = key.split(',').map(Number);
-        for (const next of [points.get(`${row + 1},${column}`), points.get(`${row},${column + 1}`)]) {
-            if (!next) continue;
-            const [a, b] = point.y >= next.y ? [point, next] : [next, point];
-            sides.push({ a, b, slope: (a.y - b.y) / SPACING });
+    const at = (row, column) => points[row * columns + column];
+    /** Where a line leaves the green, between a point on it and one off it */
+    const edge = (on, off) => {
+        let [low, high] = [0, 1];
+        for (let i = 0; i < 6; i++) {
+            const middle = (low + high) / 2;
+            if (isGreen({ x: mix(on.x, off.x, middle), z: mix(on.z, off.z, middle) })) low = middle;
+            else high = middle;
+        }
+        return sample({ x: mix(on.x, off.x, low), z: mix(on.z, off.z, low) });
+    };
+    const lines = [];
+    const trace = (count, spot) => {
+        let line = null;
+        for (let i = 0; i < count; i++) {
+            const point = at(...spot(i));
+            if (point) {
+                if (!line) lines.push(line = i ? [edge(point, place(...spot(i - 1)))] : []);
+                line.push(point);
+            } else if (line) {
+                line.push(edge(line[line.length - 1], place(...spot(i))));
+                line = null;
+            }
+        }
+    };
+    for (let column = 0; column < columns; column += DETAIL) trace(rows + 1, i => [i, column]);
+    for (let row = 0; row <= rows; row += DETAIL) trace(columns, i => [row, i]);
+    const cells = [];
+    for (let row = 0; row < rows; row++) {
+        for (let column = 0; column < columns - 1; column++) {
+            const a = row * columns + column, corners = [a, a + 1, a + columns, a + columns + 1];
+            if (corners.every(corner => points[corner])) cells.push(corners);
         }
     }
-    return sides;
+    return { lines, skin: { points, columns, cells }, ahead };
+}
+
+/** Light from one side, exaggerated so gentle swells show: 1 faces the light, -1 faces away */
+export function shadeOf({ fallX, fallZ }, light) {
+    return Math.max(-1, Math.min(1, -(fallX * light.x + fallZ * light.z) / SHADED_SLOPE));
 }
 
 export class Flyover {
@@ -87,13 +129,12 @@ export class Flyover {
         this.stop();
         this.held = true;
         this.startedAt = null;
-        if (isPutt && distance <= PUTT_REACH) {
-            this.showLines(greenLines({ from, pin, heightAt: this.heightAt, surfaceAt: this.surfaceAt }));
-            return;
-        }
-        this.progress = 0;
         this.pin = { ...pin };
         this.seconds = Math.max(MIN_SECONDS, Math.min(MAX_SECONDS, distance / FLY_SPEED));
+        this.progress = 0;
+        if (isPutt && distance <= PUTT_REACH) {
+            this.showGreen(greenShape({ from, pin, heightAt: this.heightAt, surfaceAt: this.surfaceAt })); // Without any green to show, it flies
+        }
     }
 
     stop() {
@@ -107,33 +148,68 @@ export class Flyover {
         this.progress = 0;
     }
 
-    showLines(sides) {
-        if (!sides.length) return;
+    showGreen({ lines, skin, ahead }) {
+        if (!lines.length) return;
         const at = [], colours = [], colour = new THREE.Color();
-        for (const { a, b, slope } of sides) {
-            slopeColour(slope, colour);
-            const wide = LINE_WIDTH / 2 / (Math.hypot(b.x - a.x, b.z - a.z) || 1);
-            const sx = (b.z - a.z) * wide, sz = (a.x - b.x) * wide;
-            for (const [end, side] of [[a, -1], [a, 1], [b, 1], [a, -1], [b, 1], [b, -1]]) {
-                at.push(end.x + sx * side, end.y + LIFT, end.z + sz * side);
-                colours.push(colour.r, colour.g, colour.b);
+        this.moving = [];
+        for (const line of lines) {
+            for (let i = 1; i < line.length; i++) {
+                const a = line[i - 1], b = line[i], length = Math.hypot(b.x - a.x, b.z - a.z);
+                if (length < 1e-4) continue;
+                const wide = LINE_WIDTH / 2 / length, sx = (b.z - a.z) * wide, sz = (a.x - b.x) * wide;
+                for (const [end, side] of [[a, -1], [a, 1], [b, 1], [a, -1], [b, 1], [b, -1]]) {
+                    slopeColour(end.slope, colour);
+                    at.push(end.x + sx * side, end.y + LIFT, end.z + sz * side);
+                    colours.push(colour.r, colour.g, colour.b);
+                }
+            }
+            for (let i = 0; i + DETAIL < line.length; i += DETAIL) {
+                const path = line.slice(i, i + DETAIL + 1);
+                if (path[0].y < path[DETAIL].y) path.reverse();
+                const slope = (path[0].y - path[DETAIL].y) / SPACING;
+                if (slope > LEVEL) this.moving.push({ path, slope, phase: (this.moving.length * 0.618) % 1 });
             }
         }
         const grid = new THREE.BufferGeometry();
         grid.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
         grid.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
-        this.moving = sides.filter(({ slope }) => slope > LEVEL).map((side, i) => ({ ...side, phase: (i * 0.618) % 1 }));
         const dots = new THREE.BufferGeometry();
         dots.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(this.moving.length * 3), 3));
-        const paint = { transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false };
-        this.lines = new THREE.Group();
+        // Hidden by the ground in front of them, so a rise reads as a rise
+        const paint = { transparent: true, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 };
         this.dots = new THREE.Points(dots, new THREE.PointsMaterial({ ...paint, color: '#ffffff', size: DOT_SIZE, map: spotTexture() }));
-        this.lines.add(new THREE.Mesh(grid, new THREE.MeshBasicMaterial({ ...paint, vertexColors: true, opacity: 0.8, side: THREE.DoubleSide })), this.dots);
-        for (const part of this.lines.children) {
-            part.renderOrder = 5;
+        this.lines = new THREE.Group();
+        this.lines.add(
+            new THREE.Mesh(this.skinGeometry(skin, ahead), new THREE.MeshBasicMaterial({ ...paint, vertexColors: true, side: THREE.DoubleSide })),
+            new THREE.Mesh(grid, new THREE.MeshBasicMaterial({ ...paint, vertexColors: true, opacity: 0.85, side: THREE.DoubleSide })),
+            this.dots
+        );
+        this.lines.children.forEach((part, i) => {
+            part.renderOrder = 5 + i;
             part.frustumCulled = false;
-        }
+        });
         this.scene.add(this.lines);
+    }
+
+    /** Light and shadow laid over the green, fading out at its edge */
+    skinGeometry({ points, columns, cells }, ahead) {
+        const light = { x: ahead.z * 0.8 - ahead.x * 0.6, z: -ahead.x * 0.8 - ahead.z * 0.6 }; // From the player's left, a little behind
+        const places = new Float32Array(points.length * 3), colours = new Float32Array(points.length * 4);
+        // Against the green's overall tilt, which the line colours show, so what stands out is its humps and hollows
+        const known = points.filter(Boolean), average = key => known.reduce((sum, point) => sum + point[key], 0) / known.length;
+        const tilt = { fallX: average('fallX'), fallZ: average('fallZ') };
+        points.forEach((point, i) => {
+            if (!point) return;
+            const shade = shadeOf({ fallX: point.fallX - tilt.fallX, fallZ: point.fallZ - tilt.fallZ }, light), isEdge = [1, -1, columns, -columns].some(next => !points[i + next]);
+            places.set([point.x, point.y + LIFT / 2, point.z], i * 3);
+            const tone = shade > 0 ? 1 : 0;
+            colours.set([tone, tone, tone * 0.9, isEdge ? 0 : shade > 0 ? shade * SUNLIT : -shade * SHADOW], i * 4);
+        });
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(places, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colours, 4));
+        geometry.setIndex(cells.flatMap(([a, b, c, d]) => [a, b, c, b, d, c]));
+        return geometry;
     }
 
     hideLines() {
@@ -187,10 +263,11 @@ export class Flyover {
 
     moveDots(seconds) {
         const { array } = this.dots.geometry.attributes.position;
-        this.moving.forEach(({ a, b, slope, phase }, i) => {
-            const t = (phase + seconds * DOT_SPEED * Math.min(slope, STEEP)) % 1;
+        this.moving.forEach(({ path, slope, phase }, i) => {
+            const along = ((phase + seconds * DOT_SPEED * Math.min(slope, STEEP)) % 1) * DETAIL;
+            const a = path[Math.floor(along)], b = path[Math.floor(along) + 1], t = along % 1;
             array[i * 3] = mix(a.x, b.x, t);
-            array[i * 3 + 1] = mix(a.y, b.y, t) + LIFT;
+            array[i * 3 + 1] = mix(a.y, b.y, t) + LIFT * 1.5;
             array[i * 3 + 2] = mix(a.z, b.z, t);
         });
         this.dots.geometry.attributes.position.needsUpdate = true;

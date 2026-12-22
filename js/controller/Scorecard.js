@@ -32,9 +32,11 @@ export class Scorecard {
     render(state, courseId) {
         this.last = [state, courseId];
         this.signatures = state.signatures ?? {};
+        if (courseId === null) this.course = this.courseId = null; // Holes made up by the game; undefined is not known yet
         if (courseId && courseId !== this.courseId) {
             this.courseId = courseId;
             findCourse(courseId).then((course) => {
+                if (this.courseId !== courseId) return;
                 this.course = course;
                 this.render(...this.last);
             }, () => { this.courseId = null; }); // Tried again on the next update

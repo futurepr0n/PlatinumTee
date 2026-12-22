@@ -145,6 +145,7 @@ function validateUpdate(payload) {
         club: optionalText(payload.club),
         swingKind: optionalText(payload.swingKind),
         yardsRemaining: optionalNumber(payload.yardsRemaining),
+        ...(typeof payload.flag?.isIn === 'boolean' ? { flag: { isIn: payload.flag.isIn, canChoose: payload.flag.canChoose === true } } : {}),
         ...(payload.round == null ? {} : { round: cleanRound(payload.round) }),
         standings
     };

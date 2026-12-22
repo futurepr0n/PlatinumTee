@@ -27,6 +27,7 @@ export class GameSound {
         bus.on('shotStruck', ({ club, surface, power }) => this.strike(strikeKind(club, surface), power));
         bus.on('ballLanded', ({ surface, speed }) => this.land(surface, speed));
         bus.on('ballSplashed', () => this.splash());
+        bus.on('flagHit', ({ speed }) => this.flagstick(speed));
         bus.on('treeHit', ({ part }) => this.tree(part));
         bus.on('holeComplete', ({ relativeToPar, pickedUp }) => pickedUp || this.holed(relativeToPar));
         bus.on('windDataUpdated', ({ windData }) => this.setWeather({ wind: windData.speed }));
@@ -278,6 +279,13 @@ export class GameSound {
         this.puff('bandpass', 1100, 0.7, 0.55, { to: 380 });
         this.puff('highpass', 3000, 0.16, 0.8, { at: 0.08 });
         for (let i = 0; i < 4; i++) this.ping(420 + Math.random() * 500, 0.07, 0.09, { at: 0.25 + i * 0.12, to: 900 + Math.random() * 400 });
+    }
+
+    /** A thin fibreglass rod knocked by a ball */
+    flagstick(speed) {
+        const force = Math.min(1, 0.35 + speed * 1.6);
+        this.puff('highpass', 2600, 0.2 * force, 0.012);
+        [[940, 0.24, 0.22], [2380, 0.13, 0.13], [4100, 0.06, 0.07]].forEach(([pitch, volume, seconds]) => this.ping(pitch, volume * force, seconds, { to: pitch * 0.98 }));
     }
 
     /** The ball drops in, rattles round the cup and settles; then the gallery */

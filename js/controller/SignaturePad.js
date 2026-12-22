@@ -24,16 +24,23 @@ export class SignaturePad {
         root.append(make('span', 'sign-title', 'On the scorecard'), this.paper, this.hint, row);
 
         this.restore();
-        nameInput.addEventListener('input', () => this.signing || this.draw());
+        nameInput.addEventListener('input', () => {
+            if (this.remembered) Object.assign(this, { strokes: [], signing: false, remembered: false }); // Someone else has the phone
+            if (!this.signing) this.draw();
+        });
         this.sign.addEventListener('click', () => {
             nameInput.blur(); // Puts the keyboard away
             this.signing = true;
             this.strokes = [];
+            this.pointer = null;
+            this.remembered = false;
             this.draw();
         });
         this.typed.addEventListener('click', () => {
             this.signing = false;
             this.strokes = [];
+            this.pointer = null;
+            this.remembered = false;
             this.draw();
         });
         this.paper.addEventListener('pointerdown', (event) => {
@@ -41,6 +48,7 @@ export class SignaturePad {
             event.preventDefault();
             this.paper.setPointerCapture?.(event.pointerId);
             this.pointer = event.pointerId;
+            this.remembered = false;
             this.strokes.push([this.at(event)]);
             this.draw();
         });
@@ -92,7 +100,7 @@ export class SignaturePad {
             const saved = JSON.parse(this.storage?.getItem(STORE_KEY) ?? 'null');
             if (typeof saved?.name === 'string') this.nameInput.value ||= saved.name.slice(0, this.nameInput.maxLength);
             const strokes = unpackSignature(saved?.signature);
-            if (strokes) Object.assign(this, { strokes, signing: true });
+            if (strokes) Object.assign(this, { strokes, signing: true, remembered: true });
         } catch { /* Start with a clean card */ }
     }
 

@@ -51,6 +51,7 @@ let scene = null;
 let lowDetail = false;
 let look = null;
 let view = null;
+let flagIn = true;
 let realHole = null; // HoleModel while playing a real course, null on generated holes
 let hills = [];
 let bunkerZones = [];
@@ -78,6 +79,7 @@ function redrawHole() {
     const { hole } = view;
     view.dispose();
     view = new HoleView(scene, hole, { low: lowDetail, look, sky, wind });
+    view.setFlag(flagIn);
 }
 
 /**
@@ -94,6 +96,17 @@ function setWind(next) {
     view?.setWind(next);
 }
 
+/** @param {boolean} isIn - In the hole, or lifted out for a putt */
+function setFlag(isIn) {
+    if (isIn === flagIn) return;
+    flagIn = isIn;
+    view?.setFlag(isIn);
+}
+
+function hitFlag(speed) {
+    view?.hitFlag(speed);
+}
+
 /** Moves what the wind moves; call once a frame */
 function tick() {
     view?.tick();
@@ -103,6 +116,7 @@ function show(hole) {
     view?.dispose();
     trees = new TreeColliders(hole.trees, themeOf(hole.theme), (x, z) => hole.heightAt(x, z));
     view = new HoleView(scene, Object.assign(hole, { cupRadius: HOLE_RADIUS_VISUAL }), { low: lowDetail, look, sky, wind });
+    view.setFlag(flagIn);
 }
 
 /**
@@ -423,6 +437,8 @@ export {
     getTerrainHeightAt,
     hillHeightAt,
     getTerrainData,
+    setFlag,
+    hitFlag,
     getSurfaceAt,
     getWaterLevelAt,
     getBunkerZones,

@@ -122,6 +122,12 @@ export class GameManager {
             UI.showTemporaryMessage(part === 'trunk' ? 'Off the trunk!' : 'Through the leaves!');
         });
 
+        eventBus.on('flagChanged', ({ isIn }) => Course.setFlag(isIn));
+        eventBus.on('flagHit', ({ speed }) => {
+            Course.hitFlag(speed);
+            UI.showTemporaryMessage('Off the flagstick!');
+        });
+
         eventBus.on('outOfBounds', (data) => {
             if (data.strokes < MAX_STROKES_PER_HOLE) {
                 const where = data.dropped ? 'Dropped at the water\'s edge' : 'Back to the last spot';
@@ -206,6 +212,8 @@ export class GameManager {
             this.flyover.start({ from: { ...this.ball.position }, pin: GameState.getHolePosition(), isPutt: GameState.getCurrentClub() === 'putter' });
         });
         eventBus.on('gameStateChanged', ({ newState }) => newState !== GameState.GameState.AIMING && this.flyover.cut());
+
+        eventBus.on('flagRequested', ({ isIn }) => acceptsLocalInput() && GameState.setFlagIn(isIn));
 
         eventBus.on('biteChanged', ({ bite }) => GameState.setBite(bite));
 
