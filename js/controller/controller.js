@@ -1,5 +1,5 @@
 import { ControllerClient } from './ControllerClient.js';
-import { interpretTrackballGesture } from '../shotControls/TrackballGesture.js';
+import { TrackballPad } from '../ui/TrackballPad.js';
 import { INPUT_MODE_LABELS } from '../net/protocol.js';
 import { ClassicMeter } from './ClassicMeter.js';
 import { ClassicMeterView } from './ClassicMeterView.js';
@@ -85,16 +85,19 @@ function safeStorage() {
 }
 
 let typedToJoin = false;
-let points = [];
-let activePointerId = null;
 const storage = safeStorage();
 const classicMeter = new ClassicMeter({ onShot: intent => client.sendShot(intent, 'classic') });
+const trackball = new TrackballPad(els.pad, {
+    canStart: () => swipeActive() && client.isMyTurn(),
+    onShot: intent => client.sendShot(intent, 'trackball'),
+    onClub: step => document.getElementById(step < 0 ? 'club-longer' : 'club-shorter').click()
+});
 const picker = new InputModePicker({
     storage,
     caps: { secureContext: window.isSecureContext, motionVerified: false, motionEnabled: false },
     surfaces: {
         classic: classicMeter,
-        trackball: { cancel: () => { points = []; activePointerId = null; } }
+        trackball: { cancel: () => trackball.cancel() }
     },
     onModeChange: (mode) => {
         client.setMode(mode);
@@ -172,6 +175,7 @@ function render(state) {
 
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());
+    document.body.classList.toggle('trackball-play', swipeActive() && !els.play.hidden);
     els.standings.replaceChildren(...standingLines(state).map((line) => {
         const item = document.createElement('li');
         item.textContent = line;
@@ -240,29 +244,6 @@ els.form.addEventListener('submit', (event) => {
 });
 els.watchButton.addEventListener('click', () => client.watch(els.room.value));
 els.startButton.addEventListener('click', () => client.startRound());
-
-els.pad.addEventListener('pointerdown', (event) => {
-    if (activePointerId !== null || !swipeActive() || !client.isMyTurn()) return;
-    activePointerId = event.pointerId;
-    els.pad.setPointerCapture(event.pointerId);
-    points = [{ x: event.clientX, y: event.clientY, t: event.timeStamp }];
-});
-els.pad.addEventListener('pointermove', (event) => {
-    if (event.pointerId !== activePointerId || !points.length) return;
-    points.push({ x: event.clientX, y: event.clientY, t: event.timeStamp });
-});
-els.pad.addEventListener('pointerup', (event) => {
-    if (event.pointerId !== activePointerId) return;
-    const result = interpretTrackballGesture(points);
-    points = [];
-    activePointerId = null;
-    if (result.valid) client.sendShot(result.intent, 'trackball');
-});
-els.pad.addEventListener('pointercancel', (event) => {
-    if (event.pointerId !== activePointerId) return;
-    points = [];
-    activePointerId = null;
-});
 
 render(client.state);
 connect();

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretTrackballGesture } from '../../js/shotControls/TrackballGesture.js';
+import { interpretTrackballGesture, readSwingZones } from '../../js/shotControls/TrackballGesture.js';
+import { SWING_PATHS } from '../../js/shotControls/swingPaths.js';
 
 test('interpretTrackballGesture rejects tiny gestures', () => {
     const result = interpretTrackballGesture([
@@ -87,21 +88,6 @@ test('interpretTrackballGesture rewards rollback charge before the forward strik
     assert.ok(withRollback.metrics.rollbackCharge > 0.5);
 });
 
-test('interpretTrackballGesture maps side exit angle into curve and direction offset', () => {
-    const result = interpretTrackballGesture([
-        { x: 150, y: 260, t: 0 },
-        { x: 152, y: 330, t: 80 },
-        { x: 190, y: 205, t: 140 },
-        { x: 235, y: 95, t: 205 }
-    ]);
-
-    assert.equal(result.valid, true);
-    assert.ok(result.intent.directionOffset > 3);
-    assert.ok(result.intent.curve > 0.25);
-    assert.equal(result.intent.accuracy, 0.5);
-    assert.ok(result.metrics.strikeQuality < 0.9);
-});
-
 test('a natural sideways arc in an upward flick does not pull the shot off line', () => {
     const points = [];
     for (let i = 0; i <= 10; i++) {
@@ -132,21 +118,43 @@ test('side steering depends on swipe angle, not screen size', () => {
     assert.ok(Math.abs(small.intent.directionOffset - large.intent.directionOffset) < 0.5);
 });
 
-test('curve response is gentle near straight and strong at the extremes', () => {
-    function exit(degrees) {
-        const radians = degrees * Math.PI / 180;
-        return interpretTrackballGesture([
-            { x: 150, y: 260, t: 0 },
-            { x: 150, y: 320, t: 70 },
-            { x: 150 + Math.sin(radians) * 100, y: 320 - Math.cos(radians) * 100, t: 120 },
-            { x: 150 + Math.sin(radians) * 220, y: 320 - Math.cos(radians) * 220, t: 180 }
-        ]).intent;
-    }
+function swing(backDegrees, forwardDegrees) {
+    const along = (from, degrees, length, down) => ({
+        x: from.x + Math.sin(degrees * Math.PI / 180) * length,
+        y: from.y + (down ? 1 : -1) * Math.cos(degrees * Math.PI / 180) * length
+    });
+    const start = { x: 150, y: 260 };
+    const apex = along(start, backDegrees, 70, true);
+    const end = along(apex, forwardDegrees, 180, false);
+    return [{ ...start, t: 0 }, { ...apex, t: 90 }, { ...along(apex, forwardDegrees, 90, false), t: 140 }, { ...end, t: 190 }];
+}
 
-    const slight = exit(12);
-    const strong = exit(30);
-    assert.ok(slight.curve > 0 && slight.curve < 0.15, `slight ${slight.curve}`);
-    assert.ok(strong.curve > 0.9, `strong ${strong.curve}`);
-    assert.ok(Math.abs(strong.directionOffset) <= 10);
-    assert.ok(exit(-30).curve < -0.9);
+test('each of the nine swings gives the ball path printed on the chart', () => {
+    // Start direction and curve, right positive
+    const chart = { A1: [-1, 1], A2: [0, 1], A3: [1, 0], B1: [-1, 1], B2: [0, 0], B3: [1, -1], C1: [-1, 0], C2: [0, -1], C3: [1, -1] };
+    const degrees = { A: -45, B: 0, C: 45, 1: -45, 2: 0, 3: 45 };
+    for (const [id, [start, curve]] of Object.entries(chart)) {
+        const points = swing(degrees[id[0]], degrees[id[1]]);
+        const { intent, metrics } = interpretTrackballGesture(points);
+        assert.equal(metrics.path, id);
+        assert.deepEqual([Math.sign(intent.directionOffset), Math.sign(intent.curve)], [start, curve], id);
+        assert.deepEqual(readSwingZones(points), { back: id[0], forward: id[1] });
+        const drawn = SWING_PATHS.find(path => path.id === id);
+        assert.deepEqual([drawn.start, Math.sign(drawn.curve) || 0], [start, curve], `${id} on the dial`);
+    }
+    const curveFor = id => Math.abs(interpretTrackballGesture(swing(degrees[id[0]], degrees[id[1]])).intent.curve);
+    assert.ok(curveFor('A1') > curveFor('A2'));
+    assert.ok(curveFor('C3') > curveFor('B3'));
+});
+
+test('a swing a little off straight stays straight, and leaning further does more', () => {
+    const offset = degrees => interpretTrackballGesture(swing(0, degrees)).intent.directionOffset;
+    assert.equal(offset(14), 0);
+    assert.ok(offset(25) > 4 && offset(25) < offset(38));
+    assert.equal(offset(60), 10);
+});
+
+test('the back swing shows before the forward swing begins', () => {
+    assert.deepEqual(readSwingZones(swing(-45, 0).slice(0, 2)), { back: 'A', forward: null });
+    assert.deepEqual(readSwingZones([{ x: 0, y: 0, t: 0 }, { x: 2, y: 5, t: 10 }]), { back: null, forward: null });
 });

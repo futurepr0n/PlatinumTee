@@ -6,9 +6,11 @@ const SHADOW_REACH = 48;
 const VIEW_DISTANCE = 2500;
 const BALL_RADIUS = 0.1;
 const AIM_GUIDE_LENGTH = 30;
-const AIM_START = 0.3;
-const AIM_SHAFT_LENGTH = 2;
-const AIM_HEAD_LENGTH = 1.8;
+const AIM_START = 0.35;
+const AIM_LENGTH = 5.2;
+const AIM_HEAD_FROM = 0.62; // Fraction of the length where the head begins
+const AIM_RISE = 1.05;
+const AIM_EDGE = 0.07;
 
 /**
  * Creates the camera every 3D view uses
@@ -70,36 +72,76 @@ function createBallMesh(color = 0xffffff) {
     return ball;
 }
 
+/** A flat strip along local -y, curved by `height`; rows are { at, half, alpha } with `at` in units from the ball */
+function aimStrip(rows, height) {
+    const positions = [];
+    const colors = [];
+    const index = [];
+    rows.forEach(({ at, half, alpha }, row) => {
+        for (const side of [-1, 1]) {
+            positions.push(side * half, -at, -height(at)); // The arrow lies on its back, so local -z is up
+            colors.push(1, 1, 1, alpha);
+        }
+        if (row) index.push(row * 2 - 2, row * 2 - 1, row * 2, row * 2 - 1, row * 2 + 1, row * 2);
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+    geometry.setIndex(index);
+    return geometry;
+}
+
+/** Sweeps upward toward the tip, so the head faces a player standing behind the ball */
+const aimSweep = at => AIM_RISE * Math.max(0, (at - AIM_START) / AIM_LENGTH) ** 2;
+
+/** The arrow's outline from tail to tip, grown by `edge` for the dark rim */
+function aimRows(edge = 0) {
+    const rows = [];
+    const steps = 24;
+    const headAt = AIM_START + AIM_LENGTH * AIM_HEAD_FROM;
+    const tipAt = AIM_START + AIM_LENGTH;
+    for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        rows.push({ at: AIM_START - edge + (headAt - AIM_START) * t, half: 0.13 + 0.17 * t + edge, alpha: Math.min(1, 0.15 + t * 1.6) });
+    }
+    for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const at = headAt - edge + (tipAt + edge * 3 - headAt) * t;
+        rows.push({ at, half: (0.85 + edge * 2) * (1 - t), alpha: 1 });
+    }
+    return rows;
+}
+
 /**
- * Creates the red aim arrow
+ * Creates the aim arrow: white, see-through and curving up from the ball toward the target
  * @param {Object} [options] - { guide: true } adds a long thin line ahead, so small aim changes read from afar
- * @returns {Object} Three.js mesh; local -y points along the shot, starting just ahead of the ball
+ * @returns {Object} Three.js group; local -y points along the shot, starting just ahead of the ball
  */
 function createAimArrow({ guide = false } = {}) {
-    const material = new THREE.MeshStandardMaterial({ 
-        color: 0xff0000, 
-        transparent: true, 
-        opacity: 0.9,
-        depthTest: false, // Stays visible where the ground rises in front of the ball
-        fog: false,
-        emissive: 0xff0000,
-        emissiveIntensity: 0.3
-    });
-    const shaft = new THREE.CylinderGeometry(0.06, 0.06, AIM_SHAFT_LENGTH, 8);
-    shaft.translate(0, -(AIM_START + AIM_SHAFT_LENGTH / 2), 0);
-    const arrow = new THREE.Mesh(shaft, material);
-    arrow.rotation.x = Math.PI / 2;
-    arrow.renderOrder = 5;
-    const head = new THREE.Mesh(new THREE.ConeGeometry(0.6, AIM_HEAD_LENGTH, 12), material);
-    head.rotation.x = Math.PI; // Cones point up +y; the shot goes along -y
-    head.position.y = -(AIM_START + AIM_SHAFT_LENGTH + AIM_HEAD_LENGTH / 2);
-    head.scale.z = 0.08; // Flat, so it still reads as an arrowhead from behind the ball
-    arrow.add(head);
+    const arrow = new THREE.Group();
+    const add = (name, geometry, color, opacity, order) => {
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+            color,
+            opacity,
+            transparent: true,
+            vertexColors: true,
+            side: THREE.DoubleSide,
+            depthTest: false, // Stays visible where the ground rises in front of the ball
+            depthWrite: false,
+            fog: false,
+            toneMapped: false
+        }));
+        mesh.name = name;
+        mesh.renderOrder = order;
+        arrow.add(mesh);
+    };
     if (guide) {
-        const line = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, AIM_GUIDE_LENGTH, 6), material);
-        line.position.y = -AIM_GUIDE_LENGTH / 2;
-        arrow.add(line);
+        const rows = Array.from({ length: 13 }, (_, i) => ({ at: AIM_START + AIM_LENGTH + 0.6 + i / 12 * AIM_GUIDE_LENGTH, half: 0.035 + i * 0.004, alpha: 1 - i / 12 }));
+        add('guide', aimStrip(rows, () => 0), 0xffffff, 0.6, 5);
     }
+    add('rim', aimStrip(aimRows(AIM_EDGE), aimSweep), 0x10231a, 0.35, 6); // Keeps the white readable over sand and sky
+    add('body', aimStrip(aimRows(), aimSweep), 0xffffff, 0.72, 7);
+    arrow.rotation.x = Math.PI / 2;
     return arrow;
 }
 
