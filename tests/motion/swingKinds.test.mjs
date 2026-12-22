@@ -296,7 +296,8 @@ test('a calibration with bunched-up strengths still leaves softer swings usable 
     assert(putt.raw > 0.7 && putt.raw < 0.9, `raw ${putt.raw}`);
     assert(putt.power > 0.4 && putt.power < 0.6, `power ${putt.power}`);
     const iron = at('iron', bunched.iron, swing(STRENGTHS.iron[1]));
-    assert(iron.power > iron.raw * 0.75, `${iron.power} for raw ${iron.raw}`);
+    // 55% of this player's strongest iron; it scored 33% before the cap
+    assert(iron.power > 0.42 && iron.power < 0.55, `power ${iron.power}`);
 
     // Well-spread calibrations are left alone
     const spread = [0.4, 0.8, 1.3];
