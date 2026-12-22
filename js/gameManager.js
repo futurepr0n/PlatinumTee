@@ -199,6 +199,8 @@ export class GameManager {
             }
         });
 
+        eventBus.on('biteChanged', ({ bite }) => GameState.setBite(bite));
+
         eventBus.on('adjustDirectionRequested', (amount) => {
             if (!acceptsLocalInput()) return;
             GameState.adjustDirection(amount);

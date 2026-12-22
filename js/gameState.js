@@ -38,6 +38,7 @@ let state = {
     direction: 0,
     power: 0,
     accuracy: 0,
+    bite: 0, // Roll or bite set on this screen for the next shot
     shotOrigin: null,
     shotInfo: { power: 0, accuracy: 0, direction: 0, club: '', controlMode: CONTROL_MODES.CLASSIC },
     currentControlMode: CONTROL_MODES.CLASSIC,
@@ -183,6 +184,11 @@ function setDirection(value) {
     
     // Update UI information (this will be handled by event listeners now)
     // updateInfo(); // No longer needed directly here
+}
+
+/** Sets roll (-1) or bite (1) for the next shot from this screen */
+function setBite(bite) {
+    state.bite = bite;
 }
 
 /**
@@ -376,8 +382,9 @@ function takeShot(intentData) {
         club,
         shotWind,
         state.holeData.position, // Pass hole position for better collision detection
-        { side: intent.curve, back: backspinForClub(club, intent.spin) }
+        { side: intent.curve, back: backspinForClub(club, intent.spin), bite: intent.bite + state.bite }
     );
+    state.bite = 0;
     
     // DEBUG: Log shot parameters
     logger.debug(`Shot: club=${state.currentClub}, power=${state.power.toFixed(2)}, direction=${finalDirection.toFixed(1)}°`);
@@ -807,6 +814,7 @@ export {
     setHoleData,
     generateWind,
     adjustDirection,
+    setBite,
     setDirection,
     startPowerMeter,
     setPower,

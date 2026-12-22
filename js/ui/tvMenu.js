@@ -1,5 +1,5 @@
 // tvMenu.js - Course selection for a TV: one course fills the screen, and a remote's arrows do everything.
-// It drives the ordinary menu's own controls, so both always agree.
+// Everything but the course card is the ordinary menu's own controls.
 
 const LAYOUT_KEY = 'platinumtee.tvLayout';
 const BACK_KEYS = new Set(['Escape', 'Backspace', 'GoBack', 'BrowserBack', 'XF86Back']);
@@ -39,26 +39,22 @@ export function neighbour(items, index, step) {
 const pressed = buttons => Math.max(0, buttons.findIndex(button => button.getAttribute('aria-checked') === 'true'));
 const all = selector => [...document.querySelectorAll(selector)];
 
-/** A row that flips through buttons of the ordinary menu */
-const fromButtons = (label, find) => ({
-    label,
-    value: () => find()[pressed(find())]?.textContent ?? '',
+const isCustom = () => !byId('conditions-custom').hidden;
+
+/** A row of the ordinary menu whose buttons the remote flips through */
+const fromButtons = (element, find) => ({
+    element,
+    isShown: () => true,
     step(step) {
         const buttons = find();
         buttons[neighbour(buttons, pressed(buttons), step)]?.click();
     }
 });
 
-const isCustom = () => !byId('conditions-custom').hidden;
-
-/** A row for one part of the weather. Until the weather is Custom it reads Auto, and changing it chooses Custom */
-const fromSelect = (label, name) => ({
-    label,
-    isAuto: () => !isCustom(),
-    value: () => (isCustom() ? document.querySelector(`[data-condition=${name}]`).selectedOptions[0]?.textContent ?? '' : 'Auto'),
+const fromSelect = field => ({
+    element: field,
+    isShown: isCustom,
     step(step) {
-        if (!isCustom()) return document.querySelector('[data-weather=custom]').click();
-        const field = document.querySelector(`[data-condition=${name}]`);
         field.selectedIndex = neighbour([...field.options], field.selectedIndex, step);
         field.dispatchEvent(new Event('change'));
     }
@@ -66,64 +62,33 @@ const fromSelect = (label, name) => ({
 
 export class TvMenu {
     /**
-     * @param {HTMLElement} root - Filled with the TV rows
+     * @param {HTMLElement} root - Filled with the course card
      * @param {Object} options - onBack()
      */
     constructor(root, { onBack }) {
         this.root = root;
         this.isOn = false;
-        const cards = () => all('.course-card');
-        this.course = { ...fromButtons('Course', cards), value: () => '' };
-        this.rows = [
-            this.course,
-            fromButtons('Round', () => all('[data-holes]')),
-            fromButtons('Weather', () => all('[data-weather]')),
-            fromSelect('Sky', 'sky'),
-            fromSelect('Time', 'time'),
-            fromSelect('Wind', 'wind'),
-            fromSelect('From', 'from')
-        ];
-        this.build();
-        document.addEventListener('keydown', event => this.key(event, onBack), true);
-    }
+        const make = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
+        this.course = fromButtons(make('div', 'tv-course'), () => all('.course-card'));
+        this.groups = [fromButtons(byId('round-length'), () => all('[data-holes]')), fromButtons(byId('weather-mode'), () => all('[data-weather]'))];
+        this.rows = [this.course, ...this.groups, ...all('[data-condition]').map(fromSelect)];
+        this.start = byId('course-start');
 
-    build() {
-        const make = (tag, className, parent, text = '') => {
-            const element = document.createElement(tag);
-            element.className = className;
-            element.textContent = text;
-            return parent.appendChild(element);
-        };
-        const arrow = (row, step, parent) => {
-            const button = make('button', 'tv-arrow', parent, step < 0 ? '◀' : '▶');
+        const arrow = (step) => {
+            const button = make('button', 'tv-arrow', step < 0 ? '◀' : '▶');
             button.type = 'button';
             button.tabIndex = -1;
-            button.setAttribute('aria-label', `${step < 0 ? 'Previous' : 'Next'}: ${row.label}`);
-            button.addEventListener('click', () => this.flip(row, step));
+            button.setAttribute('aria-label', step < 0 ? 'Previous course' : 'Next course');
+            button.addEventListener('click', () => this.flip(this.course, step));
+            return button;
         };
-        this.root.replaceChildren();
-        let settings = null;
-        for (const row of this.rows) {
-            if (row !== this.course) settings ??= make('div', 'tv-settings', this.root);
-            row.element = make('div', row === this.course ? 'tv-row tv-course' : 'tv-row', settings ?? this.root);
-            row.element.tabIndex = 0;
-            row.element.setAttribute('role', 'group');
-            if (row === this.course) {
-                arrow(row, -1, row.element);
-                this.card = make('div', 'tv-card', row.element);
-                arrow(row, 1, row.element);
-            } else {
-                make('span', 'tv-label', row.element, row.label);
-                arrow(row, -1, row.element);
-                row.output = make('output', 'tv-value', row.element);
-                arrow(row, 1, row.element);
-            }
-        }
-        this.note = make('p', 'tv-note', this.root);
-        this.start = make('button', 'menu-start tv-start', this.root);
-        this.start.type = 'button';
-        this.start.addEventListener('click', () => byId('course-start').click());
-        make('p', 'tv-hint', this.root, '◀ ▶ change   ·   ▲ ▼ move   ·   OK to start');
+        this.card = make('div', 'tv-card');
+        this.course.element.tabIndex = 0;
+        this.course.element.setAttribute('role', 'group');
+        this.course.element.append(arrow(-1), this.card, arrow(1));
+        root.replaceChildren(this.course.element);
+        this.start.after(make('p', 'tv-hint', '◀ ▶ change   ·   ▲ ▼ move   ·   OK to start'));
+        document.addEventListener('keydown', event => this.key(event, onBack), true);
     }
 
     flip(row, step) {
@@ -133,6 +98,7 @@ export class TvMenu {
 
     show(isOn) {
         this.isOn = isOn;
+        for (const { element } of this.groups) element.tabIndex = isOn ? 0 : -1;
         document.body.classList.toggle('tv', isOn);
         if (isOn) this.focusFirst();
         this.refresh();
@@ -144,7 +110,7 @@ export class TvMenu {
 
     /** What the arrows move between on the screen in view */
     stops() {
-        if (this.isChoosing) return [...this.rows.map(row => row.element), this.start];
+        if (this.isChoosing) return [...this.rows.filter(row => row.isShown()).map(row => row.element), this.start];
         return [byId('landing-host'), byId('landing-solo')];
     }
 
@@ -153,7 +119,7 @@ export class TvMenu {
     }
 
     key(event, onBack) {
-        if (!this.isOn || event.target.matches?.('input, select')) return;
+        if (!this.isOn || event.target.matches?.('input')) return;
         const stops = this.stops();
         const active = document.activeElement;
         const row = this.rows.find(each => each.element.contains(active)); // A mouse may have left an arrow button focused
@@ -164,6 +130,7 @@ export class TvMenu {
         else if (event.key === 'ArrowLeft' && this.isChoosing) this.flip(row ?? this.course, -1);
         else if (event.key === 'ArrowRight' && this.isChoosing) this.flip(row ?? this.course, 1);
         else if (event.key === 'Enter' && event.repeat) { /* One long press is one choice */ }
+        else if (event.key === 'Enter' && active?.matches('select')) this.flip(row, 1); // A TV's own list of choices is awkward to steer
         else if (event.key === 'Enter' && active === row?.element) this.start.focus(); // A second press starts the round
         else if (isBack && this.isChoosing) onBack();
         else return;
@@ -183,12 +150,5 @@ export class TvMenu {
             count.textContent = `${index + 1} of ${cards.length}`;
             this.card.replaceChildren(count, ...copy);
         }
-        for (const row of this.rows) {
-            if (row === this.course) continue;
-            row.element.classList.toggle('auto', Boolean(row.isAuto?.()));
-            row.output.textContent = row.value();
-        }
-        this.note.textContent = byId('conditions-note').textContent;
-        this.start.textContent = byId('course-start').textContent;
     }
 }

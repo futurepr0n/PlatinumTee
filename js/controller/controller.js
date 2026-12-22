@@ -8,6 +8,7 @@ import { WatchMount } from '../watch/WatchMount.js';
 import { createMotionUi } from './motionUi.js';
 import { ClubPicker } from './ClubPicker.js';
 import { AimPicker } from './AimPicker.js';
+import { SpinPicker } from './SpinPicker.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const ERROR_TEXT = {
@@ -87,10 +88,10 @@ function safeStorage() {
 
 let typedToJoin = false;
 const storage = safeStorage();
-const classicMeter = new ClassicMeter({ onShot: intent => client.sendShot(aimPicker.apply(intent), 'classic') });
+const classicMeter = new ClassicMeter({ onShot: intent => client.sendShot(spinPicker.apply(aimPicker.apply(intent)), 'classic') });
 const trackball = new TrackballPad(els.pad, {
     canStart: () => swipeActive() && client.isMyTurn(),
-    onShot: intent => client.sendShot(aimPicker.apply(intent), 'trackball'),
+    onShot: intent => client.sendShot(spinPicker.apply(aimPicker.apply(intent)), 'trackball'),
     onClub: step => document.getElementById(step < 0 ? 'club-longer' : 'club-shorter').click()
 });
 const picker = new InputModePicker({
@@ -111,6 +112,7 @@ const picker = new InputModePicker({
     }
 });
 const client = new ControllerClient({ storage, onChange: render, mode: picker.mode });
+const spinPicker = new SpinPicker({ root: document.getElementById('spin-ball'), client });
 let clubPicker = null; // The meter view draws once before the pickers exist
 let aimPicker = null;
 const classicView = new ClassicMeterView({ root: els.classic, meter: classicMeter, canStart: () => client.isMyTurn(),
@@ -119,7 +121,7 @@ const classicView = new ClassicMeterView({ root: els.classic, meter: classicMete
         renderAim();
     }
 });
-const motionUi = createMotionUi({ storage, client, picker, watch: () => watchView, rerender: () => render(client.state) });
+const motionUi = createMotionUi({ storage, client, picker, finish: intent => spinPicker.apply(intent), watch: () => watchView, rerender: () => render(client.state) });
 clubPicker = new ClubPicker({
     root: document.getElementById('club-picker'),
     client,
@@ -189,6 +191,7 @@ function render(state) {
     classicView.draw();
     clubPicker.render(state);
     renderAim();
+    spinPicker.render(state);
 
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());

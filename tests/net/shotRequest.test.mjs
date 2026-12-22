@@ -52,3 +52,9 @@ test('a motion swing is described in one line, and malformed readings are ignore
         assert.equal(describeSwing(bad, request), null);
     }
 });
+
+test('roll or bite travels with the shot, and only as a number', () => {
+    const request = bite => validateShotRequest({ turnId: 't1', shotId: 's1', mode: 'classic', intent: { power: 0.5, bite } });
+    assert.equal(request(-0.5).request.intent.bite, -0.5);
+    assert.equal(request('lots').ok, false);
+});

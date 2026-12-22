@@ -2,7 +2,7 @@ import { INPUT_MODE_IDS } from './protocol.js';
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const SWING_KINDS = ['putt', 'iron', 'driver'];
-const OPTIONAL_INTENT_FIELDS = ['directionOffset', 'accuracy', 'curve', 'spin', 'launchModifier'];
+const OPTIONAL_INTENT_FIELDS = ['directionOffset', 'accuracy', 'curve', 'spin', 'bite', 'launchModifier'];
 
 export function isValidId(value) {
     return typeof value === 'string' && ID_PATTERN.test(value);

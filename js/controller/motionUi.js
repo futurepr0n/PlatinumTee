@@ -18,7 +18,7 @@ export function screenAngle() {
 }
 
 // `watch` returns the watch view (pause/resume), paused while the player's own swing is armed.
-export function createMotionUi({ storage, client, picker, rerender, watch = () => null, doc = document }) {
+export function createMotionUi({ storage, client, picker, rerender, finish, watch = () => null, doc = document }) {
     const byId = id => doc.getElementById(id);
     const els = {
         open: byId('calibration-open'),
@@ -26,6 +26,7 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
         context: byId('calibration-context'),
         list: byId('calibration-list'),
         back: byId('calibration-back'),
+        all: byId('calibration-all'),
         enable: byId('motion-enable'),
         sensorStatus: byId('motion-sensor-status'),
         prompt: byId('profile-prompt'),
@@ -97,6 +98,7 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
         resolveProfile,
         blocked: () => dialog.active() || Boolean(prompt),
         angle: screenAngle,
+        finish,
         watch,
         onChange: () => rerender()
     });
@@ -161,7 +163,7 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
             const calibrate = doc.createElement('button');
             calibrate.type = 'button';
             calibrate.textContent = row.status === 'calibrated' ? 'Recalibrate' : 'Calibrate';
-            calibrate.addEventListener('click', () => dialog.open(row));
+            calibrate.addEventListener('click', () => setup.begin(row.kind, { asked: true }));
             const reset = doc.createElement('button');
             reset.type = 'button';
             reset.textContent = 'Reset';
@@ -264,11 +266,12 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
         els.screen.hidden = !els.screen.hidden;
         rerender();
     });
+    els.all.addEventListener('click', () => setup.begin(client.state.update?.swingKind ?? null, { again: true }));
     els.back.addEventListener('click', () => {
         els.screen.hidden = true;
         rerender();
     });
-    els.promptCalibrate.addEventListener('click', () => prompt && dialog.open(prompt));
+    els.promptCalibrate.addEventListener('click', () => prompt && setup.begin(prompt.kind, { asked: true }));
     els.promptDefaults.addEventListener('click', () => {
         if (prompt?.scheme === 'arcade') store.useDefaults(prompt.kind);
         rerender();

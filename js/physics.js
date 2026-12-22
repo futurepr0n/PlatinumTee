@@ -32,6 +32,12 @@ const SIDESPIN_ACCEL = 0.0035;
 const SIDESPIN_DECAY = 0.995;
 const LANDING_KICK = 0.15;
 const BACKSPIN_CHECK = 0.5;
+// Roll or bite chosen by the player, from -1 to 1; the flight is the same, only the ground game changes
+const BITE_CHECK = 0.35, BITE_LOFT_CHECK = 0.7; // A lofted club bites harder, enough to draw the ball back a little
+const BITE_GRIP = Object.freeze({ green: 1, fairway: 0.8, rough: 0.4, bunker: 0.3 });
+const ROLL_KEEP = 0.22; // Extra forward pace a rolling ball holds on landing
+const BITE_DRAG = 0.6, ROLL_GLIDE = 0.45;
+const BITE_PUTT = 0.1; // A putt runs this much longer or shorter
 const HOLE_RADIUS = 0.1875;
 const HOLE_RADIUS_SQUARED = HOLE_RADIUS * HOLE_RADIUS; // For faster distance checks
 const HOLE_ENTRY_SPEED_THRESHOLD = 0.1;
@@ -109,6 +115,7 @@ class BallPhysics {
         this.club = club;
         this.wind = wind;
         this.isInFlight = true;
+        this.bite = Math.max(-1, Math.min(1, spin.bite ?? 0));
         this.holePosition = holePosition; // Store hole position for collision detection
         this.inHole = false; // Flag to track if ball is in the hole
 
@@ -171,7 +178,7 @@ class BallPhysics {
             const effectivePower = PUTTER_MIN_POWER + PUTTER_POWER_MULTIPLIER * this.power ** PUTTER_POWER_CURVE;
             
             return { 
-                horizontal: effectivePower,
+                horizontal: effectivePower * Math.sqrt(1 - BITE_PUTT * this.bite),
                 vertical: PUTTER_VERTICAL_POWER // Almost no vertical movement for putts
             };
         }
@@ -316,7 +323,7 @@ class BallPhysics {
             const slope = this.bounceOff(normal, bounceFactor, frictionFactor);
             if (!this.hasLanded) {
                 this.hasLanded = true;
-                this.applyLandingSpin();
+                this.applyLandingSpin(terrain?.getSurfaceAt?.(ball.position.x, ball.position.z));
             }
             this.dampSidewaysVelocity();
             const pull = this.club.name === 'putter' ? PUTTER_SLOPE_PULL : TURF_KICK;
@@ -356,7 +363,7 @@ class BallPhysics {
         let drag = PUTTER_ROLL_DRAG;
         if (this.club.name !== 'putter') {
             const surface = terrain?.getSurfaceAt?.(x, z);
-            drag = GRAVITY * (ROLL_DRAG[surface] ?? ROLL_DRAG.fairway) * Math.max(1, this.rolling / ROLL_LONG) * (1 + WET_ROLL * (terrain?.wetness ?? 0));
+            drag = GRAVITY * (ROLL_DRAG[surface] ?? ROLL_DRAG.fairway) * Math.max(1, this.rolling / ROLL_LONG) * (1 + WET_ROLL * (terrain?.wetness ?? 0)) * (1 + this.bite * (this.bite > 0 ? BITE_DRAG : ROLL_GLIDE));
             const normal = terrain?.getNormalAt?.(x, z) ?? FLAT;
             this.velocity.x += GRAVITY * normal.x * normal.y;
             this.velocity.z += GRAVITY * normal.z * normal.y;
@@ -408,7 +415,7 @@ class BallPhysics {
         if (speed > 1e-6) this.rollHeading = { x: this.velocity.x / speed, z: this.velocity.z / speed };
     }
 
-    applyLandingSpin() {
+    applyLandingSpin(surface) {
         const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z);
         if (horizontalSpeed === 0) return;
 
@@ -425,7 +432,9 @@ class BallPhysics {
         const rightX = -this.rollHeading.z;
         const rightZ = this.rollHeading.x;
         const kick = LANDING_KICK * this.sidespin * horizontalSpeed;
-        const check = 1 - BACKSPIN_CHECK * this.backspin;
+        const grip = BITE_GRIP[surface] ?? BITE_GRIP.fairway;
+        const chosen = this.club.name === 'putter' ? 0 : this.bite > 0 ? -this.bite * grip * (BITE_CHECK + BITE_LOFT_CHECK * this.backspin) : -this.bite * ROLL_KEEP;
+        const check = 1 - BACKSPIN_CHECK * this.backspin + chosen;
 
         this.velocity.x = this.velocity.x * check + rightX * kick;
         this.velocity.z = this.velocity.z * check + rightZ * kick;

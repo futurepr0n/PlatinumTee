@@ -67,7 +67,7 @@ function tracker(bias, kind) {
     };
 }
 
-function learnPose(bias, kind) {
+function learnPose(bias, kind, minPeakDeg = 5) {
     const track = tracker(bias, kind);
     let peak = 0, axis = zero, began, stillSince, returning = 0;
     return sample => {
@@ -84,7 +84,7 @@ function learnPose(bias, kind) {
         else returning = 0;
         const paused = stillSince != null && sample.t - stillSince >= 200;
         const reversed = returning >= 2 && dot(angle, axis) <= peak * 0.8;
-        return { peak, axis, through: peak >= 5 && sample.t - began >= 120 && (paused || reversed) };
+        return { peak, axis, angle, through: peak >= minPeakDeg && sample.t - began >= 120 && (paused || reversed) };
     };
 }
 

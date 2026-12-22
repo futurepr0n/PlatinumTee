@@ -11,21 +11,27 @@ body.tv .landing-option span, body.tv .menu-lead { font-size: 2.4vh; }
 
 body.tv #course-select { display: block; width: 44vw; max-height: none; margin: 0 0 0 4vw; padding: 0; }
 body.tv #course-select[hidden] { display: none; }
-body.tv #course-select > :not(#tv-select) { display: none; }
-body.tv #tv-select { display: grid; gap: 1.1vh; }
+body.tv #course-title, body.tv #course-list { display: none; }
+body.tv #tv-select { display: block; }
 body.tv #menu #hole-browser { right: 4vw; }
 
-.tv-row { display: grid; align-items: center; border: 1px solid var(--edge); border-radius: 0.8em; background: var(--panel); }
-.tv-row:focus { background: rgba(38, 66, 46, 0.94); }
-
-/* Two small columns, filled downwards, the way the remote moves */
-.tv-settings { display: grid; grid-template: repeat(3, auto) / 1fr 1fr; grid-auto-flow: column; gap: 0.5em; font-size: 0.8em; }
-.tv-row.auto .tv-value { color: var(--soft); font-weight: 400; }
-.tv-settings .tv-row { grid-template-columns: 4.2em 2em 1fr 2em; padding: 0.2em 0.3em 0.2em 0.8em; }
-.tv-label { color: var(--soft); }
-.tv-value { font-size: 1.1em; font-weight: 700; text-align: center; white-space: nowrap; }
-#menu .tv-arrow { width: 2em; height: 2em; padding: 0; border-radius: 0.5em; background: rgba(244, 246, 239, 0.14); font-size: 1em; }
+.tv-course { display: grid; align-items: center; border: 1px solid var(--edge); border-radius: 0.8em; background: var(--panel); }
+.tv-course:focus { background: rgba(38, 66, 46, 0.94); }
+#menu .tv-arrow { padding: 0; border-radius: 0.5em; background: rgba(244, 246, 239, 0.14); font-size: 1em; }
 #menu .tv-arrow:hover { background: rgba(244, 246, 239, 0.32); }
+
+/* The ordinary menu's round, weather and start controls, sized for a TV */
+body.tv .round-length { margin: 1.1vh 0; padding: 0.25em; }
+body.tv #menu .round-length button { padding: 0.45em; font-size: 0.9em; }
+body.tv .conditions { margin: 0 0 1.1vh; }
+body.tv .conditions legend { font-size: 0.9em; }
+body.tv .conditions .round-length { margin: 0.6vh 0 0; }
+body.tv #conditions-note { margin: 0.6vh 0.3em 0; font-size: 0.85em; }
+body.tv #conditions-custom { gap: 0.8vh 0.8em; margin-top: 1vh; }
+body.tv #conditions-custom label { grid-template-columns: 3.2em minmax(0, 1fr); font-size: 0.85em; }
+body.tv #conditions-custom select { min-height: 0; padding: 0.4em 0.6em; font-size: 1em; }
+body.tv #menu #course-start { margin: 0; padding: 0.55em; font-size: 1.2em; }
+.tv-hint { display: none; }
 
 .tv-course { grid-template-columns: 2.4em 1fr 2.4em; gap: 0.8em; padding: 0.7em; }
 #menu .tv-course .tv-arrow { width: 2.4em; height: 6em; }
@@ -36,10 +42,7 @@ body.tv #menu #hole-browser { right: 4vw; }
 .tv-card .course-text small { font-size: 1em; }
 .tv-card .course-text em { font-size: 1.05em; }
 .tv-count { position: absolute; right: 0; top: 0; font-size: 1em; color: var(--soft); font-variant-numeric: tabular-nums; }
-.tv-note { margin: 0 0.4em; font-size: 0.85em; color: var(--soft); }
-.tv-note:empty { display: none; }
-#menu .tv-start { font-size: 1.2em; padding: 0.55em; }
-.tv-hint { margin: 0; text-align: center; font-size: 0.85em; color: var(--soft); white-space: pre; }
+body.tv .tv-hint { display: block; margin: 1vh 0 0; text-align: center; font-size: 0.85em; color: var(--soft); white-space: pre; }
 
 body.tv #menu .look-switch { top: 3vh; right: 4vw; bottom: auto !important; left: auto !important; }
 body.tv #tv-toggle { margin-left: 0; }

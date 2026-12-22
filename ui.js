@@ -15,6 +15,7 @@ import { TemporaryMessage } from './js/ui/TemporaryMessage.js';
 import { ControlModeSwitcher } from './js/ui/ControlModeSwitcher.js';
 import { TrackballControl } from './js/ui/TrackballControl.js';
 import { AimControl } from './js/ui/AimControl.js';
+import { SpinControl } from './js/ui/SpinControl.js';
 
 
 
@@ -63,6 +64,7 @@ function initUI() {
     temporaryMessage = new TemporaryMessage(); // No init() needed for this component
     trackballControl = new TrackballControl('trackball-control');
     aimControl = new AimControl('classic-aim', 'trackball-aim');
+    new SpinControl('spin-control'); // Speaks through the event bus only
 }
 
 

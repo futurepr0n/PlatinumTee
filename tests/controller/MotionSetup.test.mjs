@@ -109,3 +109,16 @@ test('taps outside a motion mode never ask', () => {
     guide.tapped();
     assert.equal(world.asked, 0);
 });
+
+test('calibrating one swing by hand carries on with the missing ones, and Calibrate all redoes them all', async () => {
+    const { guide, world } = setup({ missing: ['putt'], scheme: 'pro' });
+    guide.begin('iron', { asked: true });
+    guide.calibrated(true);
+    assert.deepEqual(world.opened.map(([, kind]) => kind), ['iron', 'putt']);
+    guide.calibrated(true);
+    world.opened.length = 0;
+    guide.begin('putt', { again: true });
+    guide.calibrated(true);
+    guide.calibrated(true);
+    assert.deepEqual(world.opened.map(([, kind]) => kind), ['putt', 'driver', 'iron']);
+});
