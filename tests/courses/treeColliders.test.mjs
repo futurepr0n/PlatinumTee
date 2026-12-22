@@ -6,7 +6,7 @@ import { BallPhysics } from '../../js/physics.js';
 import { getClub } from '../../js/clubs.js';
 
 const RADIUS = 0.1;
-const pine = (x = 0, z = -20) => new TreeColliders([x, z, 10], 'pine', () => 0);
+const pine = (x = 0, z = -20) => new TreeColliders([x, z, 10], { tree: 'pine' }, () => 0);
 
 function pass(trees, from, velocity) {
     const position = { x: from.x + velocity.x, y: from.y + velocity.y, z: from.z + velocity.z };

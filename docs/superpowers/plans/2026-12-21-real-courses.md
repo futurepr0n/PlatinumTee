@@ -12,6 +12,9 @@ Built on `feat/courses-enhancement`, not released. Try it with `PLATINUMTEE_LAN_
 - **Rebuild:** `node tools/course-builder/build.mjs`. Downloads are cached in `tools/course-builder/.cache`.
 - **Map service trap:** elevation and imagery requests must use pixels that are square in degrees. Otherwise the service widens the box and the ground no longer lines up with the map. A test on the slope at every pin guards this.
 
+- **Nine more courses, 198 holes in all:** five in the USA, two in Canada, one each in Scotland and Ireland. Sources and licences are in `courses/CREDITS.md`.
+- **Outside the USA:** run `fetch_lidar.py` (needs `uv`) before `build.mjs`. It also gives measured tree heights.
+
 Still open: frame rate on phones is unmeasured, and the OpenStreetMap attribution guideline and NAIP terms still need reading before release.
 
 ## What the data offers

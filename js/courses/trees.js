@@ -4,7 +4,7 @@ import { createRandom } from '../random.js';
 import { foliageTexture } from './foliage.js';
 import { kindsOf } from './treePlacement.js';
 
-const BARK = { cypress: 0x75685b, pine: 0x6d4f3c, broadleaf: 0x6a5b4b };
+const BARK = { cypress: 0x75685b, pine: 0x6d4f3c, broadleaf: 0x6a5b4b, tallPine: 0x7d5a45, palm: 0x8a7a63, shrub: 0x4f4334 };
 const cache = new Map();
 
 /** Collects quads facing any way, each carrying the soft normal of the clump it belongs to */
@@ -22,6 +22,21 @@ class Cards {
             this.data.normal.push(n.x, n.y, n.z);
             this.data.uv.push((u + 1) / 2, (v + 1) / 2);
             this.data.color.push(shade.r, shade.g, shade.b);
+        }
+    }
+
+    /** One picture bent along a line of points, for fronds */
+    strip(points, half, normal, shade) {
+        const n = normal.clone().normalize();
+        for (let i = 1; i < points.length; i++) {
+            const ends = [[points[i - 1], (i - 1) / (points.length - 1)], [points[i], i / (points.length - 1)]];
+            for (const [end, side] of [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]) {
+                const [at, u] = ends[end];
+                this.data.position.push(at.x + half.x * side, at.y + half.y * side, at.z + half.z * side);
+                this.data.normal.push(n.x, n.y, n.z);
+                this.data.uv.push(u, (side + 1) / 2);
+                this.data.color.push(shade.r, shade.g, shade.b);
+            }
         }
     }
 
@@ -132,16 +147,60 @@ function broadleaf(random, low) {
     return { leaves: cards.geometry(), wood: wood(limbs), texture: 'leaves', bark: BARK.broadleaf };
 }
 
-const MAKERS = { cypress, pine, broadleaf };
+/** Loblolly pine: a long bare trunk with loose clouds of needles at the top */
+function tallPine(random, low) {
+    const cards = new Cards(random);
+    const lean = (random() - 0.5) * 0.04;
+    const limbs = [[vec(0, -0.03, 0), vec(lean, 0.96, 0), 0.02, 0.006]];
+    for (let i = 0; i < 9; i++) {
+        const up = i / 8, y = 0.57 + up * 0.38, angle = i * 2.4 + random();
+        const out = 0.115 * (1 - up * 0.75) * (0.7 + random() * 0.5);
+        const centre = vec(Math.cos(angle) * out + lean * y, y, Math.sin(angle) * out);
+        const size = 0.062 + 0.022 * (1 - up);
+        cards.clump(centre, vec(size, size * 0.62, size), low ? 6 : 14, low ? 0.062 : 0.045, tone(random, 0x6f9455));
+        limbs.push([vec(lean * y, y - 0.04, 0), centre, 0.006, 0.002]);
+    }
+    return { leaves: cards.geometry(), wood: wood(limbs), texture: 'sprays', bark: BARK.tallPine };
+}
+
+/** Palm: a slim curved trunk under a crown of arching fronds */
+function palm(random, low) {
+    const cards = new Cards(random);
+    const bend = 0.05 + random() * 0.06;
+    const spine = t => vec(bend * t * t, t * 0.87, 0);
+    const limbs = Array.from({ length: 5 }, (_, i) => [spine(i / 5 - (i ? 0 : 0.03)), spine((i + 1) / 5), 0.019 - i * 0.0015, 0.0175 - i * 0.0015]);
+    const top = spine(1);
+    const fronds = low ? 10 : 18;
+    for (let i = 0; i < fronds; i++) {
+        const angle = i * 2.4 + random() * 0.4, lift = 0.75 - 1.5 * i / fronds + random() * 0.15;
+        const outward = vec(Math.cos(angle), 0, Math.sin(angle)), side = vec(-Math.sin(angle), 0, Math.cos(angle));
+        const colour = tone(random, i > fronds * 0.8 ? 0xa39a5c : 0x86b154).multiplyScalar(0.8 + 0.2 * (1 - i / fronds));
+        const inner = outward.clone().setY(lift).normalize(), outer = outward.clone().setY(lift - 1.1).normalize();
+        const elbow = inner.clone().multiplyScalar(0.125).add(top), tip = outer.clone().multiplyScalar(0.115).add(elbow);
+        cards.strip([top, elbow, tip], side.multiplyScalar(0.052), vec(outward.x * 0.4, 0.9, outward.z * 0.4), colour);
+    }
+    return { leaves: cards.geometry(), wood: wood(limbs), texture: 'frond', bark: BARK.palm };
+}
+
+/** Gorse: a dense dark mound covered in yellow flowers */
+function gorse(random, low) {
+    const cards = new Cards(random);
+    cards.clump(vec(0, 0.42, 0), vec(0.78, 0.55, 0.78), low ? 16 : 34, low ? 0.42 : 0.3, tone(random, 0x5d7038));
+    cards.clump(vec(0, 0.5, 0), vec(0.86, 0.58, 0.86), low ? 8 : 22, 0.17, tone(random, 0xe0bd35));
+    return { leaves: cards.geometry(), wood: wood([[vec(0, -0.1, 0), vec(0, 0.4, 0), 0.05, 0.02]]), texture: 'sprays', bark: BARK.shrub };
+}
+
+const MAKERS = { cypress, pine, broadleaf, tallPine, palm, gorse };
 
 /**
  * @returns {Array} Variants of {leaves, wood, texture, bark}; geometry is shared by every hole
  */
-export function treeShapes(kind, low = false) {
-    const key = `${kind}:${low}`;
+export function treeShapes(theme, low = false) {
+    const kinds = kindsOf(theme);
+    const key = `${kinds}:${low}`;
     if (!cache.has(key)) {
         const random = createRandom(97);
-        cache.set(key, kindsOf(kind).map(name => MAKERS[name](random, low)));
+        cache.set(key, kinds.map(name => MAKERS[name](random, low)));
     }
     return cache.get(key);
 }

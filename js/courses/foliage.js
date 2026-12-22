@@ -44,6 +44,17 @@ const PAINTERS = {
             }
         }
     },
+    /** A palm frond: stem along x with long drooping leaflets */
+    frond(stamp, random) {
+        for (let i = 0; i < 60; i++) stamp([6 + i * 4, 128], 5, 2.2, 0, 0.55);
+        for (let i = 0; i < 46; i++) {
+            const along = i / 46, x = 14 + along * 220, reach = 30 + 62 * Math.sin(Math.PI * (0.18 + along * 0.8));
+            for (const side of [-1, 1]) {
+                const lean = side * (1.05 - along * 0.45);
+                stamp([x + Math.cos(lean) * reach / 2, 128 + Math.sin(lean) * reach / 2], reach / 2, 3.4, lean, 0.55 + random() * 0.35);
+            }
+        }
+    },
     /** A bough seen from above: stem along x with side twigs and needles */
     needles(stamp, random) {
         for (let i = 0; i < 40; i++) stamp([8 + i * 5.4, 128], 7, 1.8, 0, 0.4);

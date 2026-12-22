@@ -89,6 +89,8 @@ export class HoleModel {
         this.trees = data.trees;
         this.farTrees = data.farTrees;
         this.seaLevel = data.seaLevel;
+        this.waterLevels = data.waterLevels;
+        this.horizon = data.horizon;
         this.grid = HeightGrid.decode(data.heights, data.bounds);
         this.far = HeightGrid.decode(data.far);
         this.boxed = Object.fromEntries(Object.entries(data.areas).map(([kind, list]) => [kind, list.map(withBox)]));
@@ -112,6 +114,7 @@ export class HoleModel {
         if (this.isIn('bunker', x, z)) return 'bunker';
         if (this.isIn('water', x, z)) return 'water';
         if (this.isIn('fairway', x, z) || this.isIn('tee', x, z) || Math.hypot(x, z) < TEE_RADIUS) return 'fairway';
+        if (Number.isFinite(this.seaLevel) && this.grid.at(x, z) < this.seaLevel) return 'water';
         return 'rough';
     }
 

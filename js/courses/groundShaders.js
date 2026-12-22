@@ -49,7 +49,7 @@ varying vec2 vGround;
 varying vec2 vMaskUv;
 varying float vShade;
 uniform sampler2D uMask;
-uniform vec3 uFairway, uFairwayLight, uGreen, uSand;
+uniform vec3 uFairway, uFairwayLight, uGreen, uSand, uFloor;
 ${NOISE}${ROUGH}
 float stripe(float v) { return smoothstep(-0.25, 0.25, sin(v)); }
 float gBump = 0.0; // How uneven the surface is here, for lighting
@@ -66,6 +66,9 @@ vec3 groundColour() {
     float turf = noise2(lie * vec2(34.0, 9.0)) * 0.6 + noise2(lie * vec2(70.0, 22.0)) * 0.4;
 
     vec3 rough = roughColour(vGround) * (1.0 + detail * (blades - 0.5) * 0.5 + close * (turf - 0.5) * 0.45);
+
+    // Needles and leaf litter gather under trees
+    rough = mix(rough, uFloor * (0.75 + 0.5 * fbm(vGround * 0.9)) * (1.0 + detail * (blades - 0.5) * 0.4), smoothstep(0.03, 0.2, vShade));
 
     float mow = stripe(lie.x * 0.9);
     vec3 fairway = mix(uFairway, uFairwayLight, mow * 0.7 + (broad - 0.5) * 0.5);

@@ -51,6 +51,7 @@ async function loadRound() {
     const course = await findCourse(courseId);
     if (!course) throw new Error(`Unknown course ${courseId}`);
 
+    document.getElementById('game-survey').textContent = course.credit;
     const start = Math.min(firstHole, course.holes.length);
     const numbers = course.holes.map(hole => hole.number).slice(start - 1, start - 1 + holes);
     const models = await Promise.all(numbers.map(number => loadHole(courseId, number)));

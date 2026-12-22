@@ -121,6 +121,7 @@ function select(state, course) {
     });
     byId('hole-browser').hidden = state.mode === null || !course.id;
     byId('menu-credit').hidden = !course.id;
+    byId('menu-survey').textContent = course.credit ?? '';
     return showHole(state);
 }
 

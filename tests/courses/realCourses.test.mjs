@@ -14,7 +14,8 @@ const { courses } = await file('index.json');
 const holes = await Promise.all(courses.flatMap(course => course.holes.map(async info => ({ course, info, hole: new HoleModel(await file(`${course.id}/hole-${info.number}.json`)) }))));
 
 test('every built hole is playable from tee to pin', () => {
-    assert.equal(holes.length, 36);
+    assert.equal(holes.length, courses.length * 18);
+    assert.equal(courses.length, 11);
     for (const { course, info, hole } of holes) {
         const name = `${course.id} ${info.number}`;
         assert.ok(info.par >= 3 && info.par <= 5, name);
@@ -27,6 +28,21 @@ test('every built hole is playable from tee to pin', () => {
         const { y } = hole.normalAt(hole.pin.x, hole.pin.z);
         assert.ok(Math.sqrt(1 - y * y) < 0.1, `${name}: slope at the pin`);
     }
+});
+
+test('every course names who surveyed it, and ponds sit below their banks', () => {
+    for (const course of courses) assert.ok(course.credit?.length > 5, course.id);
+    for (const { course, info, hole } of holes) {
+        assert.equal(hole.waterLevels.length, hole.areas.water.length, `${course.id} ${info.number}`);
+    }
+    const island = holes.find(({ course, info }) => course.id === 'palmetto-marsh' && info.number === 17).hole;
+    assert.equal(island.surfaceAt(0, -40), 'water');
+    assert.ok(island.heightAt(island.pin.x, island.pin.z) > island.waterLevels[1]);
+});
+
+test('ground below the tide is water', () => {
+    const { hole } = holes.find(({ course, info }) => course.id === 'carmel-cliffs' && info.number === 7);
+    assert.equal(hole.surfaceAt(40, -40), 'water');
 });
 
 test('the default aim follows a dogleg until the pin is in reach', () => {

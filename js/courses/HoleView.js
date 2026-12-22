@@ -1,7 +1,9 @@
 // HoleView.js - Draws a hole: painted ground, surroundings, water, trees, cup and flag
 import * as THREE from 'three';
 import { paintSurfaces } from './surfaceMask.js';
-import { themeOf } from './themes.js';
+import { themeOf, skyOf } from './themes.js';
+import { createHorizon } from './horizon.js';
+import { setSky } from '../sky.js';
 import { treeShapes, leafMaterial, barkMaterial } from './trees.js';
 import { treeAt } from './treePlacement.js';
 import { createGrass } from './grass.js';
@@ -73,6 +75,7 @@ export class HoleView {
         this.group.name = 'hole';
         this.time = { value: 0 };
         this.clearing = { value: new THREE.Vector2(0, 0) };
+        setSky(scene, skyOf(this.theme));
         this.addGround();
         this.addSurroundings();
         this.addWater();
@@ -122,6 +125,7 @@ export class HoleView {
             uMask: { value: this.mask },
             uNoise: noiseUniform(),
             uBounds: { value: new THREE.Vector4(minX, minZ, maxX - minX, maxZ - minZ) },
+            uFloor: colour(theme.forestFloor ?? theme.rough),
             uRough: colour(theme.rough),
             uRoughDry: colour(theme.roughDry),
             uFairway: colour(theme.fairway),
@@ -163,6 +167,7 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
                 .replace('#include <color_fragment>', 'diffuseColor.rgb *= 0.55 + 0.5 * fbm(vGround * 0.02) + 0.4 * fbm(vGround * 0.16);');
         };
         this.add('surroundings', new THREE.Mesh(geometry, material));
+        if (this.hole.horizon) this.add('horizon', createHorizon(this.hole.horizon, this.theme, skyOf(this.theme).horizon));
         if (Number.isFinite(this.hole.seaLevel)) {
             const sea = this.add('sea', new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), this.waterMaterial()));
             sea.rotation.x = -Math.PI / 2;
@@ -172,7 +177,7 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
 
     waterMaterial() {
         if (this.water) return this.water;
-        this.water = new THREE.MeshStandardMaterial({ color: 0x2f6a80, roughness: 0.16, metalness: 0.25 });
+        this.water = new THREE.MeshStandardMaterial({ color: this.theme.water ?? 0x2f6a80, roughness: 0.16, metalness: 0.25 });
         this.water.onBeforeCompile = shader => {
             shader.uniforms.uTime = this.time;
             shader.uniforms.uNoise = noiseUniform();
@@ -196,24 +201,24 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
     }
 
     addWater() {
-        for (const rings of this.hole.areas.water) {
+        this.hole.areas.water.forEach((rings, i) => {
             const toPoints = ring => Array.from({ length: ring.length / 2 }, (_, i) => new THREE.Vector2(ring[i * 2], -ring[i * 2 + 1]));
             const shape = new THREE.Shape(toPoints(rings[0]));
             shape.holes = rings.slice(1).map(ring => new THREE.Path(toPoints(ring)));
             const pond = this.add('water', new THREE.Mesh(new THREE.ShapeGeometry(shape), this.waterMaterial()));
             pond.rotation.x = -Math.PI / 2;
-            pond.position.y = Math.max(...toPoints(rings[0]).map(p => this.hole.heightAt(p.x, -p.y))) + WATER_LIFT;
-        }
+            pond.position.y = this.hole.waterLevels?.[i] ?? Math.max(...toPoints(rings[0]).map(p => this.hole.heightAt(p.x, -p.y))) + WATER_LIFT;
+        });
     }
 
     addTrees() {
         const leaves = new Map(), bark = new Map();
         const remember = (map, key, make) => map.get(key) ?? map.set(key, make()).get(key);
         const plant = (trees, heightAt, near) => {
-            const shapes = treeShapes(this.theme.tree, this.low || !near);
+            const shapes = treeShapes(this.theme, this.low || !near);
             const placed = shapes.map(() => []);
             for (let i = 0; i < trees.length; i += 3) {
-                const tree = treeAt(trees, i, shapes.length);
+                const tree = treeAt(trees, i, this.theme);
                 placed[tree.variant].push(tree);
             }
             const dummy = new THREE.Object3D(), tint = new THREE.Color();

@@ -1,8 +1,20 @@
-// themes.js - Colours, trees and grass for each kind of course
+// themes.js - Colours, trees, grass, water and sky for each kind of course
+const CLEAR = { horizon: 0xd3e4ef, zenith: 0x3f7fc4 };
+
 export const THEMES = Object.freeze({
     cypress: { rough: 0x46642b, roughDry: 0x6f7a3c, fairway: 0x5f9a3c, fairwayLight: 0x74ad48, green: 0x7dbb58, sand: 0xe9dcc0, far: 0x55693c, tree: 'cypress', grassHeight: 0.3 },
     links: { rough: 0xa3914f, roughDry: 0xc4ad6b, fairway: 0x86994c, fairwayLight: 0x98aa59, green: 0x8fb35a, sand: 0xd9ccb0, far: 0x5c6b45, tree: 'pine', grassHeight: 0.42 },
-    parkland: { rough: 0x3f6b2c, roughDry: 0x5b7f38, fairway: 0x5da23f, fairwayLight: 0x72b54c, green: 0x7cc45a, sand: 0xeee0c2, far: 0x4d7238, tree: 'mixed', grassHeight: 0.28 }
+    parkland: { rough: 0x3f6b2c, roughDry: 0x5b7f38, fairway: 0x5da23f, fairwayLight: 0x72b54c, green: 0x7cc45a, sand: 0xeee0c2, far: 0x4d7238, tree: 'mixed', grassHeight: 0.28 },
+    florida: { rough: 0x3d7030, roughDry: 0x6d7f3e, fairway: 0x4fa03d, fairwayLight: 0x64b44a, green: 0x74c159, sand: 0xf0e6cf, far: 0x4b6a3a, tree: 'florida', grassHeight: 0.22, water: 0x2c4f4c, sky: { horizon: 0xdfeaf0, zenith: 0x4a92d2 } },
+    lakeshore: { rough: 0x8d8a4c, roughDry: 0xb9a567, fairway: 0x5f9440, fairwayLight: 0x73a64d, green: 0x80b75a, sand: 0xe2d3b1, far: 0x64784a, tree: 'mixed', grassHeight: 0.46, water: 0x3f8296, sky: { horizon: 0xd6e6ee, zenith: 0x4789c6 } },
+    monterey: { rough: 0x5b7434, roughDry: 0x8e8a50, fairway: 0x62963f, fairwayLight: 0x77a84c, green: 0x83b85d, sand: 0xe8dcc3, far: 0x5a6b41, tree: 'cypress', grassHeight: 0.24, water: 0x1f6480, sky: { horizon: 0xdbe5ea, zenith: 0x5089bd } },
+    tropical: { rough: 0x5f7a34, roughDry: 0xa39455, fairway: 0x55a03c, fairwayLight: 0x69b447, green: 0x79c257, sand: 0xf0dfbd, far: 0x56703a, tree: 'tropical', grassHeight: 0.4, water: 0x14708c, sky: { horizon: 0xcfe6f2, zenith: 0x2b78c8 } },
+    georgia: { rough: 0x3f7a30, roughDry: 0x4f8638, fairway: 0x48a03a, fairwayLight: 0x5fb648, green: 0x70c556, sand: 0xfaf6ee, far: 0x446a36, tree: 'georgia', forestFloor: 0x8a5f3c, grassHeight: 0.14, water: 0x2d5a50, sky: { horizon: 0xe3ebee, zenith: 0x4b90d0 } },
+    capeBreton: { rough: 0x94904e, roughDry: 0xb8a163, fairway: 0x6d9546, fairwayLight: 0x80a654, green: 0x88b35c, sand: 0xdccbad, far: 0x48603a, tree: 'spruce', grassHeight: 0.42, water: 0x255d77, sky: { horizon: 0xd2e0e9, zenith: 0x4a7fb4 } },
+    mountain: { rough: 0x49703a, roughDry: 0x77854b, fairway: 0x569a42, fairwayLight: 0x6bad4f, green: 0x7abb5d, sand: 0xefe8da, far: 0x35502f, tree: 'spruce', forestFloor: 0x5b5236, grassHeight: 0.26, water: 0x2f8a8c, sky: { horizon: 0xcfe2f0, zenith: 0x2f6fbb } },
+    oldLinks: { rough: 0x8c8b4d, roughDry: 0xb5a368, fairway: 0x7f9a4c, fairwayLight: 0x8da656, green: 0x86ab57, sand: 0xdccfae, far: 0x6a7a4a, tree: 'mixed', shrub: 'gorse', grassHeight: 0.3, water: 0x3b5f70, sky: { horizon: 0xd8dfe4, zenith: 0x7b9cbc } },
+    irishLinks: { rough: 0x6f8a42, roughDry: 0xa89f5e, fairway: 0x629a42, fairwayLight: 0x76ab4e, green: 0x7cb457, sand: 0xe0d2b0, far: 0x567a40, tree: 'mixed', grassHeight: 0.5, water: 0x375f74, sky: { horizon: 0xd5dee5, zenith: 0x6b93b9 } }
 });
 
 export const themeOf = name => THEMES[name] ?? THEMES.parkland;
+export const skyOf = theme => theme.sky ?? CLEAR;

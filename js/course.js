@@ -70,7 +70,7 @@ function initCourse(sceneRef, { low = false } = {}) {
 
 function show(hole) {
     view?.dispose();
-    trees = new TreeColliders(hole.trees, themeOf(hole.theme).tree, (x, z) => hole.heightAt(x, z));
+    trees = new TreeColliders(hole.trees, themeOf(hole.theme), (x, z) => hole.heightAt(x, z));
     view = new HoleView(scene, Object.assign(hole, { cupRadius: HOLE_RADIUS_VISUAL }), { low: lowDetail });
 }
 

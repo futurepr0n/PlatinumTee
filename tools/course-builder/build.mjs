@@ -1,5 +1,6 @@
 // build.mjs - Turns open map and elevation data into the static course files the game loads
 // Usage: node tools/course-builder/build.mjs [course-id] [--out courses]
+// Courses outside the USA need fetch_lidar.py first; courses.config.mjs names the region
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,11 +12,20 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CACHE = path.join(HERE, '.cache');
 const METRES_PER_UNIT = 1.8288; // 1 unit = 2 yards
 const METRES_PER_DEGREE = 111320;
+const HORIZON_STEPS = 360;
+const HORIZON_BANDS = [[2600, 4500], [4500, 7500], [7500, 12000], [12000, 24000]]; // metres
 const SPACING = 1.5; // units between height samples
 const HEIGHT_STEP = 0.01; // units per stored integer
 const MARGIN = { side: 55, behind: 35, beyond: 45 };
 const USER_AGENT = 'golf-course-builder/1.0';
 const TREE_CELL = 5; // units
+const STREAM_HALF_WIDTH = 1.3; // metres
+const STREAM_PIECE = 9; // metres
+const WATER_DEPTH = 0.8; // units
+const SHORE = 0.4; // metres above the sea that still count as sea
+const TREE_MIN_METRES = 3.2;
+const SHRUB_MIN_METRES = 0.9;
+const SHRUB_CELL = 2; // units
 const TEE_CLEARANCE = 16;
 const FAR_TREE_REACH = 170;
 const FAR_TREE_CELL = 9;
@@ -30,11 +40,9 @@ const NAIP = 'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/
 
 async function cached(name, url, check) {
     const file = path.join(CACHE, name);
-    try {
-        return await readFile(file);
-    } catch {
-        // Not downloaded yet
-    }
+    // A changed box means a different request, so an old file must not be reused
+    const source = await readFile(`${file}.url`, 'utf8').catch(() => null);
+    if (source === url) return readFile(file);
     for (let attempt = 0; attempt < 4; attempt++) {
         if (attempt) await new Promise(resolve => setTimeout(resolve, 3000 * 2 ** attempt));
         const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
@@ -42,6 +50,7 @@ async function cached(name, url, check) {
         if (response.ok && check(body)) {
             await mkdir(CACHE, { recursive: true });
             await writeFile(file, body);
+            await writeFile(`${file}.url`, url);
             return body;
         }
         console.warn(`${name}: HTTP ${response.status}, retrying`);
@@ -53,7 +62,13 @@ function imageUrl(service, bbox, width, height, extra) {
     return `${service}?bbox=${bbox}&bboxSR=4326&imageSR=4326&size=${width},${height}&format=tiff&adjustAspectRatio=false&f=image&${extra}`;
 }
 
-async function loadSources({ id, bbox, trees }) {
+const HORIZON_PAD_DEGREES = 0.25; // about 28 km, for mountains
+const HORIZON_PIXELS = 700;
+const prepared = async name => readFile(path.join(CACHE, name)).catch(() => {
+    throw new Error(`${name} is missing: run fetch_lidar.py for this course first`);
+});
+
+async function loadSources({ id, bbox, trees, region, horizon }) {
     const [west, south, east, north] = bbox;
     const cos = Math.cos((south + north) / 2 * Math.PI / 180);
     // The service widens the box unless pixels are square in degrees, so size the image in degrees too
@@ -62,10 +77,15 @@ async function loadSources({ id, bbox, trees }) {
     const isTiff = body => body.toString('latin1', 0, 2) === 'II';
 
     const farBox = [west - FAR_PAD_DEGREES, south - FAR_PAD_DEGREES, east + FAR_PAD_DEGREES, north + FAR_PAD_DEGREES];
-    const [osm, dem, far, naip] = await Promise.all([
+    const wideBox = [west - HORIZON_PAD_DEGREES * 1.4, south - HORIZON_PAD_DEGREES, east + HORIZON_PAD_DEGREES * 1.4, north + HORIZON_PAD_DEGREES];
+    const elevationImage = (name, box, across) => region ? prepared(`${id}.${name}.tif`)
+        : cached(`${id}.${name}.tif`, imageUrl(DEM, box, across, Math.round(across * (box[3] - box[1]) / (box[2] - box[0])), 'pixelType=F32&interpolation=RSP_BilinearInterpolation'), isTiff);
+    const [osm, dem, far, wide, canopy, naip] = await Promise.all([
         cached(`${id}.osm.json`, `https://api.openstreetmap.org/api/0.6/map.json?bbox=${bbox}`, body => body[0] === 0x7b),
-        cached(`${id}.dem.tif`, imageUrl(DEM, bbox, width, height, 'pixelType=F32&interpolation=RSP_BilinearInterpolation'), isTiff),
-        cached(`${id}.far.tif`, imageUrl(DEM, farBox, FAR_PIXELS, Math.round(FAR_PIXELS * (farBox[3] - farBox[1]) / (farBox[2] - farBox[0])), 'pixelType=F32&interpolation=RSP_BilinearInterpolation'), isTiff),
+        elevationImage('dem', bbox, width),
+        elevationImage('far', farBox, FAR_PIXELS),
+        horizon ? elevationImage('horizon', wideBox, HORIZON_PIXELS) : null,
+        trees === 'surface' ? prepared(`${id}.dsm.tif`) : null,
         trees === 'imagery' ? cached(`${id}.naip.tif`, imageUrl(NAIP, bbox, width, height, 'pixelType=U8&bandIds=0,1,2,3'), isTiff) : null
     ]);
 
@@ -88,6 +108,8 @@ async function loadSources({ id, bbox, trees }) {
         covers: (x, y) => x > 5 && y > 5 && x < project(north, east)[0] - 5 && y < project(north, east)[1] - 5,
         elevation: sampler(readTiff(dem)),
         farElevation: sampler(readTiff(far), farBox),
+        wideElevation: wide ? sampler(readTiff(wide), wideBox) : null,
+        canopyHeight: canopy ? sampler(readTiff(canopy)) : null,
         colour: naip ? sampler(readTiff(naip)) : null
     };
 }
@@ -115,6 +137,38 @@ function joinRings(ways) {
     return rings;
 }
 
+/** Splits a mapped shape into separate areas, each with its outline first and then its own holes, such as islands */
+export function splitOutlines(rings) {
+    const depth = ring => rings.filter(other => other !== ring && insideRings([other], ...ring[0])).length;
+    const outlines = rings.filter(ring => depth(ring) % 2 === 0);
+    const areas = outlines.map(ring => [ring]);
+    for (const ring of rings.filter(ring => !outlines.includes(ring))) {
+        const around = areas.filter(([outline]) => insideRings([outline], ...ring[0]));
+        around.sort((a, b) => size(a[0]) - size(b[0]))[0]?.push(ring);
+    }
+    return areas;
+}
+
+const size = ring => Math.abs(ring.reduce((sum, [x, y], i) => sum + x * ring[(i + 1) % ring.length][1] - y * ring[(i + 1) % ring.length][0], 0)) / 2;
+
+/** A burn is mapped as a line; short pieces let its water follow the ground downhill */
+function streamPieces(line) {
+    const pieces = [];
+    for (let i = 1; i < line.length; i++) {
+        const [a, b] = [line[i - 1], line[i]];
+        const length = distance(a, b), count = Math.max(1, Math.ceil(length / STREAM_PIECE));
+        if (length < 0.1) continue;
+        const [nx, ny] = [-(b[1] - a[1]) / length * STREAM_HALF_WIDTH, (b[0] - a[0]) / length * STREAM_HALF_WIDTH];
+        const at = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        for (let k = 0; k < count; k++) {
+            const [p, q] = [at(k / count), at((k + 1) / count)];
+            const ring = [[p[0] + nx, p[1] + ny], [q[0] + nx, q[1] + ny], [q[0] - nx, q[1] - ny], [p[0] - nx, p[1] - ny]];
+            pieces.push([[...ring, ring[0]]]);
+        }
+    }
+    return pieces;
+}
+
 function readFeatures(osm, project) {
     const nodes = new Map();
     const ways = new Map();
@@ -124,7 +178,7 @@ function readFeatures(osm, project) {
     }
     const points = ids => ids.map(id => nodes.get(id)).filter(Boolean);
     const areas = { fairway: [], green: [], tee: [], bunker: [], water: [] };
-    const features = { areas, holes: [], paths: [], pins: [], trees: [] };
+    const features = { areas, holes: [], paths: [], pins: [], trees: [], buildings: [], outlines: new Map() };
     const kindOf = tags => {
         if (tags.golf === 'water_hazard' || tags.golf === 'lateral_water_hazard' || tags.natural === 'water') return 'water';
         return Object.hasOwn(areas, tags.golf ?? '') ? tags.golf : null;
@@ -136,13 +190,19 @@ function readFeatures(osm, project) {
         if (e.type === 'node' && tags.natural === 'tree') features.trees.push(nodes.get(e.id));
         if (e.type === 'way' && tags.golf === 'hole') features.holes.push({ tags, line: points(e.nodes) });
         if (e.type === 'way' && (tags.golf === 'cartpath' || tags.golf === 'path')) features.paths.push(points(e.nodes));
+        if (e.type === 'way' && /^(stream|ditch|river)$/.test(tags.waterway ?? '') && !tags.tunnel) areas.water.push(...streamPieces(points(e.nodes)));
+        if (tags.building && e.type === 'way') features.buildings.push([points(e.nodes)]);
+        if (tags.leisure === 'golf_course' && tags.name) {
+            const parts = e.type === 'way' ? [e.nodes] : (e.members ?? []).filter(m => m.role !== 'inner' && ways.has(m.ref)).map(m => ways.get(m.ref).nodes);
+            features.outlines.set(tags.name, joinRings(parts).map(points));
+        }
         const kind = kindOf(tags);
         if (!kind) continue;
         if (e.type === 'way' && e.nodes[0] === e.nodes.at(-1)) areas[kind].push([points(e.nodes)]);
         if (e.type === 'relation') {
             const members = e.members.filter(m => m.type === 'way' && ways.has(m.ref)).map(m => ways.get(m.ref).nodes);
             const rings = joinRings(members).map(points);
-            if (rings.length) areas[kind].push(rings);
+            areas[kind].push(...splitOutlines(rings));
         }
     }
     return features;
@@ -178,6 +238,7 @@ function simplify(points, tolerance) {
 }
 
 const round = value => Math.round(value * 10) / 10;
+const round2 = value => Math.round(value * 100) / 100;
 const flat = (points, tolerance = 0.15) => simplify(points, tolerance).flatMap(([x, z]) => [round(x), round(z)]);
 
 function pointAlong(line, metres) {
@@ -188,6 +249,13 @@ function pointAlong(line, metres) {
         left -= step;
     }
     return line.at(-1);
+}
+
+/** Starts a hole further along, at a forward tee */
+function trimStart(line, metres) {
+    let left = metres, i = 1;
+    while (i < line.length - 1 && distance(line[i - 1], line[i]) <= left) left -= distance(line[i - 1], line[i++]);
+    return [pointAlong(line, metres), ...line.slice(i)];
 }
 
 function smooth(heights, columns, rows, include, passes) {
@@ -204,6 +272,44 @@ function smooth(heights, columns, rows, include, passes) {
     }
 }
 
+/** Lowers the ground under a pond so its bank rises out of the water; returns the water height */
+function sinkWater(rings, heights, { columns, rows, minX, minZ }) {
+    const cell = (x, z) => [Math.round((x - minX) / SPACING), Math.round((z - minZ) / SPACING)];
+    const isOn = (c, r) => c >= 0 && r >= 0 && c < columns && r < rows;
+    const bank = rings[0].map(([x, z]) => cell(x, z)).filter(at => isOn(...at)).map(([c, r]) => heights[r * columns + c]).sort((a, b) => a - b);
+    const level = bank[Math.floor(bank.length * 0.25)] ?? 0;
+    const xs = rings[0].map(p => p[0]), zs = rings[0].map(p => p[1]);
+    const [c0, r0] = cell(Math.min(...xs), Math.min(...zs)), [c1, r1] = cell(Math.max(...xs), Math.max(...zs));
+    for (let r = Math.max(0, r0); r <= Math.min(rows - 1, r1); r++) {
+        for (let c = Math.max(0, c0); c <= Math.min(columns - 1, c1); c++) {
+            const i = r * columns + c;
+            if (insideRings(rings, minX + c * SPACING, minZ + r * SPACING)) heights[i] = Math.min(heights[i], level) - (rings[0].length > 5 ? WATER_DEPTH : WATER_DEPTH / 2);
+        }
+    }
+    return level - 0.05;
+}
+
+/** The skyline in rings of distance: how high the land stands in every direction, for hills too far away to model */
+function horizonBands(elevation, [x, y], [fx, fy], base) {
+    return HORIZON_BANDS.map(([from, to]) => {
+        const angles = [], tops = [];
+        for (let i = 0; i < HORIZON_STEPS; i++) {
+            const turn = i / HORIZON_STEPS * Math.PI * 2; // 0 is down the hole, growing to the right
+            const [dx, dy] = [fx * Math.cos(turn) + fy * Math.sin(turn), fy * Math.cos(turn) - fx * Math.sin(turn)];
+            let best = -0.05, top = 0;
+            for (let far = from; far < to; far += 60) {
+                const metres = elevation(x + dx * far, y + dy * far);
+                if (metres < 1 || metres > 9000) continue;
+                const angle = (metres - base - far * far / 1.49e7) / far; // The Earth's curve hides the lowest slopes
+                if (angle > best) [best, top] = [angle, metres];
+            }
+            angles.push(Math.round(best * 10000));
+            tops.push(Math.round(top));
+        }
+        return { distance: from, angles, tops };
+    });
+}
+
 /** Canopy is green in infrared and much darker than turf */
 function canopyAt(colour, x, y) {
     let red = 0, green = 0, infrared = 0, n = 0;
@@ -215,7 +321,11 @@ function canopyAt(colour, x, y) {
             n++;
         }
     }
-    return { light: (red + green) / (2 * n), ndvi: (infrared - red) / (infrared + red + 1) };
+    return { light: (red + green) / (2 * n), ndvi: (infrared - red) / (infrared + red + 1), greenness: (green - red) / n };
+}
+
+function isCanopy({ light, ndvi, greenness }, limits) {
+    return light <= limits.light && (limits.greenness === undefined ? ndvi >= limits.ndvi : greenness >= limits.greenness);
 }
 
 function buildHole(course, features, sources, { tags, line }, number) {
@@ -227,6 +337,9 @@ function buildHole(course, features, sources, { tags, line }, number) {
     const green = greenAt(end) ?? areas.green.toSorted((a, b) => distance(centroid(a[0]), end) - distance(centroid(b[0]), end))[0];
     const pin = pins.find(p => insideRings(green, ...p)) ?? (insideRings(green, ...end) ? end : centroid(green[0]));
     line = [...line.slice(0, -1), pin];
+
+    const forward = course.forwardTees?.[number];
+    if (forward) line = trimStart(line, forward);
 
     const length = line.slice(1).reduce((sum, p, i) => sum + distance(line[i], p), 0);
     const aim = pointAlong(line, Math.min(length, 180));
@@ -256,10 +369,14 @@ function buildHole(course, features, sources, { tags, line }, number) {
     }
 
     const base = sources.elevation(...line[0]);
+    const { sea = null } = course; // metres; null where no sea or lake is in view
+    const isSea = metres => metres < -100 || metres > 9000 || (sea !== null && metres < sea + SHORE);
+    const seabed = (sea ?? 0) - 4;
     const heights = new Float64Array(columns * rows);
     for (let r = 0; r < rows; r++) {
         for (let c = 0; c < columns; c++) {
-            heights[r * columns + c] = (sources.elevation(...toWorld(minX + c * SPACING, minZ + r * SPACING)) - base) / METRES_PER_UNIT;
+            const metres = sources.elevation(...toWorld(minX + c * SPACING, minZ + r * SPACING));
+            heights[r * columns + c] = ((isSea(metres) ? seabed : metres) - base) / METRES_PER_UNIT;
         }
     }
     // Survey noise is small on a fairway but enough to knock a putt about
@@ -275,6 +392,7 @@ function buildHole(course, features, sources, { tags, line }, number) {
     smooth(heights, columns, rows, () => true, 1);
     smooth(heights, columns, rows, (c, r) => greens.has(r * columns + c), 3);
     smooth(heights, columns, rows, (c, r) => tees.has(r * columns + c), 4);
+    const waterLevels = local.water.map(rings => sinkWater(rings, heights, { columns, rows, minX, minZ }));
     const teeColumn = Math.round(-minX / SPACING), teeRow = Math.round(-minZ / SPACING);
     const shift = heights[teeRow * columns + teeColumn];
     const packed = Buffer.alloc(columns * rows * 2);
@@ -287,7 +405,7 @@ function buildHole(course, features, sources, { tags, line }, number) {
     for (let r = 0; r < FAR_CELLS; r++) {
         for (let c = 0; c < FAR_CELLS; c++) {
             const metres = sources.farElevation(...toWorld(farStart[0] + c * FAR_SPACING, farStart[1] + r * FAR_SPACING));
-            const h = ((metres > -100 && metres < 9000 ? (metres < 0.6 ? -8 : metres) : -8) - base) / METRES_PER_UNIT - shift;
+            const h = ((isSea(metres) ? seabed - 4 : metres) - base) / METRES_PER_UNIT - shift;
             farPacked.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(h / FAR_STEP))), (r * FAR_CELLS + c) * 2);
         }
     }
@@ -304,9 +422,11 @@ function buildHole(course, features, sources, { tags, line }, number) {
         bounds: { minX, maxX, minZ, maxZ },
         heights: { columns, rows, spacing: SPACING, step: HEIGHT_STEP, data: packed.toString('base64') },
         far: { minX: farStart[0], minZ: farStart[1], columns: FAR_CELLS, rows: FAR_CELLS, spacing: FAR_SPACING, step: FAR_STEP, data: farPacked.toString('base64') },
-        seaLevel: round(-base / METRES_PER_UNIT - shift),
+        seaLevel: sea === null ? null : round((sea - base) / METRES_PER_UNIT - shift),
+        waterLevels: waterLevels.map(level => round2(level - shift)),
+        ...(sources.wideElevation && { horizon: horizonBands(sources.wideElevation, line[0], [fx, fy], base) }),
         areas: Object.fromEntries(Object.entries(local).map(([kind, list]) => [kind, list.map(rings => rings.map(ring => flat(ring)))])),
-        farTrees: plantFarTrees(sources, { minX, maxX, minZ, maxZ }, toWorld),
+        farTrees: plantFarTrees(course, sources, { minX, maxX, minZ, maxZ }, toWorld),
         paths: features.paths.map(p => p.map(toLocal)).filter(p => p.some(([x, z]) => x > minX && x < maxX && z > minZ && z < maxZ)).map(p => flat(p)),
         trees
     };
@@ -315,15 +435,20 @@ function buildHole(course, features, sources, { tags, line }, number) {
 function plantTrees(course, features, sources, local, { minX, maxX, minZ, maxZ }, line, toLocal, toWorld) {
     const inBounds = ([x, z]) => x > minX && x < maxX && z > minZ && z < maxZ;
     const trees = features.trees.map(toLocal).filter(inBounds).map(([x, z]) => [x, z, 7]);
+    if (sources.canopyHeight) {
+        trees.length = 0; // The survey already holds every mapped tree
+        trees.push(...surveyedTrees(course, features, sources, local, { minX, maxX, minZ, maxZ }, toWorld));
+    }
     if (sources.colour) {
+        const canopy = course.canopy ?? CANOPY;
         let seed = 1;
         const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
         const turf = [...local.fairway, ...local.green, ...local.bunker, ...local.tee, ...local.water];
         for (let z = minZ + 2; z < maxZ - 2; z += TREE_CELL) {
             for (let x = minX + 2; x < maxX - 2; x += TREE_CELL) {
                 const px = x + (random() - 0.5) * 2.4, pz = z + (random() - 0.5) * 2.4;
-                const { light, ndvi } = canopyAt(sources.colour, ...toWorld(px, pz));
-                if (ndvi < CANOPY.ndvi || light > CANOPY.light) continue;
+                const spot = toWorld(px, pz);
+                if (!isCanopy(canopyAt(sources.colour, ...spot), canopy) || isSeaAt(course, sources, spot)) continue;
                 if (turf.some(rings => insideRings(rings, px, pz))) continue;
                 trees.push([px, pz, 6 + random() * 5]);
             }
@@ -335,9 +460,35 @@ function plantTrees(course, features, sources, local, { minX, maxX, minZ, maxZ }
     return trees.filter(tree => !blocks(tree)).flatMap(([x, z, h]) => [round(x), round(z), round(h)]);
 }
 
+/** Trees at their measured height, one at the highest point of each cell, plus gorse where the course has it */
+function surveyedTrees(course, features, sources, local, { minX, maxX, minZ, maxZ }, toWorld) {
+    const turf = [...local.fairway, ...local.green, ...local.bunker, ...local.tee, ...local.water];
+    const isClear = (x, z) => !turf.some(rings => insideRings(rings, x, z)) && !features.buildings.some(rings => insideRings(rings, ...toWorld(x, z)));
+    const found = [];
+    const highest = (x, z, cell, step) => {
+        let best = [0, x, z];
+        for (let dz = 0; dz < cell; dz += step) for (let dx = 0; dx < cell; dx += step) {
+            const tall = sources.canopyHeight(...toWorld(x + dx, z + dz));
+            if (tall > best[0] && tall < 45) best = [tall, x + dx, z + dz];
+        }
+        return best;
+    };
+    for (let z = minZ + 1; z < maxZ - TREE_CELL; z += TREE_CELL) for (let x = minX + 1; x < maxX - TREE_CELL; x += TREE_CELL) {
+        const [tall, px, pz] = highest(x, z, TREE_CELL, 1);
+        if (tall >= TREE_MIN_METRES && isClear(px, pz)) found.push([px, pz, Math.max(2, tall / METRES_PER_UNIT)]);
+    }
+    if (!course.shrubs) return found;
+    for (let z = minZ + 1; z < maxZ - SHRUB_CELL; z += SHRUB_CELL) for (let x = minX + 1; x < maxX - SHRUB_CELL; x += SHRUB_CELL) {
+        const [tall, px, pz] = highest(x, z, SHRUB_CELL, 1);
+        if (tall >= SHRUB_MIN_METRES && tall < TREE_MIN_METRES && isClear(px, pz)) found.push([px, pz, tall / METRES_PER_UNIT]);
+    }
+    return found;
+}
+
 /** Thinner cover on the land around the hole, only where the photo shows trees */
-function plantFarTrees(sources, { minX, maxX, minZ, maxZ }, toWorld) {
-    if (!sources.colour) return [];
+function plantFarTrees(course, sources, { minX, maxX, minZ, maxZ }, toWorld) {
+    if (!sources.colour && !sources.canopyHeight) return [];
+    const canopy = course.canopy ?? CANOPY;
     let seed = 7;
     const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     const trees = [];
@@ -347,12 +498,18 @@ function plantFarTrees(sources, { minX, maxX, minZ, maxZ }, toWorld) {
             if (px > minX - 3 && px < maxX + 3 && pz > minZ - 3 && pz < maxZ + 3) continue;
             const spot = toWorld(px, pz);
             if (!sources.covers(...spot)) continue;
-            const { light, ndvi } = canopyAt(sources.colour, ...spot);
-            if (ndvi >= CANOPY.ndvi && light <= CANOPY.light) trees.push(round(px), round(pz), round(7 + random() * 5));
+            if (sources.canopyHeight) {
+                const tall = sources.canopyHeight(...spot);
+                if (tall > TREE_MIN_METRES && tall < 45) trees.push(round(px), round(pz), round(tall / METRES_PER_UNIT));
+                continue;
+            }
+            if (isCanopy(canopyAt(sources.colour, ...spot), canopy) && !isSeaAt(course, sources, spot)) trees.push(round(px), round(pz), round(7 + random() * 5));
         }
     }
     return trees;
 }
+
+const isSeaAt = ({ sea = null }, sources, spot) => sea !== null && sources.elevation(...spot) < sea + SHORE;
 
 function offSegment(p, a, b) {
     const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
@@ -386,10 +543,11 @@ async function buildCourse(course, out) {
     const sources = await loadSources(course);
     const features = readFeatures(sources.osm, sources.project);
     const holes = features.holes
+        .filter(({ tags, line }) => (course.pick?.(tags) ?? true) && (!course.within || features.outlines.get(course.within)?.some(ring => insideRings([ring], ...line[0]) || insideRings([ring], ...pointAlong(line, 60)))))
         .map(hole => ({ ...hole, number: course.holeName ? Number(course.holeName.exec(hole.tags.name ?? '')?.[1]) : Number(hole.tags.ref) }))
         .filter(hole => Number.isInteger(hole.number) && hole.number > 0)
         .sort((a, b) => a.number - b.number);
-    if (holes.some((hole, i) => hole.number !== i + 1)) throw new Error(`${course.id}: holes are not numbered 1..n`);
+    if (holes.length !== 18 || holes.some((hole, i) => hole.number !== i + 1)) throw new Error(`${course.id}: holes are not numbered 1..18 (${holes.map(hole => hole.number)})`);
 
     const folder = path.join(out, course.id);
     await mkdir(folder, { recursive: true });
@@ -401,8 +559,8 @@ async function buildCourse(course, out) {
         summary.push({ number: built.number, par: built.par, yards: built.yards });
         console.log(`${course.id} ${built.number}: par ${built.par}, ${built.yards} yds, ${built.trees.length / 3} trees, ${Math.round(json.length / 1024)} KB`);
     }
-    const { id, name, location, blurb, theme } = course;
-    const info = { id, name, location, blurb, theme, holes: summary };
+    const { id, name, location, blurb, theme, credit = 'U.S. Geological Survey' } = course;
+    const info = { id, name, location, blurb, theme, credit, holes: summary };
     await writeFile(path.join(folder, 'map.json'), JSON.stringify(overview(features, holes)));
     return info;
 }

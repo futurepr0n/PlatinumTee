@@ -10,7 +10,7 @@ body.menu-open > :not(#menu):not(#loading) { display: none; }
     position: fixed;
     inset: 0;
     display: grid;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
     color: var(--ink);
     background: #16281d;
     font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
@@ -38,7 +38,7 @@ body.menu-open > :not(#menu):not(#loading) { display: none; }
 .menu-brand b { font-weight: 800; }
 #menu .menu-back { padding: 8px 14px; border: 1px solid var(--edge); border-radius: 999px; background: var(--panel); font-size: 0.95rem; }
 
-.menu-home { align-self: center; width: min(460px, 100% - 40px); margin-left: clamp(20px, 5vw, 64px); padding-bottom: 72px; }
+.menu-home { align-self: safe center; width: min(460px, 100% - 40px); margin-left: clamp(20px, 5vw, 64px); padding-bottom: 72px; }
 .menu-home h1 { margin: 0 0 14px; font-size: clamp(2.5rem, 6vw, 4.4rem); line-height: 1.02; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance; }
 .menu-lead { margin: 0 0 28px; max-width: 36ch; font-size: 1.1rem; line-height: 1.5; color: var(--soft); }
 
@@ -69,9 +69,9 @@ body.menu-open > :not(#menu):not(#loading) { display: none; }
 #landing-error { margin: 0; color: #ffc2b5; font-size: 0.93rem; }
 #landing-error:not(:empty) { margin-top: 8px; }
 
-.menu-courses { align-self: start; width: min(430px, 100% - 40px); margin: 4px 0 72px clamp(20px, 5vw, 64px); }
+.menu-courses { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-height: 0; max-height: 100%; width: min(450px, 100% - 40px); padding-bottom: 28px; margin: 4px 0 0 clamp(20px, 5vw, 64px); }
 .menu-courses h2 { margin: 0 0 18px; font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; }
-#course-list { display: grid; gap: 12px; }
+#course-list { display: grid; align-content: start; gap: 12px; min-height: 0; padding-right: 10px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(244, 246, 239, 0.4) transparent; }
 #menu .course-card { display: grid; grid-template-columns: 116px 1fr; gap: 16px; padding: 12px; text-align: left; border: 1px solid var(--edge); border-radius: 14px; background: var(--panel); backdrop-filter: blur(14px); }
 #menu .course-card:hover { border-color: rgba(244, 246, 239, 0.5); }
 #menu .course-card[aria-checked="true"] { border-color: var(--lime); box-shadow: inset 0 0 0 1px var(--lime); }

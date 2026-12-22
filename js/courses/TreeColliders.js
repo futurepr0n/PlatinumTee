@@ -10,20 +10,23 @@ const SINK = 0.1; // Trees are drawn slightly into the ground
 const SHAPES = {
     cypress: { trunk: 0.034, trunkTop: 0.75, low: 0.4, high: 0.96, reach: 0.31, drag: 0.15 },
     broadleaf: { trunk: 0.032, trunkTop: 0.55, low: 0.33, high: 0.94, reach: 0.32, drag: 0.17 },
+    tallPine: { trunk: 0.02, trunkTop: 0.92, low: 0.52, high: 1, reach: 0.17, drag: 0.14 },
+    palm: { trunk: 0.016, trunkTop: 0.88, low: 0.74, high: 1, reach: 0.24, drag: 0.1 },
+    gorse: { trunk: 0, trunkTop: 0, low: 0, high: 1, reach: 0.95, drag: 0.6 },
     pine: { trunk: 0.021, trunkTop: 0.9, low: 0.1, high: 0.98, reach: 0.25, drag: 0.2, cone: true }
 };
 
 export class TreeColliders {
     /**
      * @param {number[]} trees - Flat x, z, height list
-     * @param {string} theme - Tree theme of the hole
+     * @param {Object} theme - Theme of the hole
      * @param {Function} heightAt - Ground height at x, z
      */
     constructor(trees, theme, heightAt) {
         const kinds = kindsOf(theme);
         this.cells = new Map();
         for (let i = 0; i < trees.length; i += 3) {
-            const tree = treeAt(trees, i, kinds.length);
+            const tree = treeAt(trees, i, theme);
             const shape = SHAPES[kinds[tree.variant]];
             const wide = (tree.wideX + tree.wideZ) / 2;
             this.insert({ ...tree, shape, base: heightAt(tree.x, tree.z) - SINK, trunk: shape.trunk * wide, reach: shape.reach * wide });
@@ -84,6 +87,7 @@ function trunkCrossing(tree, from, to, ballRadius) {
     if (toward >= 0) return null; // Moving away, so a ball resting on the bark can leave
     const length = dx * dx + dz * dz;
     const gap = ox * ox + oz * oz - (tree.trunk + ballRadius) ** 2;
+    if (!tree.trunk) return null;
     const root = toward * toward - length * gap;
     if (root < 0) return null;
     const at = Math.max(0, (-toward - Math.sqrt(root)) / length);

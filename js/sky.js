@@ -43,6 +43,18 @@ void main() {
     #include <colorspace_fragment>
 }`;
 
+/**
+ * Tints the sky and haze for a place
+ * @param {Object} tint - {horizon, zenith} colours
+ */
+export function setSky(scene, { horizon, zenith }) {
+    const sky = scene.getObjectByName?.('sky');
+    if (!sky) return;
+    sky.material.uniforms.uHorizon.value.set(horizon);
+    sky.material.uniforms.uZenith.value.set(zenith);
+    scene.fog?.color.set(horizon);
+}
+
 export function addSky(scene) {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 32, 20), new THREE.ShaderMaterial({
         vertexShader: VERTEX,

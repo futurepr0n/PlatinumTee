@@ -27,6 +27,14 @@ export async function findCourse(id) {
     return isCourseId(id) ? (await loadCourses()).find(course => course.id === id) ?? null : null;
 }
 
+const credits = new Map();
+
+/** Who surveyed the land, or an empty string until the course list has loaded */
+export function creditOf(id) {
+    if (!credits.size) loadCourses().then(courses => courses.forEach(course => credits.set(course.id, course.credit))).catch(() => {});
+    return credits.get(id) ?? '';
+}
+
 export async function loadCourseMap(id) {
     if (!isCourseId(id)) throw new Error('Unknown course');
     return loadJson(`${id}/map.json`);
