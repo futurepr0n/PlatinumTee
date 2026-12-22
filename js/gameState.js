@@ -25,6 +25,12 @@ const GameState = {
 
 const ARROW_LIFT = 0.2;
 const TEE_BALL_POSITION = Object.freeze({ x: 0, y: 0.1, z: 0 });
+const SETTLE_FRAMES = Object.freeze({ land: 75, water: 125, hole: 35 }); // How long the camera stays on a finished shot
+const SINK_FRAMES = 60;
+const SINK_SPEED = 0.008;
+const DROP_CLEARANCE = 1; // units from the water, about two club lengths
+const DROP_REACH = 16;
+const DROP_MAX_TILT = 0.94; // Upright part of the slope; steeper than 20 degrees is no place to stand
 
 // Centralized game state object
 let state = {
@@ -343,6 +349,8 @@ function takeShot(intentData) {
         z: state.ball.position.z
     };
 
+    state.lastDry = { x: state.shotOrigin.x, z: state.shotOrigin.z };
+
     // Update game state
     setGameState(GameState.IN_FLIGHT);
     
@@ -384,9 +392,8 @@ function takeShot(intentData) {
  * @returns {boolean} True if the ball is still in motion
  */
 function updateBallPhysics() {
-    if (state.gameState !== GameState.IN_FLIGHT || !state.ballPhysics || !state.ballPhysics.isInFlight) {
-        return false;
-    }
+    if (state.gameState !== GameState.IN_FLIGHT || !state.ballPhysics) return false;
+    if (!state.ballPhysics.isInFlight) return settle();
     
     // Get terrain data for collision detection
     const terrain = getTerrainData();
@@ -396,11 +403,9 @@ function updateBallPhysics() {
     const isStillMoving = state.ballPhysics.update(state.ball, terrain);
     if (state.ballPhysics.treeHit !== treeHitBefore) eventBus.emit('treeHit', { part: state.ballPhysics.treeHit });
     
-    // If ball has stopped, evaluate the shot
-    if (!isStillMoving) {
-        evaluateShot();
-    }
-    
+    const { x, z } = state.ball.position;
+    if (getSurfaceAt(x, z) !== 'water' && !isOutOfBounds(state.ball.position)) state.lastDry = { x, z };
+
     // Update camera to follow ball
     Camera.updateCamera(state.ball.position);
     
@@ -408,7 +413,43 @@ function updateBallPhysics() {
         eventBus.emit('ballMoved', { distanceToHole: getDistanceToHole() });
     }
     
-    return isStillMoving;
+    return true;
+}
+
+/**
+ * Holds the view on a stopped ball, or on the splash as it sinks, before judging the shot
+ * @returns {boolean} False once the shot has been judged
+ */
+function settle() {
+    const { ballPhysics, ball } = state;
+    ballPhysics.settled = (ballPhysics.settled ?? 0) + 1;
+    if (ballPhysics.inWater) ball.position.y -= ballPhysics.settled < SINK_FRAMES ? SINK_SPEED : 0;
+    if (ballPhysics.settled < (ballPhysics.inWater ? SETTLE_FRAMES.water : ballPhysics.inHole ? SETTLE_FRAMES.hole : SETTLE_FRAMES.land)) {
+        Camera.updateCamera(ball.position);
+        return true;
+    }
+    evaluateShot();
+    return false;
+}
+
+/**
+ * Where to drop after finding water: beside the spot the ball last crossed its edge, no nearer the hole
+ * @returns {Object|null} {x, z}, or null when there is nowhere fair to stand
+ */
+function findDrop({ x, z }) {
+    const { position: hole } = state.holeData;
+    const terrain = getTerrainData();
+    const limit = Math.hypot(x - hole.x, z - hole.z) - 0.05;
+    const isDry = (px, pz) => getSurfaceAt(px, pz) !== 'water' && !isOutOfBounds({ x: px, z: pz });
+    for (let reach = DROP_CLEARANCE; reach <= DROP_REACH; reach += 0.75) {
+        for (let i = 0; i < 24; i++) {
+            const angle = i / 24 * Math.PI * 2, px = x + Math.cos(angle) * reach, pz = z + Math.sin(angle) * reach;
+            if (Math.hypot(px - hole.x, pz - hole.z) < limit || !isDry(px, pz) || terrain.getNormalAt(px, pz).y < DROP_MAX_TILT) continue;
+            const isClear = [0, 1, 2, 3, 4, 5, 6, 7].every(k => isDry(px + Math.cos(k * Math.PI / 4) * DROP_CLEARANCE, pz + Math.sin(k * Math.PI / 4) * DROP_CLEARANCE));
+            if (isClear) return { x: px, z: pz };
+        }
+    }
+    return null;
 }
 
 /**
@@ -434,11 +475,13 @@ function evaluateShot() {
     }
 
     const { x, z } = state.ball.position;
-    const inWater = getSurfaceAt(x, z) === 'water';
+    const inWater = state.ballPhysics.inWater || getSurfaceAt(x, z) === 'water';
     if ((inWater || isOutOfBounds(state.ball.position)) && state.shotOrigin) {
         state.strokes++;
-        state.ball.position.set(state.shotOrigin.x, state.shotOrigin.y, state.shotOrigin.z);
-        eventBus.emit('outOfBounds', { inWater, strokes: state.strokes, fullState: getFullState() });
+        const drop = inWater && state.lastDry ? findDrop(state.lastDry) : null;
+        if (drop) state.ball.position.set(drop.x, getTerrainData().getHeightAt(drop.x, drop.z) + TEE_BALL_POSITION.y, drop.z);
+        else state.ball.position.set(state.shotOrigin.x, state.shotOrigin.y, state.shotOrigin.z);
+        eventBus.emit('outOfBounds', { inWater, dropped: Boolean(drop), strokes: state.strokes, fullState: getFullState() });
     }
 
     if (state.strokes >= MAX_STROKES_PER_HOLE) {

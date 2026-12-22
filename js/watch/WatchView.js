@@ -5,8 +5,11 @@ import * as Camera from '../camera.js';
 import { followShadowLight } from '../lighting.js';
 import { addSky } from '../sky.js';
 import { AdaptiveResolution } from '../adaptiveResolution.js';
+import { Look } from '../looks/Look.js';
+import { LookSwitch } from '../looks/LookSwitch.js';
 import { loadHoleWhile } from '../courses/courseStore.js';
-import { createCamera, setupRenderer, addLights, createBallMesh, createAimArrow, pointAimArrow } from '../sceneSetup.js';
+import { prefersLowDetail, createCamera, setupRenderer, addLights, createBallMesh, createAimArrow, pointAimArrow } from '../sceneSetup.js';
+import { BallEffects } from '../effects/BallEffects.js';
 import { renderOverlay } from './overlay.js';
 
 const TOUCH_PIXEL_RATIO = 1.5;
@@ -41,9 +44,9 @@ export class WatchView {
         this.balls = new Map();
         this.overlay = null;
 
-        const touch = isTouchDevice();
+        const touch = isTouchDevice() || prefersLowDetail();
         this.renderer = new THREE.WebGLRenderer({ antialias: !touch, powerPreference: 'high-performance' });
-        this.resolution = new AdaptiveResolution(this.renderer, Math.min(globalThis.devicePixelRatio || 1, touch ? TOUCH_PIXEL_RATIO : DESKTOP_PIXEL_RATIO));
+        this.resolution = new AdaptiveResolution(this.renderer, Math.min(globalThis.devicePixelRatio || 1, touch ? TOUCH_PIXEL_RATIO : DESKTOP_PIXEL_RATIO), () => this.lookSwitch.tooSlow());
         setupRenderer(this.renderer, { shadows: !touch });
         this.renderer.domElement.className = 'watch-canvas';
         container.appendChild(this.renderer.domElement);
@@ -59,7 +62,11 @@ export class WatchView {
 
         Camera.initCamera(this.camera);
         Camera.setGround(Course.getTerrainHeightAt);
-        Course.initCourse(this.scene, { low: touch });
+        this.look = new Look({ scene: this.scene, renderer: this.renderer, light: this.shadowLight, low: touch });
+        this.lookSwitch = new LookSwitch(container, { look: this.look, onChange: Course.redrawHole });
+        Course.initCourse(this.scene, { low: touch, look: this.look });
+
+        this.effects = new BallEffects(this.scene, { heightAt: Course.getTerrainHeightAt, waterLevelAt: Course.getWaterLevelAt });
 
         this.resize = this.resize.bind(this);
         this.resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(this.resize) : null;
@@ -101,6 +108,7 @@ export class WatchView {
         this.appliedCamera = null;
         this.followingId = null;
         this.showingResult = false;
+        this.effects.clear();
         for (const mesh of this.balls.values()) this.removeBall(mesh);
         this.balls.clear();
     }
@@ -127,8 +135,11 @@ export class WatchView {
         const positions = this.model.positions(now);
 
         for (const [playerId, position] of positions) {
-            this.ballMesh(playerId).position.set(position.x, position.y, position.z);
+            const mesh = this.ballMesh(playerId);
+            mesh.position.set(position.x, position.y, position.z);
+            if (this.builtHole) this.effects.follow(playerId, mesh, this.camera.position);
         }
+        this.effects.tick(now);
         this.updateCamera(positions, now);
         this.updateAim(positions);
 
@@ -136,7 +147,8 @@ export class WatchView {
         followShadowLight(this.shadowLight, focus);
         Course.setClearing(focus);
         this.resolution.tick(now);
-        this.renderer.render(this.scene, this.camera);
+        this.lookSwitch.tick(now);
+        this.look.render(this.scene, this.camera);
     }
 
     updateAim(positions) {
@@ -208,7 +220,10 @@ export class WatchView {
         else window.removeEventListener('resize', this.resize);
         for (const mesh of this.balls.values()) this.removeBall(mesh);
         this.balls.clear();
+        this.effects.clear();
         Course.clearCourse();
+        this.look.dispose();
+        this.lookSwitch.remove();
         this.renderer.dispose();
         this.renderer.domElement.remove();
         this.overlay?.remove();

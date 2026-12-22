@@ -14,6 +14,7 @@ import { createAutoAdvance } from './autoAdvance.js';
 import { eventBus } from './events.js';
 import { HostSession } from './net/HostSession.js';
 import { LobbyPanel } from './ui/LobbyPanel.js';
+import { BallEffects } from './effects/BallEffects.js';
 import logger from './utils/logger.js'; // Import logger
 
 const LIE_NAMES = {
@@ -28,8 +29,8 @@ export class GameManager {
     /**
      * @param {Map} [realHoles] - Hole number to HoleModel; generated holes are used when omitted
      */
-    constructor(scene, camera, renderer, ball, directionArrow, shadowLight = null, realHoles = null, resolution = null) {
-        this.resolution = resolution;
+    constructor(scene, camera, renderer, ball, directionArrow, shadowLight = null, realHoles = null, resolution = null, look = null, lookSwitch = null) {
+        Object.assign(this, { resolution, look, lookSwitch });
         this.realHoles = realHoles;
         this.scene = scene;
         this.camera = camera;
@@ -58,7 +59,8 @@ export class GameManager {
         // Initialize modules
         Camera.initCamera(this.camera);
         Camera.setGround(Course.getTerrainHeightAt);
-        Course.initCourse(this.scene, { low: prefersLowDetail() });
+        Course.initCourse(this.scene, { low: prefersLowDetail(), look: this.look });
+        this.effects = new BallEffects(this.scene, { heightAt: Course.getTerrainHeightAt, waterLevelAt: Course.getWaterLevelAt });
         UI.initUI();
         
         // Initialize game state after creating game objects
@@ -104,7 +106,8 @@ export class GameManager {
 
         eventBus.on('outOfBounds', (data) => {
             if (data.strokes < MAX_STROKES_PER_HOLE) {
-                UI.showTemporaryMessage(`${data.inWater ? 'In the water!' : 'Out of bounds!'} Penalty stroke — now playing ${data.strokes + 1}.`);
+                const where = data.dropped ? 'Dropped at the water\'s edge' : 'Back to the last spot';
+                UI.showTemporaryMessage(`${data.inWater ? 'In the water!' : 'Out of bounds!'} ${where} with a penalty stroke. Now playing ${data.strokes + 1}.`);
             }
         });
 
@@ -289,10 +292,13 @@ export class GameManager {
             this.hostSession?.sampleFlight(this.ball.position, performance.now());
         }
         
+        this.effects.follow('ball', this.ball, this.camera.position);
+        this.effects.tick(performance.now());
         followShadowLight(this.shadowLight, this.ball.position);
         Course.setClearing(this.ball.position);
         this.resolution?.tick(performance.now());
-        this.renderer.render(this.scene, this.camera);
+        this.lookSwitch?.tick(performance.now());
+        (this.look ?? this.renderer).render(this.scene, this.camera);
     }
 
     onWindowResize() {

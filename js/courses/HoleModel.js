@@ -91,6 +91,8 @@ export class HoleModel {
         this.seaLevel = data.seaLevel;
         this.waterLevels = data.waterLevels;
         this.horizon = data.horizon;
+        this.buildings = data.buildings;
+        this.bridges = data.bridges;
         this.grid = HeightGrid.decode(data.heights, data.bounds);
         this.far = HeightGrid.decode(data.far);
         this.boxed = Object.fromEntries(Object.entries(data.areas).map(([kind, list]) => [kind, list.map(withBox)]));
@@ -116,6 +118,13 @@ export class HoleModel {
         if (this.isIn('fairway', x, z) || this.isIn('tee', x, z) || Math.hypot(x, z) < TEE_RADIUS) return 'fairway';
         if (Number.isFinite(this.seaLevel) && this.grid.at(x, z) < this.seaLevel) return 'water';
         return 'rough';
+    }
+
+    /** @returns {number|null} Height of the water here, or null on land */
+    waterLevelAt(x, z) {
+        if (this.surfaceAt(x, z) !== 'water') return null;
+        const pond = this.boxed.water.findIndex(area => insideRings(area.rings, x, z));
+        return Math.max(this.waterLevels?.[pond] ?? this.seaLevel ?? -Infinity, this.grid.at(x, z));
     }
 
     isOutOfBounds({ x, z }) {

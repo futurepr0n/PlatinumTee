@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { COURSES } from './courses.config.mjs';
 import { readTiff } from './tiff.mjs';
+import { readLandmark, landmarksNear, withoutRooftops } from './landmarks.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CACHE = path.join(HERE, '.cache');
@@ -178,7 +179,7 @@ function readFeatures(osm, project) {
     }
     const points = ids => ids.map(id => nodes.get(id)).filter(Boolean);
     const areas = { fairway: [], green: [], tee: [], bunker: [], water: [] };
-    const features = { areas, holes: [], paths: [], pins: [], trees: [], buildings: [], outlines: new Map() };
+    const features = { areas, holes: [], paths: [], pins: [], trees: [], buildings: [], landmarks: [], outlines: new Map() };
     const kindOf = tags => {
         if (tags.golf === 'water_hazard' || tags.golf === 'lateral_water_hazard' || tags.natural === 'water') return 'water';
         return Object.hasOwn(areas, tags.golf ?? '') ? tags.golf : null;
@@ -188,9 +189,12 @@ function readFeatures(osm, project) {
         const tags = e.tags ?? {};
         if (e.type === 'node' && tags.golf === 'pin') features.pins.push(nodes.get(e.id));
         if (e.type === 'node' && tags.natural === 'tree') features.trees.push(nodes.get(e.id));
+        if (e.type === 'way' && tags.natural === 'tree_row') features.trees.push(...spaced(points(e.nodes), 9));
         if (e.type === 'way' && tags.golf === 'hole') features.holes.push({ tags, line: points(e.nodes) });
         if (e.type === 'way' && (tags.golf === 'cartpath' || tags.golf === 'path')) features.paths.push(points(e.nodes));
         if (e.type === 'way' && /^(stream|ditch|river)$/.test(tags.waterway ?? '') && !tags.tunnel) areas.water.push(...streamPieces(points(e.nodes)));
+        const landmark = readLandmark(e, tags, id => nodes.get(id), id => ways.get(id)?.nodes ?? []);
+        if (landmark) features.landmarks.push(landmark);
         if (tags.building && e.type === 'way') features.buildings.push([points(e.nodes)]);
         if (tags.leisure === 'golf_course' && tags.name) {
             const parts = e.type === 'way' ? [e.nodes] : (e.members ?? []).filter(m => m.role !== 'inner' && ways.has(m.ref)).map(m => ways.get(m.ref).nodes);
@@ -206,6 +210,71 @@ function readFeatures(osm, project) {
         }
     }
     return features;
+}
+
+const lengthOf = line => line.slice(1).reduce((sum, p, i) => sum + distance(line[i], p), 0);
+const spaced = (line, step) => Array.from({ length: Math.floor(lengthOf(line) / step) + 1 }, (_, i) => pointAlong(line, i * step));
+
+/**
+ * Draws a plausible tee, green and fairway for holes the map has only as a line
+ * @returns {number[]} Holes that needed something
+ */
+export function fillGaps({ areas }, holes) {
+    const filled = [];
+    for (const { line, number } of holes) {
+        const end = line.at(-1), length = lengthOf(line);
+        const wobble = (i, spread) => 1 + spread * Math.sin(i * 2.1 + number * 1.7) + spread * 0.6 * Math.sin(i * 3.7 + number);
+        let isFilled = false;
+        if (!areas.green.some(rings => insideRings(rings, ...end) || distance(centroid(rings[0]), end) < 25)) {
+            const before = pointAlong(line, length - 20), turn = Math.atan2(end[1] - before[1], end[0] - before[0]);
+            const ring = Array.from({ length: 28 }, (_, i) => {
+                const angle = i / 28 * Math.PI * 2, long = 15 * Math.cos(angle), wide = 11.5 * Math.sin(angle), out = 1 + 0.1 * Math.sin(angle * 2 + number) + 0.06 * Math.sin(angle * 3 + number * 2);
+                return [end[0] + (long * Math.cos(turn) - wide * Math.sin(turn)) * out, end[1] + (long * Math.sin(turn) + wide * Math.cos(turn)) * out];
+            });
+            areas.green.push([[...ring, ring[0]]]);
+            isFilled = true;
+        }
+        if (!areas.tee.some(rings => insideRings(rings, ...line[0]) || distance(centroid(rings[0]), line[0]) < 8)) {
+            const [ax, ay] = line[0], ahead = pointAlong(line, 20), span = distance(line[0], ahead) || 1;
+            const [ux, uy] = [(ahead[0] - ax) / span, (ahead[1] - ay) / span];
+            const ring = [[-7, -4], [-6, -5], [8, -5], [9, -4], [9, 4], [8, 5], [-6, 5], [-7, 4]].map(([f, s]) => [ax + ux * f - uy * s, ay + uy * f + ux * s]);
+            areas.tee.push([[...ring, ring[0]]]);
+            isFilled = true;
+        }
+        const middle = pointAlong(line, length * 0.6), near = pointAlong(line, length * 0.75);
+        if (length > 235 && !areas.fairway.some(rings => insideRings(rings, ...middle) || insideRings(rings, ...near))) {
+            const left = [], right = [], from = 125, to = length - 24, steps = Math.ceil((to - from) / 9);
+            for (let i = 0; i <= steps; i++) {
+                const along = from + (to - from) * i / steps, p = pointAlong(line, along), a = pointAlong(line, along - 14), b = pointAlong(line, along + 14), span = distance(a, b) || 1;
+                const half = 17 * Math.sqrt(Math.min(1, (i + 0.4) / 2.5, (steps - i + 0.4) / 2.5));
+                const [nx, ny] = [-(b[1] - a[1]) / span * half, (b[0] - a[0]) / span * half];
+                left.push([p[0] + nx * wobble(i * 0.4, 0.14), p[1] + ny * wobble(i * 0.4, 0.14)]);
+                right.push([p[0] - nx * wobble(i * 0.4 + 2, 0.14), p[1] - ny * wobble(i * 0.4 + 2, 0.14)]);
+            }
+            const ring = [...left, ...right.reverse()];
+            areas.fairway.push([[...ring, ring[0]]]);
+            isFilled = true;
+        }
+        if (isFilled) filled.push(number);
+    }
+    return filled;
+}
+
+/** Loose clumps of trees either side of each hole, where the map has none */
+function lineWithTrees({ areas, trees, buildings }, holes) {
+    let seed = 5;
+    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const taken = [...Object.values(areas).flat(), ...buildings];
+    for (const { line } of holes) for (let along = 30; along < lengthOf(line) + 25; along += 15) for (const side of [-1, 1]) {
+        if (random() < 0.3) continue;
+        const p = pointAlong(line, along), a = pointAlong(line, along - 14), b = pointAlong(line, along + 14), span = distance(a, b) || 1;
+        const out = side * (31 + random() * 24), clump = 1 + Math.floor(random() * 3);
+        for (let i = 0; i < clump; i++) {
+            const spot = [p[0] - (b[1] - a[1]) / span * out + (random() - 0.5) * 16, p[1] + (b[0] - a[0]) / span * out + (random() - 0.5) * 16];
+            const isClear = !taken.some(rings => insideRings(rings, ...spot)) && holes.every(hole => spaced(hole.line, 8).every(q => distance(q, spot) > 24));
+            if (isClear) trees.push(spot);
+        }
+    }
 }
 
 export function insideRings(rings, x, y) {
@@ -410,12 +479,14 @@ function buildHole(course, features, sources, { tags, line }, number) {
         }
     }
 
+    const landmarks = landmarksNear(features.landmarks, { minX, maxX, minZ, maxZ }, toLocal, course.region === 'capetown' ? null : sources.canopyHeight); // City outlines hold trees only
+    const cleared = list => sources.canopyHeight ? withoutRooftops(list, landmarks.buildings) : list;
     const trees = plantTrees(course, features, sources, local, { minX, maxX, minZ, maxZ }, path2d, toLocal, toWorld);
     return {
         course: course.id,
         theme: course.theme,
         number,
-        par: Number(tags.par),
+        par: course.pars?.[number] ?? Number(tags.par),
         yards: Math.round(length / 0.9144),
         line: path2d.map(([x, z]) => [round(x), round(z)]),
         pin: toLocal(pin).map(round),
@@ -426,9 +497,10 @@ function buildHole(course, features, sources, { tags, line }, number) {
         waterLevels: waterLevels.map(level => round2(level - shift)),
         ...(sources.wideElevation && { horizon: horizonBands(sources.wideElevation, line[0], [fx, fy], base) }),
         areas: Object.fromEntries(Object.entries(local).map(([kind, list]) => [kind, list.map(rings => rings.map(ring => flat(ring)))])),
-        farTrees: plantFarTrees(course, sources, { minX, maxX, minZ, maxZ }, toWorld),
+        farTrees: cleared(plantFarTrees(course, sources, { minX, maxX, minZ, maxZ }, toWorld)),
         paths: features.paths.map(p => p.map(toLocal)).filter(p => p.some(([x, z]) => x > minX && x < maxX && z > minZ && z < maxZ)).map(p => flat(p)),
-        trees
+        trees: cleared(trees),
+        ...landmarks
     };
 }
 
@@ -548,6 +620,12 @@ async function buildCourse(course, out) {
         .filter(hole => Number.isInteger(hole.number) && hole.number > 0)
         .sort((a, b) => a.number - b.number);
     if (holes.length !== 18 || holes.some((hole, i) => hole.number !== i + 1)) throw new Error(`${course.id}: holes are not numbered 1..18 (${holes.map(hole => hole.number)})`);
+
+    for (const number of course.reversed ?? []) holes[number - 1].line.reverse();
+    if (course.estimate) {
+        console.log(`${course.id}: drew missing greens or fairways on holes ${fillGaps(features, holes)}`);
+        lineWithTrees(features, holes);
+    }
 
     const folder = path.join(out, course.id);
     await mkdir(folder, { recursive: true });

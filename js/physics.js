@@ -26,8 +26,6 @@ const SIDESPIN_ACCEL = 0.0035;
 const SIDESPIN_DECAY = 0.995;
 const LANDING_KICK = 0.15;
 const BACKSPIN_CHECK = 0.5;
-const PUTTER_ROTATION_SPEED = 0.2;
-const DEFAULT_ROTATION_SPEED = 0.5;
 const HOLE_RADIUS = 0.1875;
 const HOLE_RADIUS_SQUARED = HOLE_RADIUS * HOLE_RADIUS; // For faster distance checks
 const HOLE_ENTRY_SPEED_THRESHOLD = 0.1;
@@ -47,6 +45,13 @@ const SURFACES = Object.freeze({
     bunker: { friction: 0.45, bounce: 0.25 },
     water: { friction: 0, bounce: 0 }
 });
+
+// Rolling out: drag as a share of gravity, so a ball holds on slopes gentler than this
+const ROLL_DRAG = Object.freeze({ fairway: 0.18, green: 0.16, rough: 0.42, bunker: 1 });
+const ROLL_START_SPEED = 0.09;
+const ROLL_MAX_HOP = 0.02; // Bounces lower than this become a roll
+const ROLL_LONG = 90; // frames; drag then grows, so a ball on a steep bank still settles
+const PUTTER_ROLL_DRAG = 0.0003;
 
 const PUTTER_SPEED_THRESHOLD = 0.006;
 const DEFAULT_SPEED_THRESHOLD = 0.02;
@@ -85,6 +90,8 @@ class BallPhysics {
         this.sidespin = usesSpin ? Math.max(-1, Math.min(1, spin.side ?? 0)) : 0;
         this.backspin = usesSpin ? Math.max(0, Math.min(1, spin.back ?? 0)) : 0;
         this.rollHeading = null;
+        this.rolling = 0; // Frames spent rolling out
+        this.inWater = false;
         this.treeHit = null; // 'leaves' or 'trunk' once the shot has touched a tree
         this.windVelocity = { x: 0, z: 0 };
     }
@@ -212,11 +219,14 @@ class BallPhysics {
         ball.position.z += this.velocity.z;
         if (terrain?.trees && !this.inHole) this.hitTrees(from, ball.position, terrain.trees);
 
-        // Ball rotation effect for visual feedback
-        // Reduced for smoother putting
-        const rotationSpeed = (this.club.name === 'putter') ? PUTTER_ROTATION_SPEED : DEFAULT_ROTATION_SPEED;
-        ball.rotation.x -= this.velocity.z * rotationSpeed;
-        ball.rotation.z -= this.velocity.x * rotationSpeed;
+        const waterLevel = terrain?.getWaterLevelAt?.(ball.position.x, ball.position.z) ?? null;
+        if (waterLevel !== null && ball.position.y - BALL_RADIUS <= waterLevel && !this.inHole) {
+            ball.position.y = waterLevel;
+            this.inWater = true;
+            this.isInFlight = false;
+            this.velocity = { x: 0, y: 0, z: 0 };
+            return false;
+        }
 
         // Get terrain height at current position - this is key for the hills collision
         const terrainHeight = this.getTerrainHeightAt(ball.position.x, ball.position.z, terrain);
@@ -251,6 +261,8 @@ class BallPhysics {
                 return true; // Continue falling into hole
             }
         }
+
+        if (this.rolling && !this.inHole) return this.roll(ball, terrain);
 
         // Check ground collision with terrain height
         if (ball.position.y < terrainHeight + BALL_RADIUS && !this.inHole) { // BALL_RADIUS is ball radius
@@ -299,14 +311,41 @@ class BallPhysics {
             );
             
             // Stop if the ball is moving very slowly or has bounced multiple times
-            if (speed < speedThreshold || this.bounceCount > (this.club.name === 'putter' ? PUTTER_MAX_CONTACTS : MAX_BOUNCE_COUNT)) {
-                this.isInFlight = false;
-                this.velocity = { x: 0, y: 0, z: 0 };
-                return false; // Signal that the ball has stopped
-            }
+            const isSpent = speed < speedThreshold || this.bounceCount > (this.club.name === 'putter' ? PUTTER_MAX_CONTACTS : MAX_BOUNCE_COUNT);
+            const isRolling = this.club.name !== 'putter' && Math.abs(this.velocity.y) < ROLL_MAX_HOP && Math.hypot(this.velocity.x, this.velocity.z) < ROLL_START_SPEED;
+            if (isSpent || isRolling) this.rolling = 1;
         }
         
         return true; // Ball is still moving
+    }
+
+    /**
+     * Rolls out to a stop with steady drag instead of freezing the ball
+     * @returns {boolean} False once it is at rest
+     */
+    roll(ball, terrain) {
+        const { x, z } = ball.position;
+        ball.position.y = this.getTerrainHeightAt(x, z, terrain) + BALL_RADIUS;
+        this.velocity.y = 0;
+        this.rolling++;
+
+        let drag = PUTTER_ROLL_DRAG;
+        if (this.club.name !== 'putter') {
+            const surface = terrain?.getSurfaceAt?.(x, z);
+            drag = GRAVITY * (ROLL_DRAG[surface] ?? ROLL_DRAG.fairway) * Math.max(1, this.rolling / ROLL_LONG);
+            const normal = terrain?.getNormalAt?.(x, z) ?? FLAT;
+            this.velocity.x += GRAVITY * normal.x * normal.y;
+            this.velocity.z += GRAVITY * normal.z * normal.y;
+        }
+        const speed = Math.hypot(this.velocity.x, this.velocity.z);
+        if (speed <= drag) {
+            this.isInFlight = false;
+            this.velocity = { x: 0, y: 0, z: 0 };
+            return false;
+        }
+        this.velocity.x *= 1 - drag / speed;
+        this.velocity.z *= 1 - drag / speed;
+        return true;
     }
 
     /**

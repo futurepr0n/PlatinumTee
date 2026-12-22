@@ -6,6 +6,7 @@ export const TREE_KINDS = Object.freeze({
     mixed: ['broadleaf', 'pine', 'broadleaf', 'broadleaf'],
     florida: ['palm', 'broadleaf', 'tallPine', 'palm', 'broadleaf'],
     tropical: ['palm', 'broadleaf', 'palm', 'broadleaf'],
+    cape: ['broadleaf', 'cypress', 'tallPine', 'broadleaf', 'tallPine'], // Gums, wind-bent cypress and stone pines
     georgia: ['tallPine', 'tallPine', 'broadleaf', 'tallPine']
 });
 const SHRUB_BELOW = 1.75; // units; the surveys count anything lower as a bush

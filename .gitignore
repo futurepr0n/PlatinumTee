@@ -5,3 +5,4 @@ node_modules/
 worktrees/
 .DS_Store
 tools/course-builder/.cache/
+__pycache__/

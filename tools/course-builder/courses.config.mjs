@@ -3,6 +3,7 @@
 const CANADA = 'Natural Resources Canada (Open Government Licence – Canada), Copernicus DEM';
 const SCOTLAND = 'Scottish Government LiDAR (Open Government Licence v3.0), Copernicus DEM';
 const IRELAND = 'Geological Survey Ireland & the Office of Public Works (CC BY 4.0), Copernicus DEM';
+const CAPE_TOWN = 'City of Cape Town open data, Copernicus DEM';
 
 export const COURSES = [
     {
@@ -107,6 +108,103 @@ export const COURSES = [
         bbox: [-118.065, 52.874, -118.031, 52.892],
         horizon: true,
         trees: 'surface'
+    },
+    {
+        id: 'georgian-shore',
+        name: 'Georgian Shore',
+        location: 'Georgian Bay, Ontario',
+        blurb: 'Open fairways stepping down to the blue water of the bay.',
+        theme: 'georgianBay',
+        credit: CANADA,
+        region: 'canada',
+        bbox: [-80.940, 44.659, -80.913, 44.687],
+        within: 'Cobble Beach Golf Resort',
+        sea: 176,
+        horizon: true,
+        trees: 'surface'
+    },
+    {
+        id: 'muskoka-rock',
+        name: 'Muskoka Rock',
+        location: 'Muskoka, Ontario',
+        blurb: 'Bare granite, deep forest and dark northern lakes.',
+        theme: 'muskoka',
+        credit: CANADA,
+        region: 'canada',
+        bbox: [-79.402, 44.892, -79.373, 44.915],
+        within: 'Muskoka Bay Club',
+        pars: { 14: 5, 18: 4 }, // Swapped in the map data; the scorecard has them this way round
+        horizon: true,
+        trees: 'surface'
+    },
+    {
+        id: 'table-bay-links',
+        name: 'Table Bay Links',
+        location: 'Melkbosstrand, Cape Town',
+        blurb: 'Windswept dunes with Table Mountain standing across the bay.',
+        theme: 'capeLinks',
+        credit: CAPE_TOWN,
+        region: 'capetown', // Prepared by fetch_capetown.py
+        bbox: [18.4360, -33.7565, 18.4585, -33.7295],
+        within: 'Atlantic Beach Links',
+        sea: 0,
+        horizon: true,
+        trees: 'surface'
+    },
+    {
+        id: 'old-cape',
+        name: 'Old Cape',
+        location: 'Wynberg, Cape Town',
+        blurb: 'Flat, historic parkland under the back of Table Mountain.',
+        theme: 'capeParkland',
+        credit: CAPE_TOWN,
+        region: 'capetown', // Prepared by fetch_capetown.py
+        bbox: [18.4800, -34.0285, 18.4975, -34.0095],
+        within: 'Royal Cape Golf Club',
+        horizon: true,
+        trees: 'surface'
+    },
+    {
+        id: 'helderberg-estate',
+        name: 'Helderberg Estate',
+        location: 'Somerset West, Western Cape',
+        blurb: 'Fairways climbing toward the Helderberg peaks.',
+        theme: 'winelands',
+        credit: CAPE_TOWN,
+        region: 'capetown', // Prepared by fetch_capetown.py
+        bbox: [18.8730, -34.0795, 18.8920, -34.0515],
+        within: 'Erinvale Estate',
+        horizon: true,
+        trees: 'surface'
+    },
+    {
+        id: 'tygerberg-hills',
+        name: 'Tygerberg Hills',
+        location: 'Durbanville, Western Cape',
+        blurb: 'Rolling parkland in the hills north of the city.',
+        theme: 'capeParkland',
+        credit: CAPE_TOWN,
+        region: 'capetown', // Prepared by fetch_capetown.py
+        bbox: [18.6510, -33.8455, 18.6700, -33.8295],
+        within: 'Durbanville Golf Club',
+        horizon: true,
+        trees: 'surface'
+    },
+    {
+        id: 'berg-river-valley',
+        name: 'Berg River Valley',
+        location: 'Paarl, Western Cape',
+        blurb: 'Lakeside parkland among the vineyards, ringed by mountains.',
+        theme: 'winelands',
+        credit: 'Copernicus DEM',
+        region: 'satellite', // No survey here: 30 m heights
+        bbox: [18.9650, -33.8330, 18.9930, -33.8110],
+        within: 'Pearl Valley',
+        reversed: [5, 6, 12, 13, 14, 15, 16], // Drawn from green to tee, judged by mapped tees and the walk between holes
+        estimate: true, // The map has every hole line but not every green and fairway yet
+        pars: { 1: 4, 2: 4, 3: 3, 4: 5, 5: 4, 6: 3, 7: 4, 8: 4, 9: 5, 10: 4, 11: 4, 12: 5, 13: 3, 14: 5, 15: 4, 16: 4, 17: 3, 18: 4 }, // From length; the map has none
+        horizon: true,
+        trees: 'none'
     },
     {
         id: 'fife-old-links',

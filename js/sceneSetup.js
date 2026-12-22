@@ -1,6 +1,8 @@
 // sceneSetup.js - Camera, renderer, lights and ball meshes shared by the game and the watch view
 
 import * as THREE from 'three';
+import { ballSkin } from './effects/ballSkin.js';
+import { isTelevision } from './looks/preference.js';
 
 const SHADOW_REACH = 48;
 const VIEW_DISTANCE = 2500;
@@ -12,9 +14,11 @@ const AIM_HEAD_FROM = 0.62; // Fraction of the length where the head begins
 const AIM_RISE = 1.05;
 const AIM_EDGE = 0.07;
 
-/** Phones and tablets get simpler trees, no grass blades and no shadows */
+/** Phones, tablets and TVs get simpler trees, no grass blades and no shadows; ?detail=low or high overrides it */
 function prefersLowDetail() {
-    return Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches);
+    const asked = new URLSearchParams(globalThis.location?.search ?? '').get('detail');
+    if (asked === 'low' || asked === 'high') return asked === 'low';
+    return Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches) || isTelevision();
 }
 
 /**
@@ -41,7 +45,9 @@ function setupRenderer(renderer, { shadows = true } = {}) {
  * @returns {Object} The directional light, for followShadowLight
  */
 function addLights(scene, { shadows = true } = {}) {
-    scene.add(new THREE.HemisphereLight(0xcfe4f7, 0x5a6b3a, 1.5));
+    const ambient = new THREE.HemisphereLight(0xcfe4f7, 0x5a6b3a, 1.5);
+    ambient.name = 'ambient';
+    scene.add(ambient);
 
     const directionalLight = new THREE.DirectionalLight(0xfff0d6, 2.6);
     directionalLight.position.set(52, 62, 58);
@@ -66,12 +72,8 @@ function addLights(scene, { shadows = true } = {}) {
  * @returns {Object} Three.js mesh
  */
 function createBallMesh(color = 0xffffff) {
-    const ballGeometry = new THREE.SphereGeometry(BALL_RADIUS, 32, 32);
-    const ballMaterial = new THREE.MeshStandardMaterial({ 
-        color,
-        metalness: 0.2,
-        roughness: 0.3
-    });
+    const ballGeometry = new THREE.SphereGeometry(BALL_RADIUS, 48, 32);
+    const ballMaterial = new THREE.MeshPhysicalMaterial({ color, ...ballSkin(), roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.2, emissive: color, emissiveIntensity: 0.22 }); // Stays white when the sun is behind it
     const ball = new THREE.Mesh(ballGeometry, ballMaterial);
     ball.castShadow = true;
     return ball;
