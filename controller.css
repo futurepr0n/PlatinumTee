@@ -304,10 +304,10 @@ input {
 #cal-demo { margin-top: 12px; background: #092e1a; border-radius: 14px; overflow: hidden; }
 #cal-demo[hidden] { display: none; }
 #cal-demo svg { display: block; width: 100%; height: clamp(90px, 20vh, 160px); }
-/* Turned upside down, because the phone is too: held like a club, its top points at the ground.
-   A half turn, not a mirror, so the back swing still goes to the player's own side */
-#cal-demo svg { transform: rotate(180deg); }
-#cal-demo[data-side="left"] svg { transform: scaleY(-1); } /* The half turn plus a left-right mirror */
+/* Flipped top to bottom, because players look down at a phone whose top points at the ground.
+   Only top and bottom swap: the back swing stays on the side it has always been drawn */
+#cal-demo svg { transform: scaleY(-1); }
+#cal-demo[data-side="left"] svg { transform: scale(-1, -1); }
 #cal-demo[data-step="turn"] .swinging,
 #cal-demo:not([data-step="turn"]) .turning,
 #cal-demo[data-step="back"] .through,
