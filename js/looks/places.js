@@ -20,7 +20,8 @@ const PLACES = {
     irishLinks: { azimuth: 40, elevation: 20, clouds: 0.62 },
     capeLinks: { azimuth: 42, elevation: 24, clouds: 0.36, sunColour: 0xffe2bd },
     capeParkland: { azimuth: -44, elevation: 27, clouds: 0.38, sunColour: 0xffe8cb },
-    winelands: { azimuth: -38, elevation: 22, clouds: 0.42, sunColour: 0xffdfb6 }
+    winelands: { azimuth: -38, elevation: 22, clouds: 0.42, sunColour: 0xffdfb6 },
+    riverValley: { azimuth: -40, elevation: 25, clouds: 0.5, sunColour: 0xffe4c4 }
 };
 
 /** Direction toward the sun; the tee looks along -z */

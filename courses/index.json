@@ -1101,6 +1101,106 @@
       ]
     },
     {
+      "id": "glen-abbey",
+      "name": "Abbey Valley",
+      "location": "Oakville, Ontario",
+      "blurb": "Championship parkland that drops into a wooded river valley.",
+      "theme": "riverValley",
+      "credit": "Natural Resources Canada (Open Government Licence – Canada), Copernicus DEM",
+      "holes": [
+        {
+          "number": 1,
+          "par": 5,
+          "yards": 543
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 417
+        },
+        {
+          "number": 3,
+          "par": 3,
+          "yards": 172
+        },
+        {
+          "number": 4,
+          "par": 4,
+          "yards": 419
+        },
+        {
+          "number": 5,
+          "par": 5,
+          "yards": 522
+        },
+        {
+          "number": 6,
+          "par": 4,
+          "yards": 490
+        },
+        {
+          "number": 7,
+          "par": 3,
+          "yards": 197
+        },
+        {
+          "number": 8,
+          "par": 4,
+          "yards": 440
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 463
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 445
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 423
+        },
+        {
+          "number": 12,
+          "par": 3,
+          "yards": 202
+        },
+        {
+          "number": 13,
+          "par": 5,
+          "yards": 556
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 452
+        },
+        {
+          "number": 15,
+          "par": 3,
+          "yards": 145
+        },
+        {
+          "number": 16,
+          "par": 5,
+          "yards": 516
+        },
+        {
+          "number": 17,
+          "par": 4,
+          "yards": 433
+        },
+        {
+          "number": 18,
+          "par": 5,
+          "yards": 506
+        }
+      ]
+    },
+    {
       "id": "table-bay-links",
       "name": "Table Bay Links",
       "location": "Melkbosstrand, Cape Town",
