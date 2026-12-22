@@ -40,9 +40,8 @@ const pressed = buttons => Math.max(0, buttons.findIndex(button => button.getAtt
 const all = selector => [...document.querySelectorAll(selector)];
 
 /** A row that flips through buttons of the ordinary menu */
-const fromButtons = (label, find, isShown = () => true) => ({
+const fromButtons = (label, find) => ({
     label,
-    isShown,
     value: () => find()[pressed(find())]?.textContent ?? '',
     step(step) {
         const buttons = find();
@@ -50,11 +49,15 @@ const fromButtons = (label, find, isShown = () => true) => ({
     }
 });
 
-const fromSelect = (label, name, isShown) => ({
+const isCustom = () => !byId('conditions-custom').hidden;
+
+/** A row for one part of the weather. Until the weather is Custom it reads Auto, and changing it chooses Custom */
+const fromSelect = (label, name) => ({
     label,
-    isShown,
-    value: () => document.querySelector(`[data-condition=${name}]`).selectedOptions[0]?.textContent ?? '',
+    isAuto: () => !isCustom(),
+    value: () => (isCustom() ? document.querySelector(`[data-condition=${name}]`).selectedOptions[0]?.textContent ?? '' : 'Auto'),
     step(step) {
+        if (!isCustom()) return document.querySelector('[data-weather=custom]').click();
         const field = document.querySelector(`[data-condition=${name}]`);
         field.selectedIndex = neighbour([...field.options], field.selectedIndex, step);
         field.dispatchEvent(new Event('change'));
@@ -70,16 +73,15 @@ export class TvMenu {
         this.root = root;
         this.isOn = false;
         const cards = () => all('.course-card');
-        const isCustom = () => !byId('conditions-custom').hidden;
         this.course = { ...fromButtons('Course', cards), value: () => '' };
         this.rows = [
             this.course,
             fromButtons('Round', () => all('[data-holes]')),
             fromButtons('Weather', () => all('[data-weather]')),
-            fromSelect('Sky', 'sky', isCustom),
-            fromSelect('Time', 'time', isCustom),
-            fromSelect('Wind', 'wind', isCustom),
-            fromSelect('From', 'from', isCustom)
+            fromSelect('Sky', 'sky'),
+            fromSelect('Time', 'time'),
+            fromSelect('Wind', 'wind'),
+            fromSelect('From', 'from')
         ];
         this.build();
         document.addEventListener('keydown', event => this.key(event, onBack), true);
@@ -142,7 +144,7 @@ export class TvMenu {
 
     /** What the arrows move between on the screen in view */
     stops() {
-        if (this.isChoosing) return [...this.rows.filter(row => !row.element.hidden).map(row => row.element), this.start];
+        if (this.isChoosing) return [...this.rows.map(row => row.element), this.start];
         return [byId('landing-host'), byId('landing-solo')];
     }
 
@@ -183,10 +185,9 @@ export class TvMenu {
         }
         for (const row of this.rows) {
             if (row === this.course) continue;
-            row.element.hidden = !row.isShown();
+            row.element.classList.toggle('auto', Boolean(row.isAuto?.()));
             row.output.textContent = row.value();
         }
-        this.root.classList.toggle('full', !byId('conditions-custom').hidden);
         this.note.textContent = byId('conditions-note').textContent;
         this.start.textContent = byId('course-start').textContent;
     }
