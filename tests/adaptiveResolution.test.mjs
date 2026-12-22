@@ -43,3 +43,19 @@ test('a device crawling at a few frames a second gives up quickly, but one long 
     for (let i = 0; i < 14; i++) adaptive.tick(now += 300);
     assert.equal(struggles, 1);
 });
+
+test('the fast look draws fewer pixels and holds out for 60 frames a second, and switching starts afresh', () => {
+    const ratios = [];
+    let isFast = true, clock = 0;
+    const adaptive = new AdaptiveResolution({ setPixelRatio: ratio => ratios.push(ratio) }, 2, null, () => isFast);
+    const go = (ms, frames) => { for (let i = 0; i < frames; i++) adaptive.tick(clock += ms); };
+    assert.deepEqual(ratios, [1.25]);
+    go(21, 100); // 48 a second, which the other look accepts
+    assert.ok(adaptive.ratio < 1.25);
+    isFast = false;
+    go(21, 200);
+    assert.equal(adaptive.ratio, 2);
+    isFast = true;
+    go(16.7, 200);
+    assert.equal(adaptive.ratio, 1.25);
+});

@@ -15,6 +15,12 @@ export function joinPathFor(rawCode) {
     return code ? `controller.html?room=${code}` : null;
 }
 
+/** For a screen that only shows the game, such as a second home's TV */
+export function watchPathFor(rawCode) {
+    const code = normalizeRoomCode(rawCode);
+    return code ? `watch.html?room=${code}` : null;
+}
+
 export function prefersJoinFirst(matchMedia) {
     return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 }

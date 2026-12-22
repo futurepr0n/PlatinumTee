@@ -48,7 +48,7 @@ export class WatchView {
 
         const touch = isTouchDevice() || prefersLowDetail();
         this.renderer = new THREE.WebGLRenderer({ antialias: !touch, powerPreference: 'high-performance' });
-        this.resolution = new AdaptiveResolution(this.renderer, Math.min(globalThis.devicePixelRatio || 1, touch ? TOUCH_PIXEL_RATIO : DESKTOP_PIXEL_RATIO), () => this.lookSwitch.tooSlow());
+        this.resolution = new AdaptiveResolution(this.renderer, Math.min(globalThis.devicePixelRatio || 1, touch ? TOUCH_PIXEL_RATIO : DESKTOP_PIXEL_RATIO), () => this.lookSwitch.tooSlow(), () => !this.look?.rich);
         setupRenderer(this.renderer, { shadows: !touch });
         this.renderer.domElement.className = 'watch-canvas';
         container.appendChild(this.renderer.domElement);

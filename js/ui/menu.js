@@ -7,7 +7,7 @@ import { isTelevision } from '../looks/preference.js';
 import { flagFor } from './countryFlag.js';
 import { LayoutSwitch } from './LayoutSwitch.js';
 import { TvMenu, readTvLayout, saveTvLayout, wantsTvLayout } from './tvMenu.js';
-import { joinPathFor, prefersJoinFirst, roundPath } from './landing.js';
+import { joinPathFor, prefersJoinFirst, roundPath, watchPathFor } from './landing.js';
 
 const GENERATED = Object.freeze({
     id: null,
@@ -50,12 +50,16 @@ function bindHome() {
     byId('landing-solo').addEventListener('click', () => { window.location.hash = 'solo'; });
     byId('landing-host').addEventListener('click', () => { window.location.hash = 'host'; });
     byId('menu-back').addEventListener('click', () => { window.location.hash = ''; });
-    byId('landing-join').addEventListener('submit', event => {
-        event.preventDefault();
-        const path = joinPathFor(byId('landing-code').value);
+    const enter = (pathFor) => {
+        const path = pathFor(byId('landing-code').value);
         if (path) window.location.assign(path);
         else byId('landing-error').textContent = 'Room codes are four letters.';
+    };
+    byId('landing-join').addEventListener('submit', event => {
+        event.preventDefault();
+        enter(joinPathFor);
     });
+    byId('landing-watch').addEventListener('click', () => enter(watchPathFor));
 }
 
 const TV_FLIP_PAUSE_MS = 350; // Flipping past courses need not draw each one

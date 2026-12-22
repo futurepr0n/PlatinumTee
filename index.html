@@ -27,10 +27,11 @@
                 <button id="landing-solo" class="landing-option primary" type="button"><strong>Play solo</strong><span>Mouse, trackpad or keyboard</span></button>
                 <button id="landing-host" class="landing-option" type="button"><strong>Host a game</strong><span>Up to 4 players join by phone</span></button>
                 <form id="landing-join" class="landing-option">
-                    <label for="landing-code"><strong>Join a game</strong><span>Enter the code on the host's screen</span></label>
+                    <label for="landing-code"><strong>Join a game</strong><span>Join to play, or Watch to show it on this screen</span></label>
                     <div class="landing-code-row">
                         <input id="landing-code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" required>
-                        <button type="submit">Join</button>
+                        <button id="landing-play" type="submit" title="Play with this device">Join</button>
+                        <button id="landing-watch" type="button" title="Show the game on this screen">Watch</button>
                     </div>
                     <p id="landing-error" role="alert"></p>
                 </form>

@@ -112,23 +112,29 @@ export class TvMenu {
     /** What the arrows move between on the screen in view */
     stops() {
         if (this.isChoosing) return [this.layout.current, ...this.rows.filter(row => row.isShown()).map(row => row.element), this.start];
-        return [this.layout.current, byId('landing-host'), byId('landing-solo')];
+        return [this.layout.current, byId('landing-solo'), byId('landing-host'), byId('landing-code'), byId('landing-watch')];
     }
 
     focusFirst() {
-        if (this.isOn) this.stops()[1].focus();
+        if (this.isOn) (this.isChoosing ? this.stops()[1] : byId('landing-host')).focus();
     }
 
     key(event, onBack) {
-        if (!this.isOn || event.target.matches?.('input')) return;
+        if (!this.isOn) return;
+        const isTyping = event.target.matches?.('input');
+        if (isTyping && !['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key)) return;
         const stops = this.stops();
-        const active = document.activeElement;
+        const play = byId('landing-play'), watch = byId('landing-watch');
+        const active = document.activeElement === play ? watch : document.activeElement; // Side by side, so one stop
         const row = this.rows.find(each => each.element.contains(active)); // A mouse may have left an arrow button focused
         const index = stops.indexOf(row ? row.element : active);
         if (active === this.layout.current && ['ArrowLeft', 'ArrowRight', 'Enter'].includes(event.key)) return; // It answers these itself
         const isBack = BACK_KEYS.has(event.key) || BACK_CODES.has(event.keyCode);
         if (event.key === 'ArrowDown') stops[index < 0 ? 1 : Math.min(stops.length - 1, index + 1)].focus();
         else if (event.key === 'ArrowUp') stops[Math.max(0, index - 1)].focus();
+        else if (event.key === 'Enter' && isTyping) watch.focus(); // Then OK watches, and Left offers Join
+        else if (active === watch && event.key === 'ArrowLeft') play.focus();
+        else if (active === watch && event.key === 'ArrowRight') watch.focus();
         else if (event.key === 'ArrowLeft' && this.isChoosing) this.flip(row ?? this.course, -1);
         else if (event.key === 'ArrowRight' && this.isChoosing) this.flip(row ?? this.course, 1);
         else if (event.key === 'Enter' && event.repeat) { /* One long press is one choice */ }

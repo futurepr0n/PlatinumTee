@@ -132,3 +132,4 @@ body.menu-open > :not(#menu):not(#loading) { display: none; }
 #tv-select { display: none; }
 .course-flag { display: inline-block; width: 1.5em; height: 1em; margin-right: 0.5em; vertical-align: -0.12em; border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
 .course-flag svg { display: block; width: 100%; height: 100%; }
+@media (min-width: 761px) { #menu:not(.choosing) .look-switch { left: auto !important; right: 16px; bottom: 44px !important; } } /* Clear of the join box */
