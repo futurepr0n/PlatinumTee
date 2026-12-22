@@ -90,8 +90,14 @@ export class LobbyPanel {
             return item;
         }));
 
+        const wasHidden = [this.startButton.hidden, this.nextButton.hidden];
         this.startButton.hidden = phase !== 'lobby';
         this.nextButton.hidden = phase !== 'hole-complete';
+        if (document.body?.classList?.contains('tv')) { // A remote's OK button should reach them at once
+            if (!this.startButton.hidden && (wasHidden[0] || !this.hasFocused)) this.startButton.focus();
+            if (!this.nextButton.hidden && wasHidden[1]) this.nextButton.focus();
+            this.hasFocused = true;
+        }
         this.el.classList.toggle('compact', phase === 'aiming' || phase === 'in-flight');
     }
 

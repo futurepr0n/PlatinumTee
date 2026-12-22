@@ -7,6 +7,7 @@ import { InputModePicker } from './inputModes.js';
 import { WatchMount } from '../watch/WatchMount.js';
 import { createMotionUi } from './motionUi.js';
 import { ClubPicker } from './ClubPicker.js';
+import { AimPicker } from './AimPicker.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const ERROR_TEXT = {
@@ -86,34 +87,49 @@ function safeStorage() {
 
 let typedToJoin = false;
 const storage = safeStorage();
-const classicMeter = new ClassicMeter({ onShot: intent => client.sendShot(intent, 'classic') });
+const classicMeter = new ClassicMeter({ onShot: intent => client.sendShot(aimPicker.apply(intent), 'classic') });
 const trackball = new TrackballPad(els.pad, {
     canStart: () => swipeActive() && client.isMyTurn(),
-    onShot: intent => client.sendShot(intent, 'trackball'),
+    onShot: intent => client.sendShot(aimPicker.apply(intent), 'trackball'),
     onClub: step => document.getElementById(step < 0 ? 'club-longer' : 'club-shorter').click()
 });
 const picker = new InputModePicker({
     storage,
-    caps: { secureContext: window.isSecureContext, motionVerified: false, motionEnabled: false },
+    caps: {
+        secureContext: window.isSecureContext,
+        motionSupported: 'DeviceMotionEvent' in window || 'DeviceOrientationEvent' in window || 'Gyroscope' in window
+    },
     surfaces: {
         classic: classicMeter,
         trackball: { cancel: () => trackball.cancel() }
     },
     onModeChange: (mode) => {
         client.setMode(mode);
+        if (mode.startsWith('motion')) aimPicker.set(0); // Motion has its own aim
+        motionUi.modeChosen(mode);
         render(client.state);
     }
 });
 const client = new ControllerClient({ storage, onChange: render, mode: picker.mode });
-let clubPicker = null; // The meter view draws once before the picker exists
+let clubPicker = null; // The meter view draws once before the pickers exist
+let aimPicker = null;
 const classicView = new ClassicMeterView({ root: els.classic, meter: classicMeter, canStart: () => client.isMyTurn(),
-    onPhase: () => clubPicker?.render(client.state)
+    onPhase: () => {
+        clubPicker?.render(client.state);
+        renderAim();
+    }
 });
 const motionUi = createMotionUi({ storage, client, picker, watch: () => watchView, rerender: () => render(client.state) });
 clubPicker = new ClubPicker({
     root: document.getElementById('club-picker'),
     client,
     locked: () => motionUi.play.armed() || Boolean(motionUi.play.aiming) || classicMeter.phase !== 'idle'
+});
+aimPicker = new AimPicker({
+    root: document.getElementById('aim-picker'),
+    client,
+    locked: () => classicMeter.phase !== 'idle',
+    onChange: renderAim
 });
 els.room.value = new URLSearchParams(window.location.search).get('room') ?? '';
 
@@ -172,6 +188,7 @@ function render(state) {
     els.classic.hidden = picker.mode !== 'classic';
     classicView.draw();
     clubPicker.render(state);
+    renderAim();
 
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());
@@ -183,13 +200,17 @@ function render(state) {
     }));
 }
 
+function renderAim() {
+    aimPicker?.render(client.state, picker.mode === 'classic' || swipeActive());
+}
+
 // Trackball, or a motion player who chose "Swipe this shot" for the current turn.
 function swipeActive() {
     return picker.mode === 'trackball' || motionUi.swiping();
 }
 
 function renderPicker() {
-    els.picker.replaceChildren(...picker.modes().filter(mode => !mode.hidden).map((mode) => {
+    els.picker.replaceChildren(...picker.modes().map((mode) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = mode.label;

@@ -386,7 +386,6 @@ input {
 }
 
 #motion-surface[hidden],
-#motion-tools[hidden],
 #motion-reason:empty { display: none; }
 
 #motion-label {
@@ -467,12 +466,15 @@ input {
     margin: 4px 0;
 }
 
-#motion-beta-label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 8px 0;
-}
+#motion-panel[hidden] { display: none; }
+#motion-sensor-status:empty { display: none; }
+#motion-enable.needed { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 700; }
+
+.aim-picker { display: flex; align-items: stretch; gap: 8px; margin: 8px 0; }
+.aim-picker[hidden] { display: none; }
+.aim-picker button { width: 64px; min-height: 48px; font-size: 1.2rem; border-radius: 10px; border: 1px solid #7db4ea; background: #1f5f9f; color: #fff; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.aim-picker button:disabled { opacity: 0.35; }
+.aim-picker output { flex: 1; align-self: center; text-align: center; font-weight: 700; }
 
 #club-picker {
     display: flex;
@@ -503,10 +505,14 @@ input {
 }
 
 /* The dial has to fit on screen with A, B and C in reach, since swiping on it cannot scroll the page */
-.trackball-play #watch-root { height: 24vh; min-height: 130px; margin: 4px 0; }
+.trackball-play #watch-root { height: 20vh; min-height: 110px; margin: 4px 0; }
 .trackball-play #watch-full-link { display: none; }
 .trackball-play #input-picker { margin: 4px 0; }
 .trackball-play #input-picker button { padding: 7px; }
 .trackball-play #turn-status { margin: 4px 0; font-size: 1.05rem; }
 .trackball-play #club-picker { margin: 4px 0; }
 .trackball-play #club-picker button { display: none; } /* The dial has its own */
+.trackball-play .aim-picker { margin: 4px 0; }
+.trackball-play .aim-picker button { min-height: 40px; }
+.trackball-play #watch-root .look-switch { display: none; } /* No room for it beside the dial */
+.chip-row[hidden] { display: none; }

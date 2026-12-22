@@ -1,7 +1,6 @@
-// motionUi.js - Motion on the controller: the opt-in beta switch, sensor access,
-// the Calibration screen listing all six profiles, the calibration dialog, the
-// turn-time prompt for a swing kind without a profile, and the live motion surface.
-// Only MotionPlay sends, and only on the player's own turn.
+// motionUi.js - Motion on the controller: motion access and calibration when a motion mode is
+// chosen, the Calibration screen, the turn-time prompt for a swing kind without a profile,
+// and the live motion surface. Only MotionPlay sends, and only on the player's own turn.
 
 import Motion from '../motion/Motion.js';
 import { createSensors } from '../motion/sensors.js';
@@ -9,31 +8,11 @@ import { createHold } from '../motion/hold.js';
 import { createProfileStore, profilePrompt, KIND_LABELS, SCHEME_LABELS } from './calibration.js';
 import { createCalibrationDialog } from './calibrationDialog.js';
 import { MotionPlay, directionText } from './motionPlay.js';
+import { MotionSetup } from './MotionSetup.js';
+import { MOTION_MODES } from './inputModes.js';
 
-const SENSOR_TEXT = {
-    'insecure-context': 'Motion needs the secure (https) site.',
-    unsupported: 'This browser has no motion sensors.',
-    'permission-denied': 'Motion access was denied. Allow it in the browser settings, then retry.',
-    'permission-error': 'Motion access could not be requested. Retry.',
-    'no-data': 'No motion readings on this device.',
-    'all-null': 'This device reports empty motion readings.',
-    frozen: 'Motion readings are frozen. Move the phone and retry.',
-    hidden: 'Motion paused while the page was hidden. Tap Enable motion.',
-    stopped: 'Motion stopped.'
-};
 const AIM_REFRESH_MS = 50;
 const STATUS_TEXT = { calibrated: '✓ Calibrated', defaults: 'Defaults', missing: 'Missing' };
-export const BETA_KEY = 'platinumtee.motion.beta';
-const MOTION_MODES = { 'motion-arcade': 'arcade', 'motion-pro': 'pro' };
-
-function readBeta(storage) {
-    try {
-        return storage?.getItem(BETA_KEY) === '1';
-    } catch {
-        return false;
-    }
-}
-
 export function screenAngle() {
     return globalThis.screen?.orientation?.angle ?? globalThis.orientation ?? 0;
 }
@@ -54,9 +33,8 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
         promptCalibrate: byId('prompt-calibrate'),
         promptDefaults: byId('prompt-defaults'),
         promptSwipe: byId('prompt-swipe'),
-        beta: byId('motion-beta'),
+        panel: byId('motion-panel'),
         reason: byId('motion-reason'),
-        tools: byId('motion-tools'),
         surface: byId('motion-surface'),
         label: byId('motion-label'),
         aimRow: byId('aim-row'),
@@ -72,12 +50,35 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
     const store = createProfileStore({ storage });
     const sensors = createSensors();
     const sampleListeners = new Set();
-    let verified = false, starting = false, swipeTurnId = null, prompt = null, beta = readBeta(storage);
-    const preferredMode = picker.readStored();
-    let sensorText = 'Motion is off. Tap Enable motion to check this device.';
+    let swipeTurnId = null, prompt = null, plainMode = 'trackball', note = '', hasTriedQuietly = false;
+    const scheme = () => MOTION_MODES[picker.mode] ?? null;
+    const isPlayer = () => client.state.status === 'joined' && client.state.role === 'player';
 
     const ctx = () => ({ source: sensors.source() || store.lastSource() || 'devicemotion', hand: store.hand(), angle: screenAngle() });
-    const dialog = createCalibrationDialog({ store, sensors, angle: screenAngle, onSaved: () => rerender(), doc });
+    const dialog = createCalibrationDialog({
+        store,
+        sensors,
+        angle: screenAngle,
+        onSaved: () => rerender(),
+        onClosed: (isDone) => {
+            setup.calibrated(isDone);
+            rerender();
+        },
+        doc
+    });
+    const setup = new MotionSetup({
+        start: startSensors,
+        scheme,
+        isMissing: (scheme, kind) => store.status({ ...ctx(), scheme, kind }) === 'missing',
+        kindNow: () => client.state.update?.swingKind ?? null,
+        canCalibrate: () => isPlayer() && !dialog.active() && !swiping() && !play.armed(),
+        calibrate: (target, place) => dialog.open(target, place),
+        giveUp: (reason) => {
+            picker.select(plainMode);
+            note = `${reason} Switched back.`;
+        },
+        onChange: () => rerender()
+    });
 
     // A saved profile for this grip, or Arcade defaults the player accepted
     // (with the grip's shared twist and bias when another kind has them).
@@ -115,52 +116,41 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
         for (const listener of sampleListeners) listener(key, sample);
     }
 
-    function syncCaps() {
-        picker.caps = {
-            ...picker.caps,
-            motionEnabled: beta,
-            motionVerified: verified,
-            kind: client.state.update?.swingKind ?? null,
-            allowDefaults: true,
-            hasProfile: (scheme, kind) => store.status({ ...ctx(), scheme, kind }) === 'calibrated'
-        };
-    }
-
-    // Must run straight from a click: iOS asks for motion access synchronously.
-    function enable() {
-        if (starting) return;
-        starting = true;
+    async function startSensors() {
         const pending = sensors.start(onSample, {
             onEnd: (reason) => {
-                verified = false;
                 cancelPlay('Motion stopped');
-                sensorText = SENSOR_TEXT[reason] ?? 'Motion stopped.';
+                setup.lost(reason);
                 dialog.close();
                 rerender();
             }
         });
-        sensorText = 'Checking motion readings. Move the phone gently…';
-        rerender();
-        pending.then((result) => {
-            starting = false;
-            verified = result.ok;
-            const source = sensors.source() || result.source;
-            if (result.ok && source) store.setLastSource(source);
-            sensorText = result.ok ? `Motion ready${source ? ` · ${source}` : ''}` : SENSOR_TEXT[result.reason] ?? 'Motion is unavailable.';
-            syncCaps();
-            if (result.ok && MOTION_MODES[preferredMode] && picker.mode !== preferredMode) picker.select(preferredMode);
-            rerender();
-        });
+        const result = await pending;
+        const source = sensors.source() || result.source;
+        if (result.ok && source) store.setLastSource(source);
+        return result;
+    }
+
+    // Where access was already given, or never has to be asked for, motion starts without a tap.
+    function startQuietly() {
+        if (!doc.hidden && scheme() && isPlayer() && setup.status === 'off' && !setup.isDenied) setup.enable({ quiet: true });
     }
 
     function swiping() {
         return swipeTurnId !== null && swipeTurnId === client.state.update?.turnId;
     }
 
+    /** Call when the player picks a way to swing */
+    function modeChosen(mode) {
+        if (!MOTION_MODES[mode]) plainMode = mode;
+        note = '';
+        setup.choose();
+    }
+
     function renderList() {
         const here = ctx();
-        els.context.textContent = `${here.hand === 'left' ? 'Left' : 'Right'}-handed grip · ${here.source} · ${here.angle}°`;
-        els.list.replaceChildren(...store.list(here).map((row) => {
+        els.context.textContent = `${here.hand === 'left' ? 'Left' : 'Right'}-handed grip`;
+        els.list.replaceChildren(...store.list(here).filter(row => row.scheme === scheme()).map((row) => {
             const item = doc.createElement('li');
             const label = doc.createElement('span');
             label.textContent = row.label;
@@ -187,14 +177,14 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
     function render(state) {
         const turnId = state.update?.turnId ?? null;
         if (swipeTurnId !== null && swipeTurnId !== turnId) swipeTurnId = null;
-        syncCaps();
-        els.sensorStatus.textContent = sensorText;
-        els.enable.textContent = verified ? 'Motion ready' : 'Enable motion';
-        els.enable.disabled = verified || starting;
-        els.open.setAttribute('aria-expanded', String(!els.screen.hidden));
-        if (!els.screen.hidden) renderList();
+        if (scheme() && isPlayer() && !hasTriedQuietly) {
+            hasTriedQuietly = true;
+            startQuietly();
+        }
+        setup.guide();
+        renderPanel();
 
-        prompt = client.isMyTurn() && !dialog.active() && !swiping()
+        prompt = setup.isReady && client.isMyTurn() && !dialog.active() && !swiping()
             ? profilePrompt({ mode: picker.mode, kind: state.update?.swingKind, store, ctx: ctx() })
             : null;
         els.prompt.hidden = !prompt;
@@ -202,36 +192,40 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
             els.promptText.textContent = `No ${KIND_LABELS[prompt.kind]} profile for ${SCHEME_LABELS[prompt.scheme]} yet. Your turn waits.`;
             els.promptDefaults.hidden = !prompt.options.includes('defaults');
         }
-        renderBeta();
         renderSurface(state);
     }
 
-    function renderBeta() {
-        els.beta.checked = beta;
-        els.tools.hidden = !beta;
-        els.sensorStatus.hidden = !beta;
-        if (!beta) els.screen.hidden = true;
-        const blocked = picker.modes().find(mode => MOTION_MODES[mode.id] && !mode.hidden && !mode.available);
-        els.reason.textContent = beta && blocked ? `${blocked.label}: ${blocked.reason}` : '';
+    function renderPanel() {
+        const isMotion = Boolean(scheme()), isBusy = setup.status === 'checking';
+        els.panel.hidden = !isMotion;
+        els.enable.textContent = isBusy ? 'Checking…' : setup.isReady ? 'Motion ready ✓' : 'Enable motion';
+        els.enable.disabled = isBusy || play.armed() || Boolean(play.aiming);
+        els.enable.classList.toggle('needed', !setup.isReady);
+        els.sensorStatus.textContent = setup.isReady ? '' : setup.message;
+        if (!isMotion) els.screen.hidden = true;
+        els.open.disabled = play.armed() || Boolean(play.aiming);
+        els.open.setAttribute('aria-expanded', String(!els.screen.hidden));
+        if (!els.screen.hidden) renderList();
+        els.reason.textContent = note || picker.modes().find(mode => MOTION_MODES[mode.id] && !mode.available)?.reason || '';
     }
 
     function renderSurface(state) {
         play.sync();
-        const scheme = MOTION_MODES[picker.mode];
-        els.surface.hidden = !scheme || swiping();
+        const isPro = scheme() === 'pro';
+        els.surface.hidden = !scheme() || !setup.isReady || swiping();
         if (els.surface.hidden) return;
-        store.setScheme(scheme);
+        store.setScheme(scheme());
         const kind = state.update?.swingKind ?? null;
-        els.label.textContent = kind ? `${KIND_LABELS[kind]} · ${SCHEME_LABELS[scheme]}` : SCHEME_LABELS[scheme];
-        els.aimRow.hidden = scheme === 'pro';
-        els.aim.hidden = scheme === 'pro';
+        els.label.textContent = kind ? `${KIND_LABELS[kind]} · ${SCHEME_LABELS[scheme()]}` : SCHEME_LABELS[scheme()];
+        els.aimRow.hidden = isPro;
+        els.aim.hidden = isPro;
         els.aimValue.textContent = `Aim: ${directionText(play.aim)}`;
         els.aim.classList.toggle('active', Boolean(play.aiming));
         els.aim.textContent = play.aiming ? 'TURN TO AIM' : 'HOLD TO AIM';
         els.aim.disabled = !play.aiming && (play.armed() || Boolean(prompt) || !(play.practice || client.isMyTurn()));
         els.aimReset.disabled = play.armed() || Boolean(play.aiming) || play.aim === 0;
-        const tap = play.tap && scheme === 'arcade';
-        els.tap.hidden = scheme === 'pro';
+        const tap = play.tap && !isPro;
+        els.tap.hidden = isPro;
         els.tap.textContent = play.tap ? 'Tap once' : 'Hold';
         els.tap.setAttribute('aria-pressed', String(play.tap));
         els.tap.disabled = els.practice.disabled = play.armed() || Boolean(play.aiming);
@@ -240,23 +234,11 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
         els.swing.classList.toggle('active', play.armed());
         els.swing.disabled = !play.armed() && (Boolean(prompt) || !(play.practice || client.isMyTurn()));
         els.swing.textContent = play.armed() ? (tap ? 'CANCEL' : play.phase === 'aim' ? 'AIM · SWING' : 'SWING')
-            : scheme === 'pro' ? 'HOLD' : tap ? 'TAP TO ARM' : 'HOLD & SWING';
+            : isPro ? 'HOLD' : tap ? 'TAP TO ARM' : 'HOLD & SWING';
         els.power.style.width = `${Math.round((1 - Math.max(0, Math.min(1, play.power))) * 100)}%`;
         els.feedback.textContent = play.message;
     }
 
-    els.beta.addEventListener('change', () => {
-        beta = els.beta.checked;
-        try {
-            if (beta) storage?.setItem(BETA_KEY, '1');
-            else storage?.removeItem(BETA_KEY);
-        } catch {
-            // Kept for this tab only.
-        }
-        if (!beta && MOTION_MODES[picker.mode]) picker.select('trackball');
-        syncCaps();
-        rerender();
-    });
     hold.bind(els.swing, () => play.press(), () => play.release());
     hold.bind(els.aim, () => play.startAim(), () => play.endAim());
     els.aimReset.addEventListener('click', () => play.resetAim());
@@ -275,7 +257,8 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
     setInterval(() => play.moveAim(), AIM_REFRESH_MS);
     globalThis.addEventListener?.('orientationchange', () => cancelPlay('Screen rotated'));
     globalThis.addEventListener?.('pagehide', () => cancelPlay('Page closed'));
-    els.enable.addEventListener('click', enable);
+    els.enable.addEventListener('click', () => setup.enable());
+    doc.addEventListener('click', () => isPlayer() && setup.tapped());
     els.open.addEventListener('click', () => {
         els.screen.hidden = !els.screen.hidden;
         rerender();
@@ -295,7 +278,7 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
         rerender();
     });
     doc.addEventListener('visibilitychange', () => {
-        if (!doc.hidden) return;
+        if (!doc.hidden) return startQuietly();
         dialog.close();
         cancelPlay('Page hidden');
     });
@@ -306,8 +289,9 @@ export function createMotionUi({ storage, client, picker, rerender, watch = () =
         sensors,
         dialog,
         ctx,
+        setup,
         swiping,
-        verified: () => verified,
+        modeChosen,
         showsPrompt: () => Boolean(prompt),
         play,
         onSample: listener => sampleListeners.add(listener)

@@ -14,6 +14,7 @@ import { GameButtons } from './js/ui/GameButtons.js';
 import { TemporaryMessage } from './js/ui/TemporaryMessage.js';
 import { ControlModeSwitcher } from './js/ui/ControlModeSwitcher.js';
 import { TrackballControl } from './js/ui/TrackballControl.js';
+import { AimControl } from './js/ui/AimControl.js';
 
 
 
@@ -33,6 +34,7 @@ let gameButtons;
 let temporaryMessage;
 let controlModeSwitcher;
 let trackballControl;
+let aimControl;
 
 /**
  * Initialize the UI module
@@ -60,6 +62,7 @@ function initUI() {
 
     temporaryMessage = new TemporaryMessage(); // No init() needed for this component
     trackballControl = new TrackballControl('trackball-control');
+    aimControl = new AimControl('classic-aim', 'trackball-aim');
 }
 
 
@@ -133,6 +136,7 @@ function showAimingUI(info) {
     gameInfo.updateClubInfo(info.currentClub, info.distanceToHole);
     
     // Update status text
+    aimControl.show(info.direction);
     gameInfo.updateStatusText(`Direction: ${info.direction}°`); // Club info is handled by updateClubInfo
 }
 
@@ -229,5 +233,6 @@ export {
     clubSelection, // Export the clubSelection instance
     gameButtons, // Export the gameButtons instance
     controlModeSwitcher, // Export the controlModeSwitcher instance
-    trackballControl // Export the trackballControl instance
+    trackballControl, // Export the trackballControl instance
+    aimControl
 };

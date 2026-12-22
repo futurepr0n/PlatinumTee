@@ -120,3 +120,5 @@ body.menu-open > :not(#menu):not(#loading) { display: none; }
     #menu #hole-browser { position: static; margin: 0 20px 64px; }
     .hole-facts { justify-content: space-between; }
 }
+#tv-toggle { margin-left: auto; }
+#tv-select { display: none; }

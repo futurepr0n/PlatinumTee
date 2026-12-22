@@ -17,6 +17,7 @@ import { LobbyPanel } from './ui/LobbyPanel.js';
 import { BallEffects } from './effects/BallEffects.js';
 import { RoundConditions } from './weather/RoundConditions.js';
 import { conditionsFrom } from './weather/conditions.js';
+import { GameSound } from './audio/GameSound.js';
 import logger from './utils/logger.js'; // Import logger
 
 const LIE_NAMES = {
@@ -26,6 +27,14 @@ const LIE_NAMES = {
     bunker: 'In the bunker.',
     water: 'In the water.'
 };
+
+function safeStorage() {
+    try {
+        return window.localStorage;
+    } catch {
+        return null; // Blocked storage
+    }
+}
 
 export class GameManager {
     /**
@@ -66,6 +75,9 @@ export class GameManager {
         this.effects = new BallEffects(this.scene, { heightAt: Course.getTerrainHeightAt, waterLevelAt: Course.getWaterLevelAt });
         UI.initUI();
         
+        this.sound = new GameSound({ bus: eventBus, storage: safeStorage() });
+        this.sound.attach(document.body);
+
         // Initialize game state after creating game objects
         GameState.initGameState(this.scene, this.ball, this.directionArrow);
         
@@ -127,6 +139,7 @@ export class GameManager {
         });
 
         eventBus.on('directionUpdated', (data) => {
+            UI.aimControl.show(data.direction);
             UI.gameInfo.updateStatusText(`Direction: ${data.direction}°`);
         });
 

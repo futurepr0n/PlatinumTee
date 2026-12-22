@@ -3,6 +3,8 @@ import { loadCourses, loadCourseMap, loadHole } from '../courses/courseStore.js'
 import { drawCourseMap } from './courseMap.js';
 import { conditionsFrom, conditionsOnHole, describeReading } from '../weather/conditions.js';
 import { loadWeather } from '../weather/liveWeather.js';
+import { isTelevision } from '../looks/preference.js';
+import { TvMenu, readTvLayout, saveTvLayout, wantsTvLayout } from './tvMenu.js';
 import { joinPathFor, prefersJoinFirst, roundPath } from './landing.js';
 
 const GENERATED = Object.freeze({
@@ -20,6 +22,7 @@ export async function showMenu() {
     menu.hidden = false;
     menu.classList.toggle('join-first', prefersJoinFirst(window.matchMedia?.bind(window)));
 
+    bindTv(state);
     bindHome();
     bindCourses(state);
     bindConditions(state);
@@ -53,6 +56,22 @@ function bindHome() {
     });
 }
 
+const TV_FLIP_PAUSE_MS = 350; // Flipping past courses need not draw each one
+
+function bindTv(state) {
+    state.tv = new TvMenu(byId('tv-select'), { onBack: () => { window.location.hash = ''; } });
+    const toggle = byId('tv-toggle');
+    const show = (isOn) => {
+        state.tv.show(isOn);
+        toggle.textContent = isOn ? 'Standard layout' : 'TV layout';
+    };
+    toggle.addEventListener('click', () => {
+        saveTvLayout(!state.tv.isOn);
+        show(!state.tv.isOn);
+    });
+    show(wantsTvLayout(window.location.search, readTvLayout(), isTelevision()));
+}
+
 function showScreen(state) {
     const mode = window.location.hash.slice(1);
     state.mode = mode === 'solo' || mode === 'host' ? mode : null;
@@ -63,6 +82,8 @@ function showScreen(state) {
     byId('menu-back').hidden = !choosing;
     byId('menu').classList.toggle('choosing', choosing);
     byId('course-start').textContent = state.mode === 'host' ? 'Open the room' : 'Start round';
+    state.tv.refresh();
+    state.tv.focusFirst();
 }
 
 function bindCourses(state) {
@@ -71,6 +92,7 @@ function bindCourses(state) {
     lengths.forEach(button => button.addEventListener('click', () => {
         state.holes = Number(button.dataset.holes);
         showLength();
+        state.tv.refresh();
     }));
     showLength();
     byId('course-start').addEventListener('click', () => {
@@ -124,6 +146,7 @@ function showConditions(state, note = '') {
     byId('conditions-custom').hidden = mode !== 'custom';
     byId('conditions-note').textContent = !hasPlace && mode === 'live' ? 'Open Country is not a real place, so it plays in classic conditions.' : note;
     byId('menu-weather').hidden = !state.reading;
+    state.tv.refresh();
 }
 
 async function findWeather(state) {
@@ -161,7 +184,7 @@ function courseCard(state, course) {
     const map = document.createElement('span');
     map.className = 'course-map';
     if (course.id) {
-        loadCourseMap(course.id).then(data => map.appendChild(drawCourseMap(data)))
+        loadCourseMap(course.id).then(data => map.appendChild(drawCourseMap(data))).then(() => state.tv.refresh())
             .catch(error => console.warn('No course map', error));
     }
     const text = document.createElement('span');
@@ -192,6 +215,7 @@ function select(state, course) {
     byId('hole-browser').hidden = state.mode === null || !course.id;
     byId('menu-credit').hidden = !course.id;
     byId('menu-survey').textContent = course.credit ?? '';
+    state.tv.refresh();
     const weather = findWeather(state).then(() => {
         if (state.reading && state.isShown) state.stage?.changeWeather(conditionsNow(state));
     });
@@ -212,6 +236,8 @@ async function showHole(state) {
         byId('hole-label').textContent = `Hole ${hole} · Par ${par} · ${yards} yds`;
     }
     if (!state.stage) return;
+    if (state.tv.isOn && state.isShown) await new Promise(resolve => setTimeout(resolve, TV_FLIP_PAUSE_MS));
+    if (request !== state.request) return;
     try {
         const model = selected.id ? await loadHole(selected.id, hole) : null;
         if (request !== state.request) return; // A later choice wins

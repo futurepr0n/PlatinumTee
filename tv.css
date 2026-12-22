@@ -1,0 +1,55 @@
+/* TV layout: large type read from a sofa, everything on one screen, no scrolling */
+body.tv #menu { font-size: clamp(15px, 2.1vh, 40px); overflow: hidden; }
+body.tv #menu :focus-visible, body.tv #menu :focus { outline: 0.22em solid var(--lime); outline-offset: 0.15em; }
+body.tv .menu-top { padding: 3vh 4vw 1vh; }
+body.tv #landing-join, body.tv .hole-hint { display: none; }
+body.tv .menu-home { width: 46vw; }
+body.tv .menu-home h1 { font-size: 10vh; }
+body.tv #menu .landing-option { padding: 2.4vh 2vw; }
+body.tv .landing-option strong { font-size: 3.6vh; }
+body.tv .landing-option span, body.tv .menu-lead { font-size: 2.4vh; }
+
+body.tv #course-select { display: block; width: 50vw; max-height: none; margin: 0 0 0 4vw; padding: 0; }
+body.tv #course-select[hidden] { display: none; }
+body.tv #course-select > :not(#tv-select) { display: none; }
+body.tv #tv-select { display: grid; gap: 1.1vh; }
+body.tv #menu #hole-browser { right: 4vw; }
+
+.tv-row { display: grid; grid-template-columns: 9em 3.2em 1fr 3.2em; align-items: center; padding: 0.35em 0.6em 0.35em 1.2em; border: 1px solid var(--edge); border-radius: 0.8em; background: var(--panel); }
+.tv-row:focus { background: rgba(38, 66, 46, 0.94); }
+.tv-label { font-size: 1.15em; color: var(--soft); }
+.tv-value { font-size: 1.4em; font-weight: 700; text-align: center; }
+#menu .tv-arrow { width: 2.6em; height: 2.4em; padding: 0; border-radius: 0.6em; background: rgba(244, 246, 239, 0.14); font-size: 1.1em; }
+#menu .tv-arrow:hover { background: rgba(244, 246, 239, 0.32); }
+
+.tv-course { grid-template-columns: 3.2em 1fr 3.2em; gap: 0.8em; padding: 0.9em; }
+#menu .tv-course .tv-arrow { height: 7em; }
+.tv-card { position: relative; display: grid; grid-template-columns: 34% 1fr; gap: 1.4em; align-items: center; min-height: 27vh; }
+.tv-card .course-map { height: 25vh; }
+.tv-card .course-map svg { height: 25vh; }
+.tv-card .course-text strong { font-size: 2.5em; line-height: 1.1; }
+.tv-card .course-text small { font-size: 1.2em; }
+.tv-card .course-text em { font-size: 1.25em; }
+.tv-count { position: absolute; right: 0; top: 0; font-size: 1em; color: var(--soft); font-variant-numeric: tabular-nums; }
+.tv-note { margin: 0 0.4em; font-size: 1.1em; color: var(--soft); }
+.tv-note:empty { display: none; }
+#menu .tv-start { font-size: 1.6em; padding: 0.6em; }
+.tv-hint { margin: 0; text-align: center; font-size: 1.05em; color: var(--soft); white-space: pre; }
+
+/* Custom weather adds four rows, so everything else gives way */
+#tv-select.full { gap: 0.8vh; }
+#tv-select.full .tv-row:not(.tv-course) { padding-block: 0.1em; }
+#tv-select.full .tv-card { min-height: 17vh; }
+#tv-select.full .course-map, #tv-select.full .course-map svg { height: 17vh; min-height: 0; }
+#menu #tv-select.full .tv-course .tv-arrow { height: 5em; }
+#menu #tv-select.full .tv-start { padding: 0.35em; font-size: 1.4em; }
+
+body.tv #menu .look-switch { top: 3vh; right: 4vw; bottom: auto !important; left: auto !important; }
+body.tv #tv-toggle { margin-left: 0; }
+body.tv #menu #menu-credit { right: 4vw; max-width: 38vw; text-align: right; }
+
+/* The host screen during a round */
+body.tv #lobby-panel { font-size: 2.2vh; }
+body.tv #lobby-panel .lobby-qr { width: 30vh; height: 30vh; }
+body.tv #lobby-panel button { padding: 1.4vh 2vw; font-size: 2.6vh; }
+body.tv #lobby-panel button:focus, body.tv .sound-switch:focus, body.tv .look-switch:focus { outline: 4px solid #fff; outline-offset: 3px; }

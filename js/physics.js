@@ -43,6 +43,10 @@ const DEFAULT_BOUNCE_BASE = 0.3;
 const CLUB_HEIGHT_BOUNCE_MULTIPLIER = 0.3;
 const POWER_BOUNCE_MULTIPLIER = 0.1;
 
+// Turf swallows most of a hard landing but little of a soft one
+const TURF_GIVE = 1.7;
+const TURF_KICK = 0.5; // Share of a slope's sideways push a bounce picks up; soft ground takes the rest
+
 const PUTTER_GROUND_FRICTION = 0.97;
 const SURFACES = Object.freeze({
     fairway: { friction: GROUND_FRICTION, bounce: 1 },
@@ -72,6 +76,9 @@ const FLAT = Object.freeze({ x: 0, y: 1, z: 0 });
 const PUTTER_MIN_POWER = 0.012;
 const PUTTER_POWER_MULTIPLIER = 0.46; // Full power rolls about 30 yards on a flat green
 const PUTTER_POWER_CURVE = 1.4; // Above 1 leaves more of the range for short putts
+
+// Forward speed of each club's full shot, set so its full distance on flat turf suits the club
+const CLUB_PACE = { driver: 1.118, wood3: 0.996, hybrid: 0.884, iron5: 0.766, iron7: 0.655, iron9: 0.543, pitchingWedge: 0.429, sandWedge: 0.322 };
 
 // Terrain settings
 let terrainHeightMap = null;
@@ -120,6 +127,7 @@ class BallPhysics {
         this.inWater = false;
         this.treeHit = null; // 'leaves' or 'trunk' once the shot has touched a tree
         this.windVelocity = { x: 0, z: 0 };
+        this.impact = null; // {surface, speed} of a landing in the latest frame
     }
 
     calculateInitialVelocity() {
@@ -150,22 +158,8 @@ class BallPhysics {
         // Calculate base power using a simpler, more linear relationship
         baseHorizontalPower = this.power * POWER_SCALE_HORIZONTAL_MULTIPLIER + POWER_SCALE_HORIZONTAL_OFFSET; // 0.1 to 0.9 range - always provides some power
         
-        // Club-specific scaling factors that are more linear and predictable
-        // Each club gets a constant multiplier based on its maximum distance capability
-        const clubDistanceFactors = {
-            driver: 1.0,
-            wood3: 0.9,
-            hybrid: 0.8,
-            iron5: 0.7,
-            iron7: 0.6,
-            iron9: 0.5,
-            pitchingWedge: 0.4,
-            sandWedge: 0.3,
-            putter: 0.1
-        };
-        
         // Get club factor with fallback
-        const clubFactor = clubDistanceFactors[this.club.name] || 0.5;
+        const clubFactor = CLUB_PACE[this.club.name] || 0.5;
         
         // Get base vertical power (club loft effect)
         verticalPower = (this.club.name === 'putter') ? 
@@ -201,6 +195,7 @@ class BallPhysics {
     }
 
     update(ball, terrain) {
+        this.impact = null;
         if (!this.isInFlight) return false;
 
         // Apply gravity
@@ -312,13 +307,19 @@ class BallPhysics {
                 frictionFactor = surface.friction * (1 - WET_FRICTION * (terrain?.wetness ?? 0));
             }
             
-            const slope = this.bounceOff(terrain?.getNormalAt?.(ball.position.x, ball.position.z) ?? FLAT, bounceFactor, frictionFactor);
+            const normal = terrain?.getNormalAt?.(ball.position.x, ball.position.z) ?? FLAT;
+            if (this.club.name !== 'putter') {
+                const impact = Math.max(0, -(this.velocity.x * normal.x + this.velocity.y * normal.y + this.velocity.z * normal.z));
+                bounceFactor /= 1 + TURF_GIVE * impact;
+                this.impact = { surface: terrain?.getSurfaceAt?.(ball.position.x, ball.position.z) ?? 'fairway', speed: impact };
+            }
+            const slope = this.bounceOff(normal, bounceFactor, frictionFactor);
             if (!this.hasLanded) {
                 this.hasLanded = true;
                 this.applyLandingSpin();
             }
             this.dampSidewaysVelocity();
-            const pull = this.club.name === 'putter' ? PUTTER_SLOPE_PULL : 1;
+            const pull = this.club.name === 'putter' ? PUTTER_SLOPE_PULL : TURF_KICK;
             this.applySlope({ x: slope.x * pull, z: slope.z * pull });
             
             // Track bounces to determine when to stop
@@ -455,4 +456,4 @@ class BallPhysics {
 }
 
 // Export the necessary functions and classes
-export { BallPhysics, YARDS_TO_UNITS, GRAVITY, AIR_RESISTANCE, GROUND_FRICTION, HOLE_RADIUS };
+export { BallPhysics, CLUB_PACE, YARDS_TO_UNITS, GRAVITY, AIR_RESISTANCE, GROUND_FRICTION, HOLE_RADIUS };

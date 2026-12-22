@@ -2,42 +2,23 @@ import { INPUT_MODE_IDS, INPUT_MODE_LABELS } from '../net/protocol.js';
 
 const STORAGE_KEY = 'platinumtee:inputMode';
 const DEFAULT_MODE = 'trackball';
-const MOTION_SCHEMES = { 'motion-arcade': 'arcade', 'motion-pro': 'pro' };
-const KIND_LABELS = { putt: 'Putting', iron: 'Iron', driver: 'Driver' };
+export const MOTION_MODES = Object.freeze({ 'motion-arcade': 'arcade', 'motion-pro': 'pro' });
 
-export function modeAvailability(id, {
-    secureContext = false,
-    motionVerified = false,
-    kind = null,
-    hasProfile = () => false,
-    allowDefaults = true
-} = {}) {
+/** Calibration and motion access are handled once a mode is chosen, so neither hides it */
+export function modeAvailability(id, { secureContext = false, motionSupported = true } = {}) {
     if (!INPUT_MODE_IDS.includes(id)) return { available: false, reason: 'Unknown input mode.' };
-
-    const scheme = MOTION_SCHEMES[id];
-    if (!scheme) return { available: true, reason: '' };
+    if (!MOTION_MODES[id]) return { available: true, reason: '' };
     if (!secureContext) return { available: false, reason: 'Motion needs the secure (https) site.' };
-    if (!motionVerified) return { available: false, reason: 'Motion readings are not verified on this device.' };
-    if (!kind || hasProfile(scheme, kind)) return { available: true, reason: '' };
-
-    const kindLabel = KIND_LABELS[kind] ?? kind;
-    if (scheme === 'arcade' && allowDefaults) return { available: true, reason: '' };
-    if (scheme === 'arcade') return { available: false, reason: `Calibrate Arcade for ${kindLabel} or use defaults.` };
-    return { available: false, reason: `Calibrate Pro for ${kindLabel} first.` };
+    if (!motionSupported) return { available: false, reason: 'This browser has no motion sensors.' };
+    return { available: true, reason: '' };
 }
 
 export function listInputModes(caps = {}) {
-    return INPUT_MODE_IDS.map(id => ({
-        id,
-        label: INPUT_MODE_LABELS[id],
-        hidden: Boolean(MOTION_SCHEMES[id]) && !caps.motionEnabled,
-        ...modeAvailability(id, caps)
-    }));
+    return INPUT_MODE_IDS.map(id => ({ id, label: INPUT_MODE_LABELS[id], ...modeAvailability(id, caps) }));
 }
 
 function isSelectable(id, caps) {
-    const mode = listInputModes(caps).find(candidate => candidate.id === id);
-    return Boolean(mode && mode.available && !mode.hidden);
+    return modeAvailability(id, caps).available;
 }
 
 export class InputModePicker {

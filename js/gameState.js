@@ -351,6 +351,7 @@ function takeShot(intentData) {
     };
 
     state.lastDry = { x: state.shotOrigin.x, z: state.shotOrigin.z };
+    eventBus.emit('shotStruck', { club: state.currentClub, surface: getSurfaceAt(state.shotOrigin.x, state.shotOrigin.z), power: state.power });
 
     // Update game state
     setGameState(GameState.IN_FLIGHT);
@@ -403,6 +404,8 @@ function updateBallPhysics() {
     const treeHitBefore = state.ballPhysics.treeHit;
     const isStillMoving = state.ballPhysics.update(state.ball, terrain);
     if (state.ballPhysics.treeHit !== treeHitBefore) eventBus.emit('treeHit', { part: state.ballPhysics.treeHit });
+    if (state.ballPhysics.impact) eventBus.emit('ballLanded', state.ballPhysics.impact);
+    if (state.ballPhysics.inWater) eventBus.emit('ballSplashed');
     
     const { x, z } = state.ball.position;
     if (getSurfaceAt(x, z) !== 'water' && !isOutOfBounds(state.ball.position)) state.lastDry = { x, z };
