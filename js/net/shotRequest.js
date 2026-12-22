@@ -29,11 +29,12 @@ function validateIntent(intent) {
  */
 export function describeSwing(swing, { mode, intent }) {
     if (!swing || typeof swing !== 'object' || !SWING_KINDS.includes(swing.kind)) return null;
-    const { back, speed, raw, points } = swing;
+    const { back, speed, raw, points, toGo } = swing;
     if (![back, speed, raw].every(Number.isFinite)) return null;
     const usable = Array.isArray(points) && points.length === 3 && points.every(Number.isFinite);
     return `Swing ${mode} ${swing.kind}: back ${back.toFixed(0)} deg, speed ${speed.toFixed(0)} deg/s, raw ${raw.toFixed(2)}, `
-        + `anchors ${usable ? points.map(v => v.toFixed(2)).join('/') : 'default'}, power ${Math.round(intent.power * 100)}%`;
+        + `anchors ${usable ? points.map(v => v.toFixed(2)).join('/') : 'default'}, power ${Math.round(intent.power * 100)}%`
+        + (Number.isFinite(toGo) ? `, ${toGo.toFixed(0)} yds to go` : '');
 }
 
 export function validateShotRequest(payload) {

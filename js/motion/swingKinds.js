@@ -27,6 +27,8 @@
 //   face                dead zone (deg), gain and largest delivered face per scheme
 //   caps                largest start-direction offset (deg) and curve (-1..1) per scheme
 //   levels              power for the three calibrated strengths
+//   spread              largest share of the strongest calibrated swing that the two
+//                       softer ones may sit at, so bunched-up calibrations keep a usable range
 //   fullAt              share of the strongest calibrated swing that already gives its
 //                       level, so a slightly shorter full swing is still full
 //   typicalFull         raw power assumed for a full swing before calibration;
@@ -35,6 +37,7 @@
 //                       null keeps putting direction-only
 
 const FACE_GAIN = 0.8;
+const FULL_SWING_SPREAD = Object.freeze([0.6, 0.8]);
 const FULL_SWING_LEVELS = Object.freeze([0.5, 0.75, 1]); // Half, three-quarter, full
 
 export const SWING_KINDS = Object.freeze({
@@ -57,6 +60,7 @@ export const SWING_KINDS = Object.freeze({
         caps: { arcade: { direction: 5, curve: 0 }, pro: { direction: 12, curve: 0 } },
         curveDeg: null,
         levels: [0.24, 0.54, 0.9],
+        spread: [0.35, 0.65],
         fullAt: 1,
         typicalFull: null
     }),
@@ -80,6 +84,7 @@ export const SWING_KINDS = Object.freeze({
         caps: { arcade: { direction: 1.5, curve: 0.25 }, pro: { direction: 3, curve: 0.5 } },
         curveDeg: 12,
         levels: FULL_SWING_LEVELS,
+        spread: FULL_SWING_SPREAD,
         fullAt: 0.92,
         typicalFull: 0.75
     }),
@@ -103,6 +108,7 @@ export const SWING_KINDS = Object.freeze({
         caps: { arcade: { direction: 1, curve: 0.3 }, pro: { direction: 2, curve: 0.6 } },
         curveDeg: 12,
         levels: FULL_SWING_LEVELS,
+        spread: FULL_SWING_SPREAD,
         fullAt: 0.92,
         typicalFull: 0.75
     })
