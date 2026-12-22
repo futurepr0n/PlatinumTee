@@ -12,7 +12,7 @@ Built on `feat/courses-enhancement`, not released. Try it with `PLATINUMTEE_LAN_
 - **Rebuild:** `node tools/course-builder/build.mjs`. Downloads are cached in `tools/course-builder/.cache`.
 - **Map service trap:** elevation and imagery requests must use pixels that are square in degrees. Otherwise the service widens the box and the ground no longer lines up with the map. A test on the slope at every pin guards this.
 
-Still open: trees do not stop the ball, frame rate on phones is unmeasured, and the OpenStreetMap attribution guideline and NAIP terms still need reading before release.
+Still open: frame rate on phones is unmeasured, and the OpenStreetMap attribution guideline and NAIP terms still need reading before release.
 
 ## What the data offers
 

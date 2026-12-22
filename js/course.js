@@ -5,6 +5,8 @@ import { createRandom, randomSeed } from './random.js';
 import { isOutOfBounds as outsideCourse } from './rules.js';
 import { HoleView } from './courses/HoleView.js';
 import { generatedHole, fairwayRing } from './courses/generatedHole.js';
+import { TreeColliders } from './courses/TreeColliders.js';
+import { themeOf } from './courses/themes.js';
 import { insideRings, normalFrom } from './courses/HoleModel.js';
 import logger from './utils/logger.js';
 
@@ -53,6 +55,7 @@ let hills = [];
 let bunkerZones = [];
 let greenZone = null;
 let fairway = null;
+let trees = null;
 
 /**
  * Initialize the course module with a scene reference
@@ -67,6 +70,7 @@ function initCourse(sceneRef, { low = false } = {}) {
 
 function show(hole) {
     view?.dispose();
+    trees = new TreeColliders(hole.trees, themeOf(hole.theme).tree, (x, z) => hole.heightAt(x, z));
     view = new HoleView(scene, Object.assign(hole, { cupRadius: HOLE_RADIUS_VISUAL }), { low: lowDetail });
 }
 
@@ -81,6 +85,7 @@ function clearCourse() {
     bunkerZones = [];
     greenZone = null;
     fairway = null;
+    trees = null;
 }
 
 /**
@@ -321,7 +326,8 @@ function getTerrainData() {
         hills,
         getHeightAt: getTerrainHeightAt,
         getNormalAt: getTerrainNormalAt,
-        getSurfaceAt
+        getSurfaceAt,
+        trees
     };
 }
 

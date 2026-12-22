@@ -392,7 +392,9 @@ function updateBallPhysics() {
     const terrain = getTerrainData();
     
     // Update physics and apply to ball
+    const treeHitBefore = state.ballPhysics.treeHit;
     const isStillMoving = state.ballPhysics.update(state.ball, terrain);
+    if (state.ballPhysics.treeHit !== treeHitBefore) eventBus.emit('treeHit', { part: state.ballPhysics.treeHit });
     
     // If ball has stopped, evaluate the shot
     if (!isStillMoving) {

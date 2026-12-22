@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { paintSurfaces } from './surfaceMask.js';
 import { themeOf } from './themes.js';
 import { treeShapes, leafMaterial, barkMaterial } from './trees.js';
+import { treeAt } from './treePlacement.js';
 import { createGrass } from './grass.js';
 import { noiseUniform, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, WATER_FRAGMENT } from './groundShaders.js';
 
@@ -211,19 +212,20 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         const plant = (trees, heightAt, near) => {
             const shapes = treeShapes(this.theme.tree, this.low || !near);
             const placed = shapes.map(() => []);
-            for (let i = 0; i < trees.length; i += 3) placed[Math.floor(Math.abs(trees[i] * 7.3 + trees[i + 1] * 3.1)) % shapes.length].push(i);
+            for (let i = 0; i < trees.length; i += 3) {
+                const tree = treeAt(trees, i, shapes.length);
+                placed[tree.variant].push(tree);
+            }
             const dummy = new THREE.Object3D(), tint = new THREE.Color();
             placed.forEach((members, v) => {
                 if (!members.length) return;
                 const shape = shapes[v];
                 const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => leafMaterial(shape.texture, this.time)), members.length));
                 const trunk = this.add('trees', new THREE.InstancedMesh(shape.wood, remember(bark, shape.bark, () => barkMaterial(shape.bark)), members.length));
-                members.forEach((i, slot) => {
-                    const [x, z, height] = [trees[i], trees[i + 1], trees[i + 2]];
-                    const spin = Math.abs(x * 12.9898 + z * 78.233) % (Math.PI * 2);
+                members.forEach(({ x, z, height, spin, wideX, wideZ }, slot) => {
                     dummy.position.set(x, heightAt(x, z) - 0.1, z);
                     dummy.rotation.set(Math.sin(spin * 7) * 0.04, spin, Math.cos(spin * 5) * 0.04);
-                    dummy.scale.set(height * (0.9 + 0.25 * Math.abs(Math.sin(spin * 3))), height, height * (0.9 + 0.25 * Math.abs(Math.cos(spin * 5))));
+                    dummy.scale.set(wideX, height, wideZ);
                     dummy.updateMatrix();
                     crown.setMatrixAt(slot, dummy.matrix);
                     trunk.setMatrixAt(slot, dummy.matrix);

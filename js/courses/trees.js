@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createRandom } from '../random.js';
 import { foliageTexture } from './foliage.js';
+import { kindsOf } from './treePlacement.js';
 
 const BARK = { cypress: 0x75685b, pine: 0x6d4f3c, broadleaf: 0x6a5b4b };
 const cache = new Map();
@@ -131,11 +132,7 @@ function broadleaf(random, low) {
     return { leaves: cards.geometry(), wood: wood(limbs), texture: 'leaves', bark: BARK.broadleaf };
 }
 
-const KINDS = {
-    cypress: [cypress, cypress, cypress, pine],
-    pine: [pine, pine],
-    mixed: [broadleaf, pine, broadleaf, broadleaf]
-};
+const MAKERS = { cypress, pine, broadleaf };
 
 /**
  * @returns {Array} Variants of {leaves, wood, texture, bark}; geometry is shared by every hole
@@ -144,7 +141,7 @@ export function treeShapes(kind, low = false) {
     const key = `${kind}:${low}`;
     if (!cache.has(key)) {
         const random = createRandom(97);
-        cache.set(key, (KINDS[kind] ?? KINDS.mixed).map(make => make(random, low)));
+        cache.set(key, kindsOf(kind).map(name => MAKERS[name](random, low)));
     }
     return cache.get(key);
 }

@@ -97,6 +97,10 @@ export class GameManager {
             UI.gameInfo.updateStatusText(`Distance to hole: ${distanceYards} yards`);
         });
 
+        eventBus.on('treeHit', ({ part }) => {
+            UI.showTemporaryMessage(part === 'trunk' ? 'Off the trunk!' : 'Through the leaves!');
+        });
+
         eventBus.on('outOfBounds', (data) => {
             if (data.strokes < MAX_STROKES_PER_HOLE) {
                 UI.showTemporaryMessage(`${data.inWater ? 'In the water!' : 'Out of bounds!'} Penalty stroke — now playing ${data.strokes + 1}.`);

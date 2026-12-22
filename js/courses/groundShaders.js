@@ -75,12 +75,16 @@ vec3 groundColour() {
     float cross1 = stripe((vGround.x - vGround.y) * 1.7), cross2 = stripe((vGround.x + vGround.y) * 1.7);
     vec3 green = uGreen * (0.95 + 0.035 * cross1 + 0.035 * cross2 + (broad - 0.5) * 0.12 + close * (turf - 0.5) * 0.12);
 
-    float rake = sin(vGround.x * 9.0 + vGround.y * 5.0 + noise2(vGround * 0.9) * 7.0);
-    vec3 sand = uSand * (0.92 + 0.12 * noise2(vGround * 1.3) + close * rake * 0.035 + detail * (noise2(vGround * 26.0) - 0.5) * 0.1);
-    vec3 path = vec3(0.6, 0.575, 0.53) * (0.9 + 0.1 * noise2(vGround * 3.0) + close * (noise2(vGround * 40.0) - 0.5) * 0.25);
+    float rake = sin(vGround.x * 9.0 + vGround.y * 5.0 + noise2(vGround * 0.5) * 9.0);
+    vec3 sand = uSand * (0.9 + 0.16 * fbm(vGround * 0.7) + detail * rake * 0.045 + detail * (noise2(vGround * 26.0) - 0.5) * 0.14);
+    // Damp, shaded sand below the lip opens out to a bright floor
+    sand *= mix(vec3(0.74, 0.7, 0.66), vec3(1.0), smoothstep(0.5, 0.95, mask.b));
+    // Worn asphalt: grit, stains, and dusty edges
+    vec3 path = vec3(0.45, 0.435, 0.41) * (0.82 + 0.3 * fbm(vGround * 0.8) + detail * (noise2(vGround * 40.0) - 0.5) * 0.3);
+    path = mix(vec3(0.56, 0.5, 0.38), path, smoothstep(0.5, 0.85, mask.a + (noise2(vGround * 4.0) - 0.5) * 0.25));
 
     float ragged = (noise2(vGround * 1.8) - 0.5) * 0.22 + close * (turf - 0.5) * 0.12;
-    float onPath = smoothstep(0.4, 0.6, mask.a);
+    float onPath = smoothstep(0.4, 0.6, mask.a + ragged * 0.6);
     float onFairway = smoothstep(0.42, 0.58, mask.r + ragged * 0.25);
     float onFringe = smoothstep(0.06, 0.14, mask.g), onGreen = smoothstep(0.46, 0.54, mask.g);
     float onSand = smoothstep(0.42, 0.52, mask.b + ragged * 0.4);

@@ -85,6 +85,7 @@ class BallPhysics {
         this.sidespin = usesSpin ? Math.max(-1, Math.min(1, spin.side ?? 0)) : 0;
         this.backspin = usesSpin ? Math.max(0, Math.min(1, spin.back ?? 0)) : 0;
         this.rollHeading = null;
+        this.treeHit = null; // 'leaves' or 'trunk' once the shot has touched a tree
         this.windVelocity = { x: 0, z: 0 };
     }
 
@@ -205,9 +206,11 @@ class BallPhysics {
         }
 
         // Update ball position
+        const from = { x: ball.position.x, y: ball.position.y, z: ball.position.z };
         ball.position.x += this.velocity.x;
         ball.position.y += this.velocity.y;
         ball.position.z += this.velocity.z;
+        if (terrain?.trees && !this.inHole) this.hitTrees(from, ball.position, terrain.trees);
 
         // Ball rotation effect for visual feedback
         // Reduced for smoother putting
@@ -316,6 +319,19 @@ class BallPhysics {
         const bounced = { x: along(x, normal.x), y: along(y, normal.y), z: along(z, normal.z) };
         this.velocity = { x: x * friction, y: bounced.y, z: z * friction };
         return { x: bounced.x - this.velocity.x, z: bounced.z - this.velocity.z };
+    }
+
+    hitTrees(from, position, trees) {
+        const hit = trees.collide(from, position, this.velocity, BALL_RADIUS);
+        if (!hit) return;
+
+        if (this.treeHit !== 'trunk') this.treeHit = hit;
+        this.sidespin = 0;
+        if (hit !== 'trunk') return;
+        // The rebound sets a new line; without this, side damping pulls the ball back toward the old one
+        this.windVelocity = { x: 0, z: 0 };
+        const speed = Math.hypot(this.velocity.x, this.velocity.z);
+        if (speed > 1e-6) this.rollHeading = { x: this.velocity.x / speed, z: this.velocity.z / speed };
     }
 
     applySlope({ x, z }) {
