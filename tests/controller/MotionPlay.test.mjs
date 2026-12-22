@@ -374,3 +374,12 @@ test('a club change waits for the host, and a new swing kind cancels an armed sw
     sensors.push(ironSwing());
     assert.equal(shots().length, 0);
 });
+
+test('a live shot carries its sensor readings for the server log', () => {
+    const { play, sensors, shots } = setup({ kind: 'driver' });
+    play.press();
+    sensors.push(swing({ amplitude: 80, backMs: 800, downMs: 400, stillMs: 100 }));
+    const { swing: reading } = shots()[0];
+    assert.equal(reading.kind, 'driver');
+    assert.ok(Math.abs(reading.back - 80) < 3 && reading.speed > 400 && reading.raw > 0);
+});

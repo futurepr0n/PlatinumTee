@@ -41,6 +41,11 @@ export function shotSummary(intent, kind) {
     return `${Math.round(intent.power * 100)}% · ${directionText(intent.directionOffset)} · ${KIND_LABELS[kind] ?? kind}`;
 }
 
+// What the sensors measured, logged by the server so power can be tuned from real swings.
+function swingReading(result, { kind, profile }) {
+    return { kind, back: result.backswing, speed: result.impactSpeed, raw: result.raw, points: profile.points ?? null };
+}
+
 export class MotionPlay {
     constructor({
         client,
@@ -322,7 +327,7 @@ export class MotionPlay {
         if (a.practice) {
             this.message = `Practice · ${summary}`;
             this.resumeWatch();
-        } else if (this.client.state.update?.turnId === a.turnId && this.client.sendShot(intent, this.mode())) {
+        } else if (this.client.state.update?.turnId === a.turnId && this.client.sendShot(intent, this.mode(), swingReading(result, a))) {
             this.message = summary;
             this.awaitingResult = true;
         } else {

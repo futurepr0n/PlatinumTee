@@ -134,7 +134,8 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
         demo.hidden = true;
         meter.value = meter.max;
         title.textContent = `${KIND_LABELS[target.kind]} · ${SCHEME_LABELS[target.scheme]} calibrated`;
-        guide.textContent = (profile.tuned ? 'Custom power curve.' : 'Standard power curve. Your swing direction is saved.') +
+        guide.textContent = (profile.tuned ? 'Custom power curve.' : target.kind === 'putt' ? 'Standard power curve. Your swing direction is saved.' :
+            'Power is set from your strongest swing. For finer control, recalibrate with clearly different strengths.') +
             (profile.straight ? ' Straight aim assist is on.' : '');
         reading.textContent = where === 'device' ? 'Saved on this phone' : 'Saved for this tab only';
         live.textContent = profile.assisted ? 'Twist correction is off for this grip.' : 'Ready for your next turn.';

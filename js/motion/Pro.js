@@ -88,7 +88,7 @@ function fit(hits, bias, previous, kind) {
     const points = [0, 3, 6].map(i => median(swings.slice(i, i + 3).map(h => h.raw)));
     const tuned = group.length >= 6 && points.every((v, i) => v > (points[i - 1] || 0) + 0.04);
     return { axis, aim, twist, bias, steering, assisted, straight: assisted, tuned,
-        points: tuned ? points : [0.24, 0.54, 0.9], kind: k.name };
+        points: tuned ? points : Motion.untunedPoints(points, k), kind: k.name };
 }
 
 // Steering before takeaway sets aimDeg and freezes; only twist after takeaway
