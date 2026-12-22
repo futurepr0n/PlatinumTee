@@ -37,14 +37,23 @@ function rollHoleWind(previous = null, random = Math.random) {
     return { direction: (previous.direction + 90 + Math.floor(random() * 180)) % 360, speed: wind.speed };
 }
 
-/** The wind one shot meets; a measured gust speed sets how much it varies */
+/**
+ * How far one shot's wind strays from the stated speed, as a share of it.
+ * Strong gusts are rare and lulls common, so the average stays the stated speed.
+ */
+function straying({ speed, gust }, luck) {
+    if (!(gust > speed && speed > 0)) return luck * WIND_LIMITS.gustSpeedFraction;
+    const most = gust / speed - 1;
+    return luck > 0 ? luck ** 3 * most : luck * Math.min(0.9, most / 2);
+}
+
+/** The wind one shot meets; live and chosen winds carry a gust speed, which it may reach */
 function gustWind(base, random = Math.random) {
-    const spread = base.gust > base.speed && base.speed > 0 ? Math.min(0.5, base.gust / base.speed - 1) : WIND_LIMITS.gustSpeedFraction;
-    const speedFactor = 1 + (random() * 2 - 1) * spread;
+    const speedFactor = 1 + straying(base, random() * 2 - 1);
     const turn = (random() * 2 - 1) * WIND_LIMITS.gustDirectionDegrees;
     return {
         direction: Math.round(((base.direction + turn) % 360 + 360) % 360) % 360,
-        speed: Math.min(base.speed > WIND_LIMITS.maxSpeed ? WIND_LIMITS.strongest : WIND_LIMITS.maxSpeed, Math.max(0, Math.round(base.speed * speedFactor * 10) / 10))
+        speed: Math.min(base.gust ? WIND_LIMITS.strongest : WIND_LIMITS.maxSpeed, Math.max(0, Math.round(base.speed * speedFactor * 10) / 10))
     };
 }
 

@@ -84,7 +84,7 @@ export class GameManager {
 
         // Generate the first hole
         this.generateNewHole();
-        if (this.conditions.failed) UI.showTemporaryMessage('Live weather is unavailable, so this round uses the course\'s own light and a random wind.');
+        if (this.conditions.failed) UI.showTemporaryMessage('Live weather is unavailable right now. The round starts in classic conditions and changes on the next hole once it is back.');
         
         // Start animation loop
         this.animate();
@@ -290,6 +290,8 @@ export class GameManager {
         GameState.setHoleData({ ...holeData, sky });
         GameState.generateWind(wind);
         UI.gameInfo.windDial?.setNote(this.conditions.note);
+        const weatherCredit = document.getElementById('game-weather');
+        if (weatherCredit) weatherCredit.hidden = !this.conditions.note;
         this.conditions.refresh(); // Ready for the next hole
     }
 

@@ -3,7 +3,7 @@ import { readingFrom } from '../js/weather/conditions.js';
 
 const FRESH_MS = 10 * 60_000;
 const USABLE_MS = 60 * 60_000; // An hour-old reading beats none while the service is down
-const RETRY_MS = 30_000;
+const RETRY_MS = 2 * 60_000;
 const PATIENCE_MS = 7000;
 const FIELDS = 'temperature_2m,precipitation,weather_code,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m';
 

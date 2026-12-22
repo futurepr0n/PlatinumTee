@@ -104,4 +104,8 @@ test('a live round starts without its weather and says so', async () => {
     assert.equal(round.failed, true);
     assert.deepEqual(round.onHole(20), { sky: null, wind: null });
     assert.equal(round.note, '');
+    round.load = async () => readingFrom(answer());
+    await round.refresh();
+    assert.equal(round.failed, false);
+    assert.ok(round.onHole(20).sky && round.note, 'the weather joins the round once it is back');
 });

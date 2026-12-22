@@ -101,7 +101,7 @@ export function describeReading(reading, now = Date.now()) {
  * @returns {Object} Wind as the game uses it: direction it blows toward, 0 being straight down the hole
  */
 export function windOnHole({ from, speed, gust }, bearing) {
-    return { direction: Math.round(turn(from + 180 - bearing)) % 360, speed: Math.round(speed), ...(gust > speed ? { gust: Math.round(gust) } : {}) };
+    return { direction: Math.round(turn(from + 180 - bearing)) % 360, speed: Math.round(speed), ...(gust > speed ? { gust: Math.min(WIND_LIMITS.strongest, Math.round(gust)) } : {}) };
 }
 
 /**
@@ -125,5 +125,6 @@ export function conditionsOnHole(choice, { reading = null, at = TEMPERATE, beari
     if (choice.wind === CHANGES && choice.from === CHANGES) return { sky, wind: null };
     const rolled = rollHoleWind(null, random);
     const speed = choice.wind === CHANGES ? Math.max(4, rolled.speed) : choice.wind;
-    return { sky, wind: choice.from === CHANGES ? { direction: rolled.direction, speed } : windOnHole({ from: COMPASS.indexOf(choice.from) * 45, speed }, bearing) };
+    const gust = Math.round(speed * (1 + WIND_LIMITS.gustSpeedFraction));
+    return { sky, wind: choice.from === CHANGES ? { direction: rolled.direction, speed, gust } : windOnHole({ from: COMPASS.indexOf(choice.from) * 45, speed, gust }, bearing) };
 }

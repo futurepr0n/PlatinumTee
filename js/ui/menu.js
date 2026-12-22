@@ -192,7 +192,10 @@ function select(state, course) {
     byId('hole-browser').hidden = state.mode === null || !course.id;
     byId('menu-credit').hidden = !course.id;
     byId('menu-survey').textContent = course.credit ?? '';
-    return findWeather(state).then(() => showHole(state));
+    const weather = findWeather(state).then(() => {
+        if (state.reading && state.isShown) state.stage?.changeWeather(conditionsNow(state));
+    });
+    return Promise.all([showHole(state), weather]); // The hole need not wait for the weather
 }
 
 function browse(state, step) {

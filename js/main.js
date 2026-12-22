@@ -47,7 +47,6 @@ async function init() {
     document.body.classList.remove('menu-open');
     document.body.classList.toggle('hosting', landingMode(window.location.search) === 'host');
     document.getElementById('game-credit').hidden = !realHoles;
-    document.getElementById('game-weather').hidden = !conditions.note;
     loading.hidden = true;
     const lookSwitch = new LookSwitch(document.body, { look, onChange: Course.redrawHole });
     new GameManager(scene, camera, renderer, ball, directionArrow, shadowLight, realHoles,

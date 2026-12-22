@@ -47,3 +47,13 @@ test('gusts never exceed the wind speed limit', () => {
     const gust = gustWind({ direction: 0, speed: WIND_LIMITS.maxSpeed }, sequence([0.999, 0.5]));
     assert.ok(gust.speed <= WIND_LIMITS.maxSpeed, `speed ${gust.speed}`);
 });
+
+test('live and chosen winds reach their gusts yet average the stated speed', () => {
+    for (const base of [{ speed: 18, gust: 30 }, { speed: 20, gust: 25 }, { speed: 21, gust: 32 }, { speed: 5, gust: 9 }]) {
+        const speeds = Array.from({ length: 2001 }, (_, i) => gustWind({ direction: 0, ...base }, sequence([i / 2000, 0.5])).speed);
+        const mean = speeds.reduce((a, b) => a + b) / speeds.length;
+        assert.ok(Math.abs(mean - base.speed) < base.speed * 0.02, `${mean} against ${base.speed}`);
+        assert.ok(Math.abs(Math.max(...speeds) - base.gust) < 0.2);
+        assert.ok(Math.min(...speeds) >= 0);
+    }
+});
