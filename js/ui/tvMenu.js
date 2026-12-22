@@ -100,8 +100,10 @@ export class TvMenu {
             button.addEventListener('click', () => this.flip(row, step));
         };
         this.root.replaceChildren();
+        let settings = null;
         for (const row of this.rows) {
-            row.element = make('div', row === this.course ? 'tv-row tv-course' : 'tv-row', this.root);
+            if (row !== this.course) settings ??= make('div', 'tv-settings', this.root);
+            row.element = make('div', row === this.course ? 'tv-row tv-course' : 'tv-row', settings ?? this.root);
             row.element.tabIndex = 0;
             row.element.setAttribute('role', 'group');
             if (row === this.course) {

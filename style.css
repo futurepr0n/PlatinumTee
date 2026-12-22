@@ -372,4 +372,4 @@ body.hosting #controls, body.hosting #info, body.hosting #club-select, body.host
     color: #17230f;
     border-radius: 10px;
 }
-@media (max-width: 600px) { .sound-switch { top: calc(50% - 52px) !important; } } /* Clear of the trackball */
+@media (max-width: 600px) { .sound-switch { top: 90px !important; min-height: 40px !important; } } /* Between the clubs and the hint, clear of the trackball */

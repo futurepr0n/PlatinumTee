@@ -2,6 +2,7 @@
 const MUTE_KEY = 'platinumtee.muted';
 const STYLE = 'position:absolute;z-index:30;left:10px;top:calc(50% + 52px);transform:translateY(-50%);min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:rgba(16,28,20,.72);color:#fff;font:600 13px/1.25 system-ui,sans-serif;text-align:left;cursor:pointer;touch-action:manipulation;';
 const LOUDNESS = 2.2; // Heard across a room from a TV
+const SOFTENER_RANGE = 4; // Loudest level it is asked to round off
 const SOFTEST_LANDING = 0.05; // Impact speed; lighter touches are part of the roll
 
 /** @returns {string} What the club meets: 'putt', 'sand', 'driver' or 'iron' */
@@ -92,7 +93,11 @@ export class GameSound {
         const output = context.createGain();
         output.gain.value = LOUDNESS;
         limiter.connect(output);
-        output.connect(context.destination);
+        const softener = context.createWaveShaper(); // Rounds off peaks the limiter is too slow to catch
+        softener.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * SOFTENER_RANGE));
+        output.gain.value /= SOFTENER_RANGE;
+        output.connect(softener);
+        softener.connect(context.destination);
         this.noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
         const samples = this.noise.getChannelData(0);
         for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;

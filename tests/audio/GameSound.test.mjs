@@ -11,6 +11,7 @@ function fakeAudio(state) {
         resume() { return Promise.resolve(); }
         createGain() { return node(); }
         createDynamicsCompressor() { return node(); }
+        createWaveShaper() { return node(); }
         createBiquadFilter() { return node(); }
         createBufferSource() { return node(); }
         createOscillator() { return node(); }
