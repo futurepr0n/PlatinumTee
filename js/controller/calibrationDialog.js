@@ -9,7 +9,7 @@ import { createRoutine, KIND_LABELS, SCHEME_LABELS } from './calibration.js';
 const SENSOR_STALL_MS = 800;
 const NOUNS = { putt: 'putts', iron: 'iron swings', driver: 'drives' };
 
-export function createCalibrationDialog({ store, sensors, angle = () => 0, onSaved = () => {}, doc = document }) {
+export function createCalibrationDialog({ store, sensors, angle = () => 0, onSaved = () => {}, onClosed = () => {}, doc = document }) {
     const byId = id => doc.getElementById(id);
     const dialog = byId('calibration');
     const action = byId('cal-action');
@@ -22,7 +22,7 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
     const demo = byId('cal-demo');
     const skip = byId('cal-skip');
     const reset = byId('cal-reset');
-    let audio = null, routine = null, target = null, source = null, token = null, timer = null, firstStep = 0;
+    let audio = null, routine = null, target = null, source = null, token = null, timer = null, firstStep = 0, place = {};
 
     function cue(hz) {
         if (!audio || audio.state !== 'running') return;
@@ -88,7 +88,7 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
         const started = done > firstStep || message;
         meter.max = total;
         meter.value = done;
-        title.textContent = started ? routine.step().title : `${KIND_LABELS[target.kind]} · ${SCHEME_LABELS[target.scheme]} calibration`;
+        title.textContent = started ? routine.step().title : `${KIND_LABELS[target.kind]} · ${SCHEME_LABELS[target.scheme]} calibration${place.position ? ` (${place.position})` : ''}`;
         illustrate();
         guide.textContent = started ? routine.guide() : intro();
         reading.textContent = message || 'Start with the phone still';
@@ -140,7 +140,7 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
         reading.textContent = where === 'device' ? 'Saved on this phone' : 'Saved for this tab only';
         live.textContent = profile.assisted ? 'Twist correction is off for this grip.' : 'Ready for your next turn.';
         action.disabled = false;
-        action.textContent = 'Done';
+        action.textContent = place.next ? `Next: ${KIND_LABELS[place.next]}` : 'Done';
         skip.hidden = true;
         onSaved(target);
     }
@@ -207,6 +207,7 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
     });
     byId('cal-close').addEventListener('click', close);
     dialog.addEventListener('cancel', close);
+    dialog.addEventListener('close', () => onClosed(routine?.phase() === 'done'));
 
     return {
         close,
@@ -215,8 +216,11 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
             if (!routine || key !== source || keyFor(source) !== token) return;
             handle(routine.feed(sample, clock()));
         },
-        open({ scheme, kind }) {
+        /** @param {Object} [where] - {position, next} when it is one of several in a row */
+        open({ scheme, kind }, where = {}) {
             close();
+            place = where;
+            byId('cal-close').textContent = where.position ? 'Later' : 'Close';
             target = { scheme, kind };
             hand.value = store.hand();
             build();

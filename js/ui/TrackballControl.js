@@ -5,6 +5,7 @@ import { TrackballPad } from './TrackballPad.js';
 export class TrackballControl {
     constructor(containerId) {
         this.container = document.getElementById(containerId);
+        this.aim = document.getElementById('trackball-aim');
         if (!this.container) return;
         this.pad = new TrackballPad(this.container, {
             autoFinish: true,
@@ -15,10 +16,12 @@ export class TrackballControl {
 
     show() {
         if (this.container) this.container.style.display = 'block';
+        if (this.aim) this.aim.style.display = 'inline-flex';
     }
 
     hide() {
         if (this.container) this.container.style.display = 'none';
+        if (this.aim) this.aim.style.display = 'none';
         this.reset();
     }
 

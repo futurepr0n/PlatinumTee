@@ -300,7 +300,7 @@ body {
 #info {
     left: 50%;
     right: auto;
-    top: 64px;
+    top: 122px;
     transform: translateX(-50%);
     width: max-content;
     max-width: min(560px, calc(100% - 48px));
@@ -342,9 +342,17 @@ body {
     border-radius: 18px;
     border: 1px solid rgba(244, 246, 239, 0.16);
 }
+/* Aim arrows: under the clubs in Classic, above the dial in Trackball */
+.aim-picker { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid rgba(244, 246, 239, 0.16); border-radius: 12px; background: rgba(12, 24, 18, 0.66); color: #f4f6ef; font: 600 14px/1.2 "Avenir Next", "Segoe UI", system-ui, sans-serif; backdrop-filter: blur(12px); }
+.aim-picker button { min-width: 48px; margin: 0; padding: 9px 12px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.14); color: #fff; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.aim-picker button:hover { background: rgba(255, 255, 255, 0.26); }
+.aim-picker output { min-width: 124px; text-align: center; cursor: pointer; }
+#classic-aim { position: absolute; top: 64px; left: 50%; z-index: 10; transform: translateX(-50%); }
+#trackball-aim { display: none; margin-top: 8px; }
+body[data-control-mode="trackball"] #classic-aim, body.hosting #classic-aim { display: none; }
 @media (max-width: 1100px) {
-    #shot-power-info { top: 112px; }
-    body:not(.hosting) #wind-info { top: 112px; }
+    #shot-power-info { top: 172px; }
+    body:not(.hosting) #wind-info { top: 172px; }
 }
 
 /* Players swing from their own devices, so the host screen shows the course and the room only */
@@ -364,3 +372,4 @@ body.hosting #controls, body.hosting #info, body.hosting #club-select, body.host
     color: #17230f;
     border-radius: 10px;
 }
+@media (max-width: 600px) { .sound-switch { top: 90px !important; min-height: 40px !important; } } /* Between the clubs and the hint, clear of the trackball */

@@ -241,7 +241,7 @@ test('every arm on a new turn sends a fresh shot id', () => {
 test('a mode switch cancels the armed swing', () => {
     const { play, sensors, shots, setMode } = setup();
     const picker = new InputModePicker({
-        caps: { secureContext: true, motionVerified: true, motionEnabled: true },
+        caps: { secureContext: true },
         initial: 'motion-arcade',
         surfaces: { 'motion-arcade': { cancel: () => play.cancel('Mode changed') } }
     });

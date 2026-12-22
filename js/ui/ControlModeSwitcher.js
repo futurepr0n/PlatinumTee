@@ -18,6 +18,7 @@ export class ControlModeSwitcher {
     }
 
     updateSelection(controlMode = CONTROL_MODES.CLASSIC) {
+        document.body.dataset.controlMode = controlMode;
         this.buttons.forEach(button => {
             const isActive = button.getAttribute('data-control-mode') === controlMode;
             button.classList.toggle('active', isActive);

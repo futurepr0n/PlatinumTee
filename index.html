@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="trackball.css">
     <link rel="stylesheet" href="menu.css">
     <link rel="stylesheet" href="wind.css">
+    <link rel="stylesheet" href="tv.css">
 </head>
 <body class="menu-open">
     <main id="menu" hidden>
@@ -15,6 +16,7 @@
         <header class="menu-top">
             <button id="menu-back" class="menu-back" type="button" hidden>← Back</button>
             <span class="menu-brand">Platinum<b>Tee</b></span>
+            <button id="tv-toggle" class="menu-back" type="button">TV layout</button>
         </header>
 
         <section id="landing" class="menu-home" aria-labelledby="landing-title">
@@ -36,6 +38,7 @@
 
         <section id="course-select" class="menu-courses" aria-labelledby="course-title" hidden>
             <h2 id="course-title">Choose a course</h2>
+            <div id="tv-select"></div>
             <div id="course-list" role="radiogroup" aria-label="Courses"></div>
             <div class="round-length" role="radiogroup" aria-label="Round length">
                 <button type="button" role="radio" data-holes="9">9 holes</button>
@@ -67,7 +70,7 @@
     </main>
     <div id="loading" role="status" hidden>Loading the course…</div>
     <div id="container"></div>
-    <div id="info">Use ← → arrow keys to adjust direction, then press the SWING button to start!</div>
+    <div id="info">Aim with the arrows or ← → keys, then press SWING</div>
     <div id="club-select">
         <div class="club-item" data-club="driver">1: Driver</div>
         <div class="club-item" data-club="wood3">2: 3W</div>
@@ -79,6 +82,7 @@
         <div class="club-item" data-club="sandWedge">8: SW</div>
         <div class="club-item" data-club="putter">9: Putter</div>
     </div>
+    <div id="classic-aim" class="aim-picker" role="group" aria-label="Aim"><button type="button" aria-label="Aim left">◀</button><output title="Tap to straighten">Aim: Straight</output><button type="button" aria-label="Aim right">▶</button></div>
     <div id="shot-power-info">Shot Power: 0%</div>
     <div id="controls">
         <div id="control-mode-switcher" aria-label="Shot control mode">
@@ -99,6 +103,7 @@
             <div id="marker"></div>
             <div id="meter-label">ACCURACY - CLICK WHEN CENTERED!</div>
         </div>
+        <div id="trackball-aim" class="aim-picker" role="group" aria-label="Aim"><button type="button" aria-label="Aim left">◀</button><output title="Tap to straighten">Aim: Straight</output><button type="button" aria-label="Aim right">▶</button></div>
         <div id="trackball-control"></div>
         <button id="swing-btn">SWING</button>
         <button id="power-btn">SET POWER</button>

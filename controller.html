@@ -40,12 +40,14 @@
             </section>
             <section id="play" hidden>
                 <div id="input-picker" role="group" aria-label="How you swing"></div>
+                <p id="motion-reason" role="status"></p>
                 <p id="turn-status" aria-live="polite"></p>
                 <div id="club-picker" role="group" aria-label="Club" hidden>
                     <button id="club-longer" type="button" aria-label="Longer club">◀</button>
                     <output id="club-name" aria-live="polite"></output>
                     <button id="club-shorter" type="button" aria-label="Shorter club">▶</button>
                 </div>
+                <div id="aim-picker" class="aim-picker" role="group" aria-label="Aim" hidden><button type="button" aria-label="Aim left">◀</button><output title="Tap to straighten">Aim: Straight</output><button type="button" aria-label="Aim right">▶</button></div>
                 <div id="swipe-pad"></div>
                 <div id="classic-meter" hidden>
                     <div class="meter-label">POWER</div>
@@ -53,6 +55,21 @@
                     <div class="meter-label">ACCURACY</div>
                     <div id="classic-accuracy" class="meter-track accuracy"><div class="meter-marker"></div></div>
                     <button id="classic-button" type="button">SWING</button>
+                </div>
+                <div id="motion-panel" hidden>
+                    <div id="motion-tools" class="chip-row">
+                        <button id="motion-enable" type="button">Enable motion</button>
+                        <button id="calibration-open" type="button" aria-controls="calibration-screen" aria-expanded="false">Calibration</button>
+                    </div>
+                    <p id="motion-sensor-status" role="status"></p>
+                </div>
+                <div id="profile-prompt" role="alert" hidden>
+                    <p id="profile-prompt-text"></p>
+                    <div class="chip-row">
+                        <button id="prompt-calibrate" type="button">Calibrate now</button>
+                        <button id="prompt-defaults" type="button">Use defaults</button>
+                        <button id="prompt-swipe" type="button">Swipe this shot</button>
+                    </div>
                 </div>
                 <div id="motion-surface" hidden>
                     <p id="motion-label"></p>
@@ -68,23 +85,6 @@
                         <button id="motion-practice" type="button" aria-pressed="false">Practice: off</button>
                     </div>
                     <p id="motion-feedback" role="status"></p>
-                </div>
-                <div id="profile-prompt" role="alert" hidden>
-                    <p id="profile-prompt-text"></p>
-                    <div class="chip-row">
-                        <button id="prompt-calibrate" type="button">Calibrate now</button>
-                        <button id="prompt-defaults" type="button">Use defaults</button>
-                        <button id="prompt-swipe" type="button">Swipe this shot</button>
-                    </div>
-                </div>
-                <div id="motion-panel">
-                    <label id="motion-beta-label"><input id="motion-beta" type="checkbox"> Motion swing (beta)</label>
-                    <p id="motion-reason"></p>
-                    <div id="motion-tools" class="chip-row">
-                        <button id="motion-enable" type="button">Enable motion</button>
-                        <button id="calibration-open" type="button" aria-controls="calibration-screen" aria-expanded="false">Calibration</button>
-                    </div>
-                    <p id="motion-sensor-status" role="status"></p>
                 </div>
                 <section id="calibration-screen" aria-labelledby="calibration-heading" hidden>
                     <h2 id="calibration-heading">Motion calibration</h2>

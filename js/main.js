@@ -11,6 +11,8 @@ import { LookSwitch } from './looks/LookSwitch.js';
 import { AdaptiveResolution } from './adaptiveResolution.js';
 import { findCourse, loadHole } from './courses/courseStore.js';
 import { landingMode, roundFrom } from './ui/landing.js';
+import { readTvLayout, wantsTvLayout } from './ui/tvMenu.js';
+import { isTelevision } from './looks/preference.js';
 import { conditionsFrom } from './weather/conditions.js';
 import { RoundConditions } from './weather/RoundConditions.js';
 
@@ -45,6 +47,7 @@ async function init() {
     }
     createGameObjects();
     document.body.classList.remove('menu-open');
+    document.body.classList.toggle('tv', wantsTvLayout(window.location.search, readTvLayout(), isTelevision()));
     document.body.classList.toggle('hosting', landingMode(window.location.search) === 'host');
     document.getElementById('game-credit').hidden = !realHoles;
     loading.hidden = true;
