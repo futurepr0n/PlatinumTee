@@ -144,9 +144,10 @@ function untunedPoints(fulls, kind) {
 // Full-swing profiles saved without personal anchors by earlier versions hold GENERIC_POINTS.
 function anchors(profile, k) {
     const { points, tuned } = profile;
-    if (!k.typicalFull) return points;
-    if (!points || (tuned === false && points.every((v, i) => v === GENERIC_POINTS[i]))) return k.levels.map(level => level * k.typicalFull);
-    return points;
+    if (k.typicalFull && (!points || (tuned === false && points.every((v, i) => v === GENERIC_POINTS[i])))) return k.levels.map(level => level * k.typicalFull);
+    if (!points) return points;
+    const top = points[2];
+    return [Math.min(points[0], top * k.spread[0]), Math.min(points[1], top * k.spread[1]), top];
 }
 
 function power(raw, points, scale, k) {

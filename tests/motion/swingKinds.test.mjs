@@ -287,3 +287,19 @@ test('an impact reports the anchors it was scored with', () => {
     const old = { ...Motion.defaults, points: [0.24, 0.54, 0.9], tuned: false };
     assert.deepEqual(run(swing(STRENGTHS.driver[1]), 'driver', old).impacts[0].points, [0.375, 0.5625, 0.75]);
 });
+
+test('a calibration with bunched-up strengths still leaves softer swings usable power', () => {
+    // Anchors logged from a real phone: even the gentle putt was bigger than most putts in play
+    const bunched = { putt: [0.86, 1.09, 1.34], iron: [0.96, 1.03, 1.14] };
+    const at = (kind, points, samples) => run(samples, kind, { ...Motion.defaults, points, tuned: true }).impacts[0];
+    const putt = at('putt', bunched.putt, arc(33));
+    assert(putt.raw > 0.7 && putt.raw < 0.9, `raw ${putt.raw}`);
+    assert(putt.power > 0.4 && putt.power < 0.6, `power ${putt.power}`);
+    const iron = at('iron', bunched.iron, swing(STRENGTHS.iron[1]));
+    // 55% of this player's strongest iron; it scored 33% before the cap
+    assert(iron.power > 0.42 && iron.power < 0.55, `power ${iron.power}`);
+
+    // Well-spread calibrations are left alone
+    const spread = [0.4, 0.8, 1.3];
+    assert.deepEqual(at('putt', spread, arc(33)).points, spread);
+});

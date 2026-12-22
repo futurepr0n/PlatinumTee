@@ -46,6 +46,7 @@ test('a motion swing is described in one line, and malformed readings are ignore
     const swing = { kind: 'driver', back: 95.4, speed: 640.2, raw: 0.747, points: [0.38, 0.65, 0.95] };
     assert.equal(describeSwing(swing, request),
         'Swing motion-arcade driver: back 95 deg, speed 640 deg/s, raw 0.75, anchors 0.38/0.65/0.95, power 88%');
+    assert.match(describeSwing({ ...swing, toGo: 12 }, request), /power 88%, 12 yds to go$/);
     assert.match(describeSwing({ ...swing, points: ['x\ny', 1, 2] }, request), /anchors default/);
     for (const bad of [undefined, null, 'text', { ...swing, kind: 'x\nforged' }, { ...swing, back: '95' }, { ...swing, raw: NaN }]) {
         assert.equal(describeSwing(bad, request), null);
