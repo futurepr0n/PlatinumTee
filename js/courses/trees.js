@@ -210,15 +210,17 @@ float nearFade = smoothstep(11.0, 13.5, length(vViewPosition));
 // The offset drops the last stray pixels, which read as specks in the sky
 if (nearFade < 0.25 + 0.75 * fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453)) discard;`;
 
-export function leafMaterial(kind, time) {
+/** @param {Object} [sway] - {value}; 1 moves the leaves as an ordinary breeze does */
+export function leafMaterial(kind, time, sway = { value: 1 }) {
     const material = new THREE.MeshStandardMaterial({ map: foliageTexture(kind), vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 });
     material.onBeforeCompile = shader => {
         shader.uniforms.uTime = time;
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
+        shader.uniforms.uSway = sway;
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uSway;')
             .replace('#include <begin_vertex>', `#include <begin_vertex>
 float gust = uTime * 1.3 + instanceMatrix[3][0] * 0.21 + instanceMatrix[3][2] * 0.17;
-transformed.xz += vec2(sin(gust), cos(gust * 0.8)) * 0.007 * position.y;
-transformed.y += sin(uTime * 3.1 + position.x * 40.0 + gust) * 0.0022;`);
+transformed.xz += vec2(sin(gust), cos(gust * 0.8)) * 0.007 * uSway * position.y;
+transformed.y += sin(uTime * 3.1 + position.x * 40.0 + gust) * 0.0022 * uSway;`);
         shader.fragmentShader = shader.fragmentShader
             // Shrunken leaf textures lose coverage, which would strip distant trees bare
             .replace('#include <map_fragment>', `#include <map_fragment>

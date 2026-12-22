@@ -3,11 +3,12 @@ import { SKY_LOOKUP } from './skyBake.js';
 
 export const HAZE = `
 uniform sampler2D uSky;
+uniform float uHaze;
 ${SKY_LOOKUP}
 // Distance fades into the very sky behind it, warm toward the sun
 vec3 hazed(vec3 colour, vec3 ray, float away) {
     vec3 air = textureLod(uSky, skyUv(normalize(vec3(ray.x, max(ray.y, 0.0) + 0.03, ray.z))), 5.0).rgb;
-    return mix(colour, air, 1.0 - exp(-pow(away / 1500.0, 1.25)));
+    return mix(colour, air, 1.0 - exp(-pow(away / uHaze, 1.25)));
 }
 `;
 

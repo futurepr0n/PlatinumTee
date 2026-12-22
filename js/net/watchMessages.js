@@ -13,6 +13,8 @@ const UPDATE_PHASES = new Set(['lobby', 'waiting', 'aiming', 'in-flight', 'settl
 const MAX_AIM_DEG = 45;
 const MAX_STANDINGS = 8;
 const MAX_TEXT_LENGTH = 32;
+const SKY_RANGES = { azimuth: [0, 360], elevation: [-90, 90], cloud: [0, 1], rain: [0, 1], snow: [0, 1], visibility: [100, 100000] };
+const WIND_RANGES = { direction: [0, 360], speed: [0, 60] };
 const INVALID = Symbol('invalid');
 
 const isCoordinate = value => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_COORDINATE;
@@ -21,6 +23,13 @@ const optionalNumber = value => value == null ? null : typeof value === 'number'
 const optionalText = value => value == null ? null : typeof value === 'string' ? value.slice(0, MAX_TEXT_LENGTH) : INVALID;
 const optionalId = value => value == null ? null : isValidId(value) ? value : INVALID;
 const hasInvalid = object => Object.values(object).includes(INVALID);
+
+/** Copies the named numbers; absent is null, anything out of range is INVALID */
+function cleanRanges(value, ranges) {
+    if (value == null) return null;
+    const isValid = Object.entries(ranges).every(([key, [low, high]]) => Number.isFinite(value[key]) && value[key] >= low && value[key] <= high);
+    return isValid ? Object.fromEntries(Object.keys(ranges).map(key => [key, value[key]])) : INVALID;
+}
 
 function cleanPoint(point) {
     if (!point || typeof point !== 'object') return null;
@@ -35,7 +44,7 @@ function cleanBall(ball) {
 }
 
 /**
- * @returns {Object|null} {seed, course, hole, par, yards, tee, holePosition, balls} or null when invalid
+ * @returns {Object|null} {seed, course, hole, par, yards, tee, holePosition, balls, sky, wind}; sky and wind may be null. Or null when invalid
  */
 function validateHole(payload) {
     if (!payload || typeof payload !== 'object') return null;
@@ -51,7 +60,9 @@ function validateHole(payload) {
 
     const balls = payload.balls.map(cleanBall);
     if (balls.some(ball => !ball)) return null;
-    return { seed, course: payload.course ?? null, hole, par, yards, tee, holePosition, balls };
+    const weather = { sky: cleanRanges(payload.sky, SKY_RANGES), wind: cleanRanges(payload.wind, WIND_RANGES) };
+    if (hasInvalid(weather)) return null;
+    return { seed, course: payload.course ?? null, hole, par, yards, tee, holePosition, balls, ...weather };
 }
 
 /**

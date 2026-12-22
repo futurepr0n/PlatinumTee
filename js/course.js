@@ -57,6 +57,8 @@ let bunkerZones = [];
 let greenZone = null;
 let fairway = null;
 let trees = null;
+let sky = null; // Weather and sun, or null for the course's own light
+let wind = null;
 
 /**
  * Initialize the course module with a scene reference
@@ -75,13 +77,32 @@ function redrawHole() {
     if (!view) return;
     const { hole } = view;
     view.dispose();
-    view = new HoleView(scene, hole, { low: lowDetail, look });
+    view = new HoleView(scene, hole, { low: lowDetail, look, sky, wind });
+}
+
+/**
+ * Sets the weather for holes shown from now on
+ * @param {Object|null} next - From conditionsOnHole; null for the course's own light
+ */
+function setSky(next) {
+    sky = next;
+}
+
+/** @param {Object} next - {direction, speed}; moves the flag, grass, trees and water at once */
+function setWind(next) {
+    wind = next;
+    view?.setWind(next);
+}
+
+/** Moves what the wind moves; call once a frame */
+function tick() {
+    view?.tick();
 }
 
 function show(hole) {
     view?.dispose();
     trees = new TreeColliders(hole.trees, themeOf(hole.theme), (x, z) => hole.heightAt(x, z));
-    view = new HoleView(scene, Object.assign(hole, { cupRadius: HOLE_RADIUS_VISUAL }), { low: lowDetail, look });
+    view = new HoleView(scene, Object.assign(hole, { cupRadius: HOLE_RADIUS_VISUAL }), { low: lowDetail, look, sky, wind });
 }
 
 /**
@@ -338,7 +359,8 @@ function getTerrainData() {
         getNormalAt: getTerrainNormalAt,
         getSurfaceAt,
         getWaterLevelAt,
-        trees
+        trees,
+        wetness: sky ? Math.max(sky.rain, sky.snow * 0.5) : 0
     };
 }
 
@@ -390,6 +412,9 @@ function isOutOfBounds(position) {
 export {
     initCourse,
     redrawHole,
+    setSky,
+    setWind,
+    tick,
     createHole,
     showRealHole,
     generateNewHole,

@@ -18,7 +18,13 @@ const DEFAULT_VERTICAL_POWER_OFFSET = 0.12;
 
 // New Constants for Magic Numbers
 const BALL_RADIUS = 0.1; // Derived from ballGeometry in main.js
-const WIND_EFFECT_MULTIPLIER = 0.000068;
+// Wind works through drag: the ball feels the air rushing past it, so a headwind costs more than a tailwind gives
+const WIND_UNITS_PER_MPH = 0.0078; // The game's flight runs faster than real time, and its wind with it
+const WIND_DRAG = 0.0082;
+const WIND_CURVE = 0.08; // How much more a fast ball feels it than a slow one
+const HEADWIND = 1.2, TAILWIND = 0.8; // A headwind holds the ball up in the air; a tailwind takes lift away
+const WIND_REFERENCE_HEIGHT = 5.5; // units; 10 m, where wind speeds are measured
+const WIND_SHEAR = 0.15; // Near the ground the wind is slower
 const AIRBORNE_EPSILON = 0.02;
 const WIND_MIN_HEIGHT = 0.5;
 const SIDEWAYS_GROUND_DAMPING = 0.3;
@@ -53,6 +59,9 @@ const ROLL_MAX_HOP = 0.02; // Bounces lower than this become a roll
 const ROLL_LONG = 90; // frames; drag then grows, so a ball on a steep bank still settles
 const PUTTER_ROLL_DRAG = 0.0003;
 
+// On soaked ground a ball bounces and runs less; putts are left alone so practised strokes still fit
+const WET_BOUNCE = 0.35, WET_FRICTION = 0.12, WET_ROLL = 0.6;
+
 const PUTTER_SPEED_THRESHOLD = 0.006;
 const DEFAULT_SPEED_THRESHOLD = 0.02;
 const MAX_BOUNCE_COUNT = 70;
@@ -66,6 +75,23 @@ const PUTTER_POWER_CURVE = 1.4; // Above 1 leaves more of the range for short pu
 
 // Terrain settings
 let terrainHeightMap = null;
+
+/** The change wind makes to a flying ball's velocity in one frame; nothing on a calm day */
+function windPush(velocity, wind, height) {
+    const radians = wind.direction * (Math.PI / 180);
+    const shear = Math.min(1.3, Math.max(0.6, (height / WIND_REFERENCE_HEIGHT) ** WIND_SHEAR));
+    const speed = wind.speed * WIND_UNITS_PER_MPH * shear;
+    const airX = velocity.x - Math.sin(radians) * speed, airZ = velocity.z + Math.cos(radians) * speed;
+    const still = Math.hypot(velocity.x, velocity.y, velocity.z) ** WIND_CURVE, rushing = Math.hypot(airX, velocity.y, airZ) ** WIND_CURVE;
+    const push = { x: WIND_DRAG * (still * velocity.x - rushing * airX), z: WIND_DRAG * (still * velocity.z - rushing * airZ) };
+
+    const across = Math.hypot(velocity.x, velocity.z);
+    if (across < 1e-6) return push;
+    const headingX = velocity.x / across, headingZ = velocity.z / across;
+    const along = push.x * headingX + push.z * headingZ;
+    const extra = along * ((along < 0 ? HEADWIND : TAILWIND) - 1);
+    return { x: push.x + headingX * extra, z: push.z + headingZ * extra };
+}
 
 // Ball physics state
 class BallPhysics {
@@ -190,14 +216,11 @@ class BallPhysics {
         const groundHeight = this.getTerrainHeightAt(ball.position.x, ball.position.z, terrain);
         const isInFlight = ball.position.y > groundHeight + BALL_RADIUS + Math.max(AIRBORNE_EPSILON, WIND_MIN_HEIGHT);
         if (isInFlight && !this.hasLanded && this.club.name !== 'putter') {
-            const windRadians = this.wind.direction * (Math.PI / 180);
-            const windEffect = this.wind.speed * WIND_EFFECT_MULTIPLIER * (0.8 + (1 - this.club.maxDistance / 400) * 0.1);
-            const windDX = Math.sin(windRadians) * windEffect;
-            const windDZ = -Math.cos(windRadians) * windEffect;
-            this.velocity.x += windDX;
-            this.velocity.z += windDZ;
-            this.windVelocity.x += windDX;
-            this.windVelocity.z += windDZ;
+            const push = windPush(this.velocity, this.wind, ball.position.y - groundHeight);
+            this.velocity.x += push.x;
+            this.velocity.z += push.z;
+            this.windVelocity.x += push.x;
+            this.windVelocity.z += push.z;
         }
 
         if (isInFlight && !this.hasLanded && this.sidespin !== 0) {
@@ -278,7 +301,7 @@ class BallPhysics {
             } else {
                 // More lofted clubs and higher power give more bounce
                 bounceFactor = DEFAULT_BOUNCE_BASE + (this.club.height * CLUB_HEIGHT_BOUNCE_MULTIPLIER) + (this.power * POWER_BOUNCE_MULTIPLIER);
-                bounceFactor *= surface.bounce;
+                bounceFactor *= surface.bounce * (1 - WET_BOUNCE * (terrain?.wetness ?? 0));
             }
             
             // Apply greater friction based on club and surface
@@ -286,7 +309,7 @@ class BallPhysics {
             if (this.club.name === 'putter') {
                 frictionFactor = PUTTER_GROUND_FRICTION; // Less friction for putts to roll longer
             } else {
-                frictionFactor = surface.friction;
+                frictionFactor = surface.friction * (1 - WET_FRICTION * (terrain?.wetness ?? 0));
             }
             
             const slope = this.bounceOff(terrain?.getNormalAt?.(ball.position.x, ball.position.z) ?? FLAT, bounceFactor, frictionFactor);
@@ -332,7 +355,7 @@ class BallPhysics {
         let drag = PUTTER_ROLL_DRAG;
         if (this.club.name !== 'putter') {
             const surface = terrain?.getSurfaceAt?.(x, z);
-            drag = GRAVITY * (ROLL_DRAG[surface] ?? ROLL_DRAG.fairway) * Math.max(1, this.rolling / ROLL_LONG);
+            drag = GRAVITY * (ROLL_DRAG[surface] ?? ROLL_DRAG.fairway) * Math.max(1, this.rolling / ROLL_LONG) * (1 + WET_ROLL * (terrain?.wetness ?? 0));
             const normal = terrain?.getNormalAt?.(x, z) ?? FLAT;
             this.velocity.x += GRAVITY * normal.x * normal.y;
             this.velocity.z += GRAVITY * normal.z * normal.y;

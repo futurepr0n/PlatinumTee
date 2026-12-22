@@ -1,6 +1,7 @@
 // landing.js - What a page address means, and the links the menu builds
 import { normalizeRoomCode } from '../net/protocol.js';
 import { isCourseId } from '../courses/courseId.js';
+import { conditionsQuery } from '../weather/conditions.js';
 
 export function landingMode(search) {
     const params = new URLSearchParams(search);
@@ -36,6 +37,6 @@ export function roundFrom(search) {
     };
 }
 
-export function roundPath(mode, { courseId = null, holes = 9 } = {}) {
-    return `index.html?${mode === 'host' ? 'host' : 'solo'}${courseId ? `&course=${courseId}` : ''}&holes=${holes}`;
+export function roundPath(mode, { courseId = null, holes = 9, conditions } = {}) {
+    return `index.html?${mode === 'host' ? 'host' : 'solo'}${courseId ? `&course=${courseId}` : ''}&holes=${holes}${conditionsQuery(conditions)}`;
 }

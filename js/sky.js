@@ -1,5 +1,6 @@
 // sky.js - Sky dome with sun and clouds that follows the camera, plus matching haze
 import * as THREE from 'three';
+import { STARS } from './looks/weatherLight.js';
 
 export const SUN_DIRECTION = Object.freeze({ x: 0.52, y: 0.62, z: 0.58 });
 const HORIZON = 0xd3e4ef;
@@ -16,7 +17,9 @@ void main() {
 }`;
 const FRAGMENT = `
 varying vec3 vDirection;
-uniform vec3 uHorizon, uZenith, uSun;
+uniform vec3 uHorizon, uZenith, uSun, uSunColour, uCloud;
+uniform float uCover, uDisc, uStars;
+${STARS}
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -33,26 +36,43 @@ void main() {
     float up = max(d.y, 0.0);
     vec3 colour = mix(uHorizon, uZenith, pow(up, 0.55));
     float sun = max(dot(d, uSun), 0.0);
-    colour += vec3(1.0, 0.86, 0.62) * (pow(sun, 900.0) * 3.0 + pow(sun, 12.0) * 0.16);
+    colour += uSunColour * uDisc * (pow(sun, 900.0) * 3.0 + pow(sun, 12.0) * 0.16);
+    colour += vec3(0.8, 0.87, 1.0) * starlight(d) * uStars;
     vec2 p = d.xz / (up + 0.16) * 1.5;
-    float cover = smoothstep(0.5, 0.78, fbm(p)) * smoothstep(0.02, 0.2, d.y);
+    float cover = smoothstep(0.5 - uCover, 0.78 - uCover, fbm(p)) * smoothstep(0.02, 0.2, d.y);
     vec3 cloud = mix(vec3(0.74, 0.79, 0.85), vec3(1.0), smoothstep(0.45, 0.8, fbm(p + 0.18)));
-    colour = mix(colour, cloud, cover * 0.85);
+    colour = mix(colour, cloud * uCloud, cover * 0.85);
     gl_FragColor = vec4(colour, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
 }`;
 
+const USUAL = { sun: SUN_DIRECTION, sunColour: 0xffdb9e, clouds: null, stars: 0, disc: 1, haze: null };
+const USUAL_CLOUDS = 0.5;
+
 /**
  * Tints the sky and haze for a place
- * @param {Object} tint - {horizon, zenith} colours
+ * @param {Object} tint - {horizon, zenith} colours; the light and weather of placeOf may be added
  */
-export function setSky(scene, { horizon, zenith }) {
+export function setSky(scene, tint) {
+    const { horizon, zenith, sun, sunColour, clouds, stars, disc, haze } = { ...USUAL, ...tint };
     const sky = scene.getObjectByName?.('sky');
     if (!sky) return;
     sky.material.uniforms.uHorizon.value.set(horizon);
     sky.material.uniforms.uZenith.value.set(zenith);
-    scene.fog?.color.set(horizon);
+    const { uSun, uSunColour, uCover, uCloud, uStars, uDisc } = sky.material.uniforms;
+    uSun.value.copy(sun).normalize();
+    if (clouds === null) uSunColour.value.setRGB(1, 0.86, 0.62);
+    else uSunColour.value.set(sunColour);
+    uCover.value = clouds === null ? 0 : (clouds - USUAL_CLOUDS) * 0.42;
+    if (clouds === null) uCloud.value.setRGB(1, 1, 1);
+    else uCloud.value.set(horizon).lerp(uSunColour.value, 0.35).multiplyScalar(1.1);
+    uStars.value = stars;
+    uDisc.value = disc;
+    if (!scene.fog) return;
+    scene.fog.color.set(horizon);
+    scene.fog.near = haze === null ? HAZE_NEAR : Math.min(HAZE_NEAR, haze * 0.12);
+    scene.fog.far = haze === null ? HAZE_FAR : Math.min(HAZE_FAR, haze * 2.6);
 }
 
 export function addSky(scene) {
@@ -64,7 +84,12 @@ export function addSky(scene) {
         uniforms: {
             uHorizon: { value: new THREE.Color(HORIZON) },
             uZenith: { value: new THREE.Color(ZENITH) },
-            uSun: { value: new THREE.Vector3(SUN_DIRECTION.x, SUN_DIRECTION.y, SUN_DIRECTION.z).normalize() }
+            uSun: { value: new THREE.Vector3(SUN_DIRECTION.x, SUN_DIRECTION.y, SUN_DIRECTION.z).normalize() },
+            uSunColour: { value: new THREE.Color(1, 0.86, 0.62) },
+            uCloud: { value: new THREE.Color(1, 1, 1) },
+            uCover: { value: 0 },
+            uDisc: { value: 1 },
+            uStars: { value: 0 }
         }
     }));
     sky.name = 'sky';

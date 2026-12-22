@@ -1,0 +1,39 @@
+/* Wind for the shot in view, on the game, spectator and controller pages */
+.wind-dial {
+    --wind: #f4f6ef;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #f4f6ef;
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+.wind-dial[hidden] { display: none; }
+#wind-info.wind-dial { padding: 8px 16px 8px 8px; }
+.wind-dial[data-wind="helping"] { --wind: #d8f26e; }
+.wind-dial[data-wind="hurting"] { --wind: #ffb072; }
+.wind-dial svg { flex: none; width: 56px; height: 56px; }
+.wind-rim { fill: rgba(0, 0, 0, 0.28); stroke: rgba(244, 246, 239, 0.32); stroke-width: 1; }
+.wind-tick { stroke: rgba(244, 246, 239, 0.5); stroke-width: 1; }
+.wind-arrow, .wind-calm { fill: var(--wind); }
+.wind-text { display: grid; line-height: 1.25; }
+.wind-text strong { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wind-text span { font-size: 0.82rem; font-weight: 550; }
+.wind-text small { font-size: 0.76rem; font-weight: 450; opacity: 0.8; }
+.wind-text small:empty { display: none; }
+
+/* Watchers see it small, over the picture */
+.watch-root .wind-dial {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 2;
+    max-width: 134px;
+    padding: 5px 9px 5px 5px;
+    gap: 7px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+}
+.watch-root .wind-dial svg { width: 38px; height: 38px; }
+.watch-root .wind-text strong { font-size: 0.92rem; }
+.watch-root .wind-text span { font-size: 0.7rem; }

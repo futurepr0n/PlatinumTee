@@ -81,6 +81,7 @@ export class HoleModel {
         this.number = data.number;
         this.par = data.par;
         this.yards = data.yards;
+        this.bearing = data.bearing; // Compass degrees from tee to green
         this.line = data.line;
         this.bounds = data.bounds;
         this.pin = { x: data.pin[0], z: data.pin[1] };

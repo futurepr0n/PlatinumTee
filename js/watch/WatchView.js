@@ -10,6 +10,7 @@ import { LookSwitch } from '../looks/LookSwitch.js';
 import { loadHoleWhile } from '../courses/courseStore.js';
 import { prefersLowDetail, createCamera, setupRenderer, addLights, createBallMesh, createAimArrow, pointAimArrow } from '../sceneSetup.js';
 import { BallEffects } from '../effects/BallEffects.js';
+import { WindDial } from '../ui/WindDial.js';
 import { renderOverlay } from './overlay.js';
 
 const TOUCH_PIXEL_RATIO = 1.5;
@@ -68,6 +69,9 @@ export class WatchView {
 
         this.effects = new BallEffects(this.scene, { heightAt: Course.getTerrainHeightAt, waterLevelAt: Course.getWaterLevelAt });
 
+        this.windDial = new WindDial(container.appendChild(document.createElement('div')));
+        this.windDial.element.hidden = true;
+
         this.resize = this.resize.bind(this);
         this.resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(this.resize) : null;
         if (this.resizeObserver) this.resizeObserver.observe(container);
@@ -90,12 +94,17 @@ export class WatchView {
     buildHole() {
         const { hole } = this.model;
         this.builtHole = null;
+        Course.setSky(hole.sky);
+        if (hole.wind) Course.setWind(hole.wind);
+        this.windDial.element.hidden = !hole.wind;
+        if (hole.wind) this.windDial.set(hole.wind);
         if (hole.course) {
             // The host may move on, or this view may close, while the file loads
             const isWanted = () => !this.destroyed && this.model.hole.course === hole.course && this.model.hole.hole === hole.hole;
             loadHoleWhile(isWanted, hole.course, hole.hole).then(real => {
                 if (!real) return;
                 Course.showRealHole(real);
+                if (hole.wind) this.windDial.set(hole.wind, real.bearing);
                 this.builtHole = hole;
                 this.appliedCamera = null;
             }).catch(error => console.error('Could not show the hole', error));
@@ -146,6 +155,8 @@ export class WatchView {
         const focus = positions.get(this.followingId) ?? positions.get(this.model.update?.turnPlayerId) ?? { x: 0, y: 0, z: 0 };
         followShadowLight(this.shadowLight, focus);
         Course.setClearing(focus);
+        Course.tick();
+        this.windDial.face(this.camera);
         this.resolution.tick(now);
         this.lookSwitch.tick(now);
         this.look.render(this.scene, this.camera);
@@ -227,5 +238,6 @@ export class WatchView {
         this.renderer.dispose();
         this.renderer.domElement.remove();
         this.overlay?.remove();
+        this.windDial.element.remove();
     }
 }

@@ -31,15 +31,16 @@ function tuftGeometry() {
 }
 
 /**
- * @param {Object} options - {grid, mask, bounds, theme, time, clearing, look}; clearing is the ball's x, z
+ * @param {Object} options - {grid, mask, bounds, theme, time, clearing, wind, look}; wind is {value: Vector2} in mph; clearing is the ball's x, z
  */
-export function createGrass({ grid, mask, bounds, theme, time, clearing, look = null }) {
+export function createGrass({ grid, mask, bounds, theme, time, clearing, wind, look = null }) {
     const heights = new THREE.DataTexture(Float32Array.from(grid.heights), grid.columns, grid.rows, THREE.RedFormat, THREE.FloatType);
     heights.needsUpdate = true;
     const uniforms = {
         uTime: time,
         uNoise: noiseUniform(),
         uClearing: clearing,
+        uWind: wind,
         uEye: { value: new THREE.Vector2() },
         uHeights: { value: heights },
         uGrid: { value: new THREE.Vector3(grid.minX, grid.minZ, grid.spacing) },
@@ -57,7 +58,7 @@ export function createGrass({ grid, mask, bounds, theme, time, clearing, look = 
 attribute vec4 spot;
 attribute float tip;
 uniform float uTime, uTall, uRocky;
-uniform vec2 uEye, uClearing;
+uniform vec2 uEye, uClearing, uWind;
 uniform vec3 uGrid;
 uniform vec4 uBounds;
 uniform highp sampler2D uHeights;
@@ -94,7 +95,10 @@ float tall = uTall * spot.w * onRough * edge * (0.55 + 0.9 * noise2(root * 0.35)
 tall *= 0.35 + 0.65 * smoothstep(0.3, 1.4, distance(root, uClearing)); // The ball stays easy to see
 float turn = spot.z;
 vec2 across = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * position.xz * step(0.03, tall);
-vec2 wind = vec2(sin(uTime * 1.9 + root.x * 0.35 + root.y * 0.2), cos(uTime * 1.4 + root.y * 0.3)) * 0.16;
+float blow = min(length(uWind) / 14.0, 1.8);
+float gustFront = 0.5 + 0.5 * sin(dot(root, uWind) * 0.02 - uTime * (0.9 + blow) + noise2(root * 0.08) * 4.0); // Gusts cross the grass downwind
+vec2 wind = vec2(sin(uTime * 1.9 + root.x * 0.35 + root.y * 0.2), cos(uTime * 1.4 + root.y * 0.3)) * (0.05 + 0.1 * blow)
+    + uWind / 14.0 * (0.12 + 0.2 * gustFront);
 vTip = tip;
 vRoot = root;
 vec3 transformed = vec3(root.x + across.x, groundAt(root) - 0.015 + position.y * tall, root.y + across.y);

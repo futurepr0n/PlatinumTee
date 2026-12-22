@@ -69,7 +69,7 @@ body.menu-open > :not(#menu):not(#loading) { display: none; }
 #landing-error { margin: 0; color: #ffc2b5; font-size: 0.93rem; }
 #landing-error:not(:empty) { margin-top: 8px; }
 
-.menu-courses { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-height: 0; max-height: 100%; width: min(450px, 100% - 40px); padding-bottom: 28px; margin: 4px 0 0 clamp(20px, 5vw, 64px); }
+.menu-courses { display: grid; grid-template-rows: auto minmax(150px, 1fr) auto auto auto; min-height: 0; max-height: 100%; width: min(450px, 100% - 40px); padding-bottom: 28px; margin: 4px 0 0 clamp(20px, 5vw, 64px); }
 .menu-courses h2 { margin: 0 0 18px; font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; }
 #course-list { display: grid; align-content: start; gap: 12px; min-height: 0; padding-right: 10px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(244, 246, 239, 0.4) transparent; }
 #menu .course-card { display: grid; grid-template-columns: 116px 1fr; gap: 16px; padding: 12px; text-align: left; border: 1px solid var(--edge); border-radius: 14px; background: var(--panel); backdrop-filter: blur(14px); }
@@ -90,6 +90,15 @@ body.menu-open > :not(#menu):not(#loading) { display: none; }
 .round-length { display: flex; gap: 6px; margin: 16px 0; padding: 5px; border-radius: 12px; background: var(--panel); border: 1px solid var(--edge); }
 #menu .round-length button { flex: 1; padding: 9px; border-radius: 8px; background: transparent; font-weight: 550; }
 #menu .round-length button[aria-checked="true"] { background: rgba(244, 246, 239, 0.9); color: #17230f; }
+.conditions { margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
+.conditions legend { padding: 0; font-size: 0.93rem; font-weight: 600; }
+.conditions .round-length { margin: 8px 0 0; }
+#menu .round-length button:disabled { opacity: 0.45; cursor: not-allowed; }
+#conditions-note { margin: 8px 2px 0; font-size: 0.9rem; line-height: 1.4; color: var(--soft); }
+#conditions-note:empty { display: none; }
+#conditions-custom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin-top: 10px; }
+#conditions-custom label { display: grid; grid-template-columns: 46px minmax(0, 1fr); align-items: center; font-size: 0.9rem; color: var(--soft); }
+#conditions-custom select { min-width: 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 9px; background: #1d3125; color: var(--ink); font-size: 0.95rem; font-family: inherit; }
 #menu .menu-start { width: 100%; padding: 16px; border-radius: 14px; font-size: 1.12rem; font-weight: 700; }
 
 #menu #hole-browser { position: fixed; right: clamp(20px, 5vw, 64px); bottom: 48px; text-align: center; }

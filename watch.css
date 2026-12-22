@@ -14,7 +14,7 @@
     position: absolute;
     top: 8px;
     left: 8px;
-    max-width: calc(100% - 16px);
+    max-width: calc(100% - 160px);
     padding: 6px 10px;
     border-radius: 8px;
     background: rgba(0, 0, 0, 0.55);

@@ -10,10 +10,11 @@ import { MSG, PROTOCOL_VERSION, MAX_MESSAGE_BYTES, encode, decode } from '../js/
 import { describeSwing, validateShotRequest, isValidId } from '../js/net/shotRequest.js';
 import { validateHole, validateBall, validateCamera, validateAim, validateUpdate } from '../js/net/watchMessages.js';
 import { RoomRegistry } from './RoomRegistry.js';
+import { WeatherDesk } from './weather.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Only what the four pages load: their HTML and CSS, the root ui.js module, js/, courses/ and three's build folder
-const STATIC_FILES = new Set(['index.html', 'controller.html', 'watch.html', 'motion-test.html', 'style.css', 'menu.css', 'controller.css', 'trackball.css', 'watch.css', 'ui.js']);
+const STATIC_FILES = new Set(['index.html', 'controller.html', 'watch.html', 'motion-test.html', 'style.css', 'menu.css', 'controller.css', 'trackball.css', 'watch.css', 'wind.css', 'ui.js']);
 const STATIC_FOLDERS = [['js'], ['courses'], ['node_modules', 'three', 'build']];
 const SHOT_COOLDOWN_MS = 500;
 const CLUB_COOLDOWN_MS = 50;
@@ -54,6 +55,11 @@ export function resolveStaticPath(root, urlPath) {
 function isServedPath(segments) {
     if (segments.length === 1) return STATIC_FILES.has(segments[0]);
     return STATIC_FOLDERS.some(folder => segments.length > folder.length && folder.every((name, i) => segments[i] === name));
+}
+
+async function coursePlaces() {
+    const { courses } = JSON.parse(await readFile(path.join(ROOT, 'courses', 'index.json'), 'utf8'));
+    return new Map(courses.map(({ id, at }) => [id, at]));
 }
 
 export function resolveJoinConfig(env = {}) {
@@ -116,9 +122,17 @@ export function createServer({
     heartbeatMs = 30_000,
     maxRooms = 500,
     maxFailedJoins = 10,
+    weather = new WeatherDesk(coursePlaces),
     now = Date.now
 } = {}) {
     const server = http.createServer(async (req, res) => {
+        const place = /^\/weather\/([a-z0-9-]{1,40})\.json(?:\?|$)/.exec(req.url)?.[1];
+        if (place) {
+            const reading = await weather.read(place).catch(() => null);
+            if (!reading) return void res.writeHead(404).end();
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=60' });
+            return void res.end(JSON.stringify(reading));
+        }
         const filePath = resolveStaticPath(ROOT, req.url);
         if (!filePath) {
             res.writeHead(404).end();
