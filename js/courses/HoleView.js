@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { paintSurfaces } from './surfaceMask.js';
 import { themeOf, skyOf } from './themes.js';
 import { createHorizon } from './horizon.js';
+import { createLandmarks, showsLandmarks } from './landmarks.js';
 import { setSky } from '../sky.js';
 import { treeShapes, leafMaterial, barkMaterial } from './trees.js';
 import { treeAt } from './treePlacement.js';
@@ -82,6 +83,7 @@ export class HoleView {
         this.addGround();
         this.addSurroundings();
         this.addWater();
+        this.addLandmarks();
         this.addTrees();
         if (!low) this.addGrass();
         this.addPin();
@@ -129,6 +131,8 @@ export class HoleView {
             uNoise: noiseUniform(),
             uBounds: { value: new THREE.Vector4(minX, minZ, maxX - minX, maxZ - minZ) },
             uFloor: colour(theme.forestFloor ?? theme.rough),
+            uRock: colour(theme.rock ?? theme.rough),
+            uRocky: { value: theme.rock ? 1 : 0 },
             uRough: colour(theme.rough),
             uRoughDry: colour(theme.roughDry),
             uFairway: colour(theme.fairway),
@@ -140,7 +144,7 @@ export class HoleView {
             Object.assign(shader.uniforms, uniforms);
             shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${GROUND_VERTEX}`)
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
-vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade = shade;`);
+vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade = shade; vSteep = 1.0 - normal.y;`);
             shader.fragmentShader = shader.fragmentShader
                 .replace('void main() {', `${GROUND_FRAGMENT}\nvoid main() {`)
                 .replace('#include <color_fragment>', 'diffuseColor.rgb = groundColour();')
@@ -220,6 +224,14 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
             pond.rotation.x = -Math.PI / 2;
             pond.position.y = this.hole.waterLevels?.[i] ?? Math.max(...toPoints(rings[0]).map(p => this.hole.heightAt(p.x, -p.y))) + WATER_LIFT;
         });
+    }
+
+    addLandmarks() {
+        const mesh = showsLandmarks() ? createLandmarks(this.hole) : null;
+        if (!mesh) return;
+        this.finished(mesh.material, 'landmarks', { matte: false });
+        mesh.castShadow = !this.low;
+        this.add('landmarks', mesh);
     }
 
     finished(material, kind, options) {

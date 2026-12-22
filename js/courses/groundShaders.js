@@ -41,6 +41,7 @@ varying vec2 vGround;
 varying vec2 vMaskUv;
 attribute float shade;
 varying float vShade;
+varying float vSteep;
 uniform vec4 uBounds;
 `;
 
@@ -49,7 +50,9 @@ varying vec2 vGround;
 varying vec2 vMaskUv;
 varying float vShade;
 uniform sampler2D uMask;
-uniform vec3 uFairway, uFairwayLight, uGreen, uSand, uFloor;
+uniform vec3 uFairway, uFairwayLight, uGreen, uSand, uFloor, uRock;
+uniform float uRocky;
+varying float vSteep;
 ${NOISE}${ROUGH}
 float stripe(float v) { return smoothstep(-0.25, 0.25, sin(v)); }
 float gBump = 0.0; // How uneven the surface is here, for lighting
@@ -69,6 +72,15 @@ vec3 groundColour() {
 
     // Needles and leaf litter gather under trees
     rough = mix(rough, uFloor * (0.75 + 0.5 * fbm(vGround * 0.9)) * (1.0 + detail * (blades - 0.5) * 0.4), smoothstep(0.03, 0.2, vShade));
+
+    if (uRocky > 0.0) {
+        // Granite shows where soil cannot hold, banded by ice and spotted with lichen
+        float bare = smoothstep(0.17, 0.34, vSteep + (fbm(vGround * 0.22) - 0.5) * 0.3 + (fbm(vGround * 0.05 + 9.0) - 0.62) * 0.35);
+        float bands = noise2(vec2(vGround.x * 0.5 + vGround.y * 0.3, vGround.y * 2.4 - vGround.x * 1.2));
+        vec3 rock = uRock * (0.62 + 0.42 * bands + 0.24 * detail * (blades - 0.5));
+        rock = mix(rock, uRock * vec3(0.62, 0.68, 0.5), smoothstep(0.62, 0.8, fbm(vGround * 1.1 + 5.0)) * 0.6);
+        rough = mix(rough, rock, bare);
+    }
 
     float mow = stripe(lie.x * 0.9);
     vec3 fairway = mix(uFairway, uFairwayLight, mow * 0.7 + (broad - 0.5) * 0.5);

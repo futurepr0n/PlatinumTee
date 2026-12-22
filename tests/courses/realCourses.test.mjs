@@ -15,7 +15,7 @@ const holes = await Promise.all(courses.flatMap(course => course.holes.map(async
 
 test('every built hole is playable from tee to pin', () => {
     assert.equal(holes.length, courses.length * 18);
-    assert.equal(courses.length, 11);
+    assert.equal(courses.length, 13);
     for (const { course, info, hole } of holes) {
         const name = `${course.id} ${info.number}`;
         assert.ok(info.par >= 3 && info.par <= 5, name);

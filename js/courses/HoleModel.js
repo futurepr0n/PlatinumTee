@@ -91,6 +91,8 @@ export class HoleModel {
         this.seaLevel = data.seaLevel;
         this.waterLevels = data.waterLevels;
         this.horizon = data.horizon;
+        this.buildings = data.buildings;
+        this.bridges = data.bridges;
         this.grid = HeightGrid.decode(data.heights, data.bounds);
         this.far = HeightGrid.decode(data.far);
         this.boxed = Object.fromEntries(Object.entries(data.areas).map(([kind, list]) => [kind, list.map(withBox)]));

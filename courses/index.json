@@ -901,6 +901,206 @@
       ]
     },
     {
+      "id": "georgian-shore",
+      "name": "Georgian Shore",
+      "location": "Georgian Bay, Ontario",
+      "blurb": "Open fairways stepping down to the blue water of the bay.",
+      "theme": "georgianBay",
+      "credit": "Natural Resources Canada (Open Government Licence – Canada), Copernicus DEM",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 412
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 371
+        },
+        {
+          "number": 3,
+          "par": 4,
+          "yards": 453
+        },
+        {
+          "number": 4,
+          "par": 4,
+          "yards": 349
+        },
+        {
+          "number": 5,
+          "par": 4,
+          "yards": 485
+        },
+        {
+          "number": 6,
+          "par": 3,
+          "yards": 197
+        },
+        {
+          "number": 7,
+          "par": 5,
+          "yards": 581
+        },
+        {
+          "number": 8,
+          "par": 3,
+          "yards": 211
+        },
+        {
+          "number": 9,
+          "par": 5,
+          "yards": 553
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 432
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 406
+        },
+        {
+          "number": 12,
+          "par": 5,
+          "yards": 557
+        },
+        {
+          "number": 13,
+          "par": 4,
+          "yards": 467
+        },
+        {
+          "number": 14,
+          "par": 3,
+          "yards": 188
+        },
+        {
+          "number": 15,
+          "par": 4,
+          "yards": 341
+        },
+        {
+          "number": 16,
+          "par": 4,
+          "yards": 407
+        },
+        {
+          "number": 17,
+          "par": 3,
+          "yards": 171
+        },
+        {
+          "number": 18,
+          "par": 5,
+          "yards": 580
+        }
+      ]
+    },
+    {
+      "id": "muskoka-rock",
+      "name": "Muskoka Rock",
+      "location": "Muskoka, Ontario",
+      "blurb": "Bare granite, deep forest and dark northern lakes.",
+      "theme": "muskoka",
+      "credit": "Natural Resources Canada (Open Government Licence – Canada), Copernicus DEM",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 403
+        },
+        {
+          "number": 2,
+          "par": 3,
+          "yards": 206
+        },
+        {
+          "number": 3,
+          "par": 4,
+          "yards": 416
+        },
+        {
+          "number": 4,
+          "par": 4,
+          "yards": 430
+        },
+        {
+          "number": 5,
+          "par": 5,
+          "yards": 542
+        },
+        {
+          "number": 6,
+          "par": 3,
+          "yards": 223
+        },
+        {
+          "number": 7,
+          "par": 4,
+          "yards": 439
+        },
+        {
+          "number": 8,
+          "par": 5,
+          "yards": 511
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 423
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 449
+        },
+        {
+          "number": 11,
+          "par": 3,
+          "yards": 175
+        },
+        {
+          "number": 12,
+          "par": 5,
+          "yards": 560
+        },
+        {
+          "number": 13,
+          "par": 4,
+          "yards": 410
+        },
+        {
+          "number": 14,
+          "par": 5,
+          "yards": 579
+        },
+        {
+          "number": 15,
+          "par": 4,
+          "yards": 450
+        },
+        {
+          "number": 16,
+          "par": 4,
+          "yards": 448
+        },
+        {
+          "number": 17,
+          "par": 3,
+          "yards": 204
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 455
+        }
+      ]
+    },
+    {
       "id": "fife-old-links",
       "name": "Fife Old Links",
       "location": "Fife, Scotland",

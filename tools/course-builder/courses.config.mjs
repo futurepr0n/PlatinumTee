@@ -109,6 +109,34 @@ export const COURSES = [
         trees: 'surface'
     },
     {
+        id: 'georgian-shore',
+        name: 'Georgian Shore',
+        location: 'Georgian Bay, Ontario',
+        blurb: 'Open fairways stepping down to the blue water of the bay.',
+        theme: 'georgianBay',
+        credit: CANADA,
+        region: 'canada',
+        bbox: [-80.940, 44.659, -80.913, 44.687],
+        within: 'Cobble Beach Golf Resort',
+        sea: 176,
+        horizon: true,
+        trees: 'surface'
+    },
+    {
+        id: 'muskoka-rock',
+        name: 'Muskoka Rock',
+        location: 'Muskoka, Ontario',
+        blurb: 'Bare granite, deep forest and dark northern lakes.',
+        theme: 'muskoka',
+        credit: CANADA,
+        region: 'canada',
+        bbox: [-79.402, 44.892, -79.373, 44.915],
+        within: 'Muskoka Bay Club',
+        pars: { 14: 5, 18: 4 }, // Swapped in the map data; the scorecard has them this way round
+        horizon: true,
+        trees: 'surface'
+    },
+    {
         id: 'fife-old-links',
         name: 'Fife Old Links',
         location: 'Fife, Scotland',

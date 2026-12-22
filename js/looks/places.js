@@ -14,6 +14,8 @@ const PLACES = {
     lakeshore: { azimuth: 38, elevation: 19, clouds: 0.5 },
     capeBreton: { azimuth: 38, elevation: 18, clouds: 0.6 },
     mountain: { azimuth: -44, elevation: 26, clouds: 0.45, sunColour: 0xffe8cc },
+    georgianBay: { azimuth: 40, elevation: 22, clouds: 0.48 },
+    muskoka: { azimuth: -42, elevation: 27, clouds: 0.5, sunColour: 0xffe6c8 },
     oldLinks: { azimuth: -40, elevation: 18, clouds: 0.62 },
     irishLinks: { azimuth: 40, elevation: 20, clouds: 0.62 }
 };

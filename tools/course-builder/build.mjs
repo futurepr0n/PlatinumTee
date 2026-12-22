@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { COURSES } from './courses.config.mjs';
 import { readTiff } from './tiff.mjs';
+import { readLandmark, landmarksNear, withoutRooftops } from './landmarks.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CACHE = path.join(HERE, '.cache');
@@ -178,7 +179,7 @@ function readFeatures(osm, project) {
     }
     const points = ids => ids.map(id => nodes.get(id)).filter(Boolean);
     const areas = { fairway: [], green: [], tee: [], bunker: [], water: [] };
-    const features = { areas, holes: [], paths: [], pins: [], trees: [], buildings: [], outlines: new Map() };
+    const features = { areas, holes: [], paths: [], pins: [], trees: [], buildings: [], landmarks: [], outlines: new Map() };
     const kindOf = tags => {
         if (tags.golf === 'water_hazard' || tags.golf === 'lateral_water_hazard' || tags.natural === 'water') return 'water';
         return Object.hasOwn(areas, tags.golf ?? '') ? tags.golf : null;
@@ -191,6 +192,8 @@ function readFeatures(osm, project) {
         if (e.type === 'way' && tags.golf === 'hole') features.holes.push({ tags, line: points(e.nodes) });
         if (e.type === 'way' && (tags.golf === 'cartpath' || tags.golf === 'path')) features.paths.push(points(e.nodes));
         if (e.type === 'way' && /^(stream|ditch|river)$/.test(tags.waterway ?? '') && !tags.tunnel) areas.water.push(...streamPieces(points(e.nodes)));
+        const landmark = readLandmark(e, tags, id => nodes.get(id), id => ways.get(id)?.nodes ?? []);
+        if (landmark) features.landmarks.push(landmark);
         if (tags.building && e.type === 'way') features.buildings.push([points(e.nodes)]);
         if (tags.leisure === 'golf_course' && tags.name) {
             const parts = e.type === 'way' ? [e.nodes] : (e.members ?? []).filter(m => m.role !== 'inner' && ways.has(m.ref)).map(m => ways.get(m.ref).nodes);
@@ -410,12 +413,14 @@ function buildHole(course, features, sources, { tags, line }, number) {
         }
     }
 
+    const landmarks = landmarksNear(features.landmarks, { minX, maxX, minZ, maxZ }, toLocal, sources.canopyHeight);
+    const cleared = list => sources.canopyHeight ? withoutRooftops(list, landmarks.buildings) : list;
     const trees = plantTrees(course, features, sources, local, { minX, maxX, minZ, maxZ }, path2d, toLocal, toWorld);
     return {
         course: course.id,
         theme: course.theme,
         number,
-        par: Number(tags.par),
+        par: course.pars?.[number] ?? Number(tags.par),
         yards: Math.round(length / 0.9144),
         line: path2d.map(([x, z]) => [round(x), round(z)]),
         pin: toLocal(pin).map(round),
@@ -426,9 +431,10 @@ function buildHole(course, features, sources, { tags, line }, number) {
         waterLevels: waterLevels.map(level => round2(level - shift)),
         ...(sources.wideElevation && { horizon: horizonBands(sources.wideElevation, line[0], [fx, fy], base) }),
         areas: Object.fromEntries(Object.entries(local).map(([kind, list]) => [kind, list.map(rings => rings.map(ring => flat(ring)))])),
-        farTrees: plantFarTrees(course, sources, { minX, maxX, minZ, maxZ }, toWorld),
+        farTrees: cleared(plantFarTrees(course, sources, { minX, maxX, minZ, maxZ }, toWorld)),
         paths: features.paths.map(p => p.map(toLocal)).filter(p => p.some(([x, z]) => x > minX && x < maxX && z > minZ && z < maxZ)).map(p => flat(p)),
-        trees
+        trees: cleared(trees),
+        ...landmarks
     };
 }
 
