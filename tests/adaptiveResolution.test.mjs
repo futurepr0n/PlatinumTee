@@ -59,3 +59,29 @@ test('the fast look draws fewer pixels and holds out for 60 frames a second, and
     go(16.7, 200);
     assert.equal(adaptive.ratio, 1.25);
 });
+
+function fast(best = 2) {
+    let clock = 0;
+    const adaptive = new AdaptiveResolution({ setPixelRatio() {} }, best, null, () => true);
+    return { adaptive, go: (gapFor, frames) => { for (let i = 0; i < frames; i++) adaptive.tick(clock += typeof gapFor === 'function' ? gapFor(i) : gapFor); } };
+}
+
+test('the fast look keeps its sharpness on a 50 Hz screen and through the odd hitch', () => {
+    const tv = fast(1);
+    tv.go(20, 3000);
+    assert.equal(tv.adaptive.ratio, 1);
+    const hitching = fast();
+    hitching.go(i => (i % 600 === 599 ? 120 : 16.7), 7200);
+    assert.equal(hitching.adaptive.ratio, 1.25);
+});
+
+test('the fast look finds a sharpness a slow graphics chip can hold, and recovers after a busy spell', () => {
+    const slow = fast();
+    slow.go(() => Math.max(16.7, 26 * (slow.adaptive.ratio / 1.25) ** 2), 6000);
+    assert.ok(slow.adaptive.ratio < 1.1 && slow.adaptive.ratio >= 0.75, String(slow.adaptive.ratio));
+    const busy = fast();
+    busy.go(() => 30 * busy.adaptive.ratio, 400);
+    assert.ok(busy.adaptive.ratio < 1.25);
+    busy.go(16.7, 20000);
+    assert.equal(busy.adaptive.ratio, 1.25);
+});

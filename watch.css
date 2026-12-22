@@ -86,6 +86,7 @@ body.watch-page {
 
 #watch-join input,
 #watch-join button {
+    box-sizing: border-box;
     display: block;
     width: 100%;
     margin-top: 8px;

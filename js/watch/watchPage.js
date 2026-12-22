@@ -63,6 +63,7 @@ function connect() {
         } else if (message.type === MSG.ERROR && FINAL_ERRORS.has(message.payload.code)) {
             stopped = true;
             setStatus(ERROR_TEXT[message.payload.code]);
+            showInvite(false);
             if (message.payload.code === 'ROOM_NOT_FOUND') askForCode();
         }
         if (message.type === MSG.ROOM_STATE) showInvite(message.payload.phase === 'lobby');

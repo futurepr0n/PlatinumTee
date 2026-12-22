@@ -132,8 +132,11 @@ export class TvMenu {
         const isBack = BACK_KEYS.has(event.key) || BACK_CODES.has(event.keyCode);
         if (event.key === 'ArrowDown') stops[index < 0 ? 1 : Math.min(stops.length - 1, index + 1)].focus();
         else if (event.key === 'ArrowUp') stops[Math.max(0, index - 1)].focus();
-        else if (event.key === 'Enter' && isTyping) watch.focus(); // Then OK watches, and Left offers Join
-        else if (active === watch && event.key === 'ArrowLeft') play.focus();
+        else if (event.key === 'Enter' && isTyping) {
+            // With a whole code typed, go on to Watch, with Join beside it; until then OK opens a TV's keyboard
+            if (event.target.value.trim().length < 4 || globalThis.matchMedia?.('(pointer: coarse)').matches) return;
+            watch.focus();
+        } else if (active === watch && event.key === 'ArrowLeft') play.focus();
         else if (active === watch && event.key === 'ArrowRight') watch.focus();
         else if (event.key === 'ArrowLeft' && this.isChoosing) this.flip(row ?? this.course, -1);
         else if (event.key === 'ArrowRight' && this.isChoosing) this.flip(row ?? this.course, 1);
