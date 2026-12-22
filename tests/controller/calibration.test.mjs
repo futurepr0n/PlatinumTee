@@ -320,8 +320,8 @@ test('calibration and its store have no path to send gameplay messages', () => {
     assert.ok(!('send' in routine) && !('sendShot' in routine) && !('send' in store));
 });
 
-test('the swing drawing is upside down on screen, and left-handers get its mirror image', async () => {
+test('the swing drawing is flipped top to bottom only, and left-handers get its mirror image', async () => {
     const css = await readFile(new URL('../../controller.css', import.meta.url), 'utf8');
-    assert.match(css, /#cal-demo svg \{ transform: rotate\(180deg\); \}/);
-    assert.match(css, /#cal-demo\[data-side="left"\] svg \{ transform: scaleY\(-1\); \}/);
+    assert.match(css, /#cal-demo svg \{ transform: scaleY\(-1\); \}/);
+    assert.match(css, /#cal-demo\[data-side="left"\] svg \{ transform: scale\(-1, -1\); \}/);
 });
