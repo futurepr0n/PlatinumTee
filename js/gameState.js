@@ -129,11 +129,12 @@ function setHoleData(data) {
 }
 
 /**
- * Generate random wind direction and speed
+ * Sets the wind for a hole
+ * @param {Object} [given] - {direction, speed}; rolled at random when omitted
  */
-function generateWind() {
+function generateWind(given = null) {
     const previous = state.windInitialized ? { ...state.windData } : null;
-    state.windData = rollHoleWind(previous);
+    state.windData = given ?? rollHoleWind(previous);
     state.windInitialized = true;
 
     eventBus.emit('windDataUpdated', { windData: state.windData, fullState: getFullState() });

@@ -4,7 +4,11 @@ import { paintSurfaces } from './surfaceMask.js';
 import { themeOf, skyOf } from './themes.js';
 import { createHorizon } from './horizon.js';
 import { createLandmarks, showsLandmarks } from './landmarks.js';
+import { createFlag } from './flag.js';
 import { setSky } from '../sky.js';
+import { placeOf } from '../looks/places.js';
+import { weatheredTheme } from '../looks/weatherLight.js';
+import { createPrecipitation } from '../weather/Precipitation.js';
 import { treeShapes, leafMaterial, barkMaterial } from './trees.js';
 import { treeAt } from './treePlacement.js';
 import { createGrass } from './grass.js';
@@ -15,6 +19,7 @@ export const CUP_LIFT = 0.012;
 const FAR_DROP = 7;
 const SKIRT_DROP = 12;
 const FLAG_HEIGHT = 4;
+const BREEZE_MPH = 9; // Trees and water were drawn for this wind
 const SHADE_RADIUS = 4.5;
 const WATER_LIFT = 0.05;
 
@@ -66,20 +71,30 @@ export class HoleView {
     /**
      * @param {Object} scene - Three.js scene
      * @param {Object} hole - HoleModel or generated hole
-     * @param {Object} [options] - { low: true } halves detail for phones; look draws the enhanced version
+     * @param {Object} [options] - { low: true } halves detail for phones; look draws the enhanced version;
+     *   sky is the weather from conditionsOnHole, wind blows {direction, speed}
      */
-    constructor(scene, hole, { low = false, look = null } = {}) {
+    constructor(scene, hole, { low = false, look = null, sky = null, wind = null } = {}) {
         this.scene = scene;
         this.hole = hole;
         this.low = low;
         this.look = look?.rich ? look : null;
-        this.theme = look?.themeFor(themeOf(hole.theme)) ?? themeOf(hole.theme);
+        this.sky = sky;
+        this.theme = weatheredTheme(look?.themeFor(themeOf(hole.theme)) ?? themeOf(hole.theme), sky);
         this.group = new THREE.Group();
         this.group.name = 'hole';
         this.time = { value: 0 };
         this.clearing = { value: new THREE.Vector2(0, 0) };
-        if (this.look) this.look.goTo(hole.theme);
-        else setSky(scene, skyOf(this.theme));
+        this.wind = { value: new THREE.Vector2() };
+        this.breeze = { value: 1 };
+        this.setWind(wind ?? { direction: 90, speed: BREEZE_MPH });
+        this.place = sky ? placeOf(themeOf(hole.theme), hole.theme, sky) : null;
+        if (this.look) {
+            this.look.goTo(hole.theme, sky);
+        } else {
+            setSky(scene, this.place ?? skyOf(this.theme));
+            look?.lightOriginal(this.place);
+        }
         this.addGround();
         this.addSurroundings();
         this.addWater();
@@ -87,6 +102,7 @@ export class HoleView {
         this.addTrees();
         if (!low) this.addGrass();
         this.addPin();
+        this.addWeather();
         scene.add(this.group);
     }
 
@@ -154,6 +170,7 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         const ground = this.add('ground', new THREE.Mesh(geometry, material));
         ground.receiveShadow = true;
         ground.onBeforeRender = () => { this.time.value = performance.now() / 1000 % 3600; };
+        ground.frustumCulled = false; // It keeps the clock
     }
 
     addSurroundings() {
@@ -176,7 +193,7 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         };
         this.look?.finish(material, 'surroundings', { through: 0.35 });
         this.add('surroundings', new THREE.Mesh(geometry, material));
-        if (this.hole.horizon) this.add('horizon', createHorizon(this.hole.horizon, this.theme, skyOf(this.theme).horizon, this.look));
+        if (this.hole.horizon) this.add('horizon', createHorizon(this.hole.horizon, this.theme, this.place?.horizon ?? skyOf(this.theme).horizon, this.look, this.place?.murk));
         if (Number.isFinite(this.hole.seaLevel)) {
             const sea = this.add('sea', new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), this.look ? this.richWater(this.hole) : this.waterMaterial()));
             sea.rotation.x = -Math.PI / 2;
@@ -186,13 +203,13 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
 
     /** @param {Object} [hole] - Given for the sea, which breaks on this hole's shore */
     richWater(hole = null) {
-        return waterMaterial({ look: this.look, theme: this.theme, time: this.time, low: this.low, hole });
+        return waterMaterial({ look: this.look, theme: this.theme, time: this.time, low: this.low, hole, breeze: this.breeze });
     }
 
     waterMaterial() {
         if (this.look) return this.water ??= this.richWater();
         if (this.water) return this.water;
-        this.water = new THREE.MeshStandardMaterial({ color: this.theme.water ?? 0x2f6a80, roughness: 0.16, metalness: 0.25 });
+        this.water = new THREE.MeshStandardMaterial({ color: this.theme.water ?? 0x2f6a80, roughness: 0.16 + 0.5 * (1 - (this.place?.disc ?? 1)), metalness: 0.25 });
         this.water.onBeforeCompile = shader => {
             shader.uniforms.uTime = this.time;
             shader.uniforms.uNoise = noiseUniform();
@@ -206,13 +223,30 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
 
     addGrass() {
         const { grid, bounds } = this.hole;
-        this.grass = createGrass({ grid, bounds, mask: this.mask, theme: this.theme, time: this.time, clearing: this.clearing, look: this.look });
+        this.grass = createGrass({ grid, bounds, mask: this.mask, theme: this.theme, time: this.time, clearing: this.clearing, wind: this.wind, look: this.look });
         this.add('grass', this.grass.mesh);
     }
 
     /** Keeps the grass short around the ball */
     setClearing({ x, z }) {
         this.clearing.value.set(x, z);
+    }
+
+    /** @param {Object} wind - {direction, speed}: degrees it blows toward, 0 being down the hole, and mph */
+    setWind({ direction, speed }) {
+        const turn = direction * Math.PI / 180;
+        this.wind.value.set(Math.sin(turn) * speed, -Math.cos(turn) * speed);
+        this.breeze.value = Math.min(2.2, 0.3 + 0.7 * speed / BREEZE_MPH);
+    }
+
+    addWeather() {
+        const falling = createPrecipitation(this.sky, { wind: this.wind, low: this.low, light: this.place ? Math.max(0.25, this.place.horizon.g) * 1.3 : 1 });
+        if (falling) this.add('weather', falling);
+    }
+
+    /** Moves the flag; call once a frame */
+    tick() {
+        this.flag.update();
     }
 
     addWater() {
@@ -252,7 +286,7 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
             placed.forEach((members, v) => {
                 if (!members.length) return;
                 const shape = shapes[v];
-                const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => this.finished(leafMaterial(shape.texture, this.time), 'leaves', { through: 0.75, shade: 0.62 })), members.length));
+                const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => this.finished(leafMaterial(shape.texture, this.time, this.breeze), 'leaves', { through: 0.75, shade: 0.62 })), members.length));
                 const trunk = this.add('trees', new THREE.InstancedMesh(shape.wood, remember(bark, shape.bark, () => this.finished(barkMaterial(shape.bark), 'bark')), members.length));
                 members.forEach(({ x, z, height, spin, wideX, wideZ }, slot) => {
                     dummy.position.set(x, heightAt(x, z) - 0.1, z);
@@ -284,13 +318,9 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         const pole = this.add('pole', new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, FLAG_HEIGHT, 8), new THREE.MeshStandardMaterial({ color: 0xf8f5e6 })));
         pole.position.set(x, y + FLAG_HEIGHT / 2, z);
         pole.castShadow = true;
-        const cloth = new THREE.PlaneGeometry(1.5, 0.9, 8, 1);
-        const waves = cloth.attributes.position;
-        for (let i = 0; i < waves.count; i++) waves.setZ(i, Math.sin((waves.getX(i) + 0.75) * 3.2) * 0.09);
-        cloth.computeVertexNormals();
-        const flag = this.add('flag', new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({ color: 0xe5342b, side: THREE.DoubleSide, emissive: 0x5a0f0b })));
-        flag.position.set(x + 0.78, y + FLAG_HEIGHT - 0.5, z);
-        flag.castShadow = true;
+        this.flag = this.add('flag', createFlag({ time: this.time, wind: this.wind }));
+        this.flag.position.set(x, y + FLAG_HEIGHT - 0.03, z);
+        this.flag.castShadow = true;
     }
 
     dispose() {

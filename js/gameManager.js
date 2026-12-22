@@ -15,6 +15,8 @@ import { eventBus } from './events.js';
 import { HostSession } from './net/HostSession.js';
 import { LobbyPanel } from './ui/LobbyPanel.js';
 import { BallEffects } from './effects/BallEffects.js';
+import { RoundConditions } from './weather/RoundConditions.js';
+import { conditionsFrom } from './weather/conditions.js';
 import logger from './utils/logger.js'; // Import logger
 
 const LIE_NAMES = {
@@ -28,9 +30,10 @@ const LIE_NAMES = {
 export class GameManager {
     /**
      * @param {Map} [realHoles] - Hole number to HoleModel; generated holes are used when omitted
+     * @param {RoundConditions} [conditions] - Weather and time of day; the course's own when omitted
      */
-    constructor(scene, camera, renderer, ball, directionArrow, shadowLight = null, realHoles = null, resolution = null, look = null, lookSwitch = null) {
-        Object.assign(this, { resolution, look, lookSwitch });
+    constructor(scene, camera, renderer, ball, directionArrow, shadowLight = null, realHoles = null, resolution = null, look = null, lookSwitch = null, conditions = new RoundConditions(conditionsFrom(''))) {
+        Object.assign(this, { resolution, look, lookSwitch, conditions });
         this.realHoles = realHoles;
         this.scene = scene;
         this.camera = camera;
@@ -81,6 +84,7 @@ export class GameManager {
 
         // Generate the first hole
         this.generateNewHole();
+        if (this.conditions.failed) UI.showTemporaryMessage('Live weather is unavailable right now. The round starts in classic conditions and changes on the next hole once it is back.');
         
         // Start animation loop
         this.animate();
@@ -117,7 +121,8 @@ export class GameManager {
         });
 
         eventBus.on('windDataUpdated', (data) => {
-            UI.gameInfo.updateWindInfo(data.windData);
+            Course.setWind(data.windData);
+            UI.gameInfo.updateWindInfo(data.windData, this.realHoles?.get(GameState.getCurrentHole())?.bearing);
             UI.updateUI(data.fullState);
         });
 
@@ -279,9 +284,15 @@ export class GameManager {
 
     generateNewHole() {
         const real = this.realHoles?.get(GameState.getCurrentHole());
+        const { sky, wind } = this.conditions.onHole(real?.bearing);
+        Course.setSky(sky);
         const holeData = real ? Course.showRealHole(real) : Course.generateNewHole();
-        GameState.setHoleData(holeData);
-        GameState.generateWind();
+        GameState.setHoleData({ ...holeData, sky });
+        GameState.generateWind(wind);
+        UI.gameInfo.windDial?.setNote(this.conditions.note);
+        const weatherCredit = document.getElementById('game-weather');
+        if (weatherCredit) weatherCredit.hidden = !this.conditions.note;
+        this.conditions.refresh(); // Ready for the next hole
     }
 
     animate() {
@@ -296,6 +307,8 @@ export class GameManager {
         this.effects.tick(performance.now());
         followShadowLight(this.shadowLight, this.ball.position);
         Course.setClearing(this.ball.position);
+        Course.tick();
+        UI.gameInfo.windDial?.face(this.camera);
         this.resolution?.tick(performance.now());
         this.lookSwitch?.tick(performance.now());
         (this.look ?? this.renderer).render(this.scene, this.camera);

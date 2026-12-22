@@ -1,6 +1,7 @@
 // places.js - Evening light and natural colours for each kind of course
 import * as THREE from 'three';
 import { skyOf } from '../courses/themes.js';
+import { sunAt, weatherLight } from './weatherLight.js';
 
 const USUAL = { azimuth: -42, elevation: 24, clouds: 0.5, sunColour: 0xffdfba };
 // azimuth: degrees right of the line from tee to green, so the sun stands ahead and to one side
@@ -24,12 +25,6 @@ const PLACES = {
     riverValley: { azimuth: -40, elevation: 25, clouds: 0.5, sunColour: 0xffe4c4 }
 };
 
-/** Direction toward the sun; the tee looks along -z */
-export function sunAt(azimuth, elevation) {
-    const [turn, tilt] = [azimuth, elevation].map(THREE.MathUtils.degToRad);
-    return new THREE.Vector3(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), -Math.cos(turn) * Math.cos(tilt));
-}
-
 /** Deepens the zenith, which the original keeps pale */
 function richer(value) {
     const hsl = {}, colour = new THREE.Color(value);
@@ -37,16 +32,31 @@ function richer(value) {
     return colour.setHSL(hsl.h, Math.min(1, hsl.s * 1.25), hsl.l * 0.82);
 }
 
-export function placeOf(theme, name) {
+/** @param {Object} [sky] - Weather and sun from conditionsOnHole; the course's own evening light without it */
+export function placeOf(theme, name, sky = null) {
     const place = { ...USUAL, ...PLACES[name] };
     const { horizon, zenith } = skyOf(theme);
-    return {
-        sun: sunAt(place.azimuth, place.elevation),
-        sunColour: new THREE.Color(place.sunColour),
+    const usual = {
         horizon: new THREE.Color(horizon).multiplyScalar(0.8),
         zenith: richer(zenith).multiplyScalar(0.8),
-        ground: new THREE.Color(theme.far).multiplyScalar(0.7),
+        ground: new THREE.Color(theme.far).multiplyScalar(0.7)
+    };
+    const sunColour = new THREE.Color(place.sunColour);
+    const light = sky ? weatherLight(sky, usual) : {
+        ...usual,
+        sun: sunAt(place.azimuth, place.elevation),
+        sunColour,
+        lightColour: sunColour,
+        direct: 1,
         clouds: place.clouds,
+        haze: 1500,
+        murk: 0,
+        exposure: 1,
+        stars: 0,
+        disc: 1
+    };
+    return {
+        ...light,
         drift: Math.max(0, Object.keys(PLACES).indexOf(name)) * 7.3 // Each course has its own clouds
     };
 }

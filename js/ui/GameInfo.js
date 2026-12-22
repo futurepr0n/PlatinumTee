@@ -1,12 +1,14 @@
 // js/ui/GameInfo.js - Manages general game information display
 
 import { YARDS_TO_UNITS } from '../../js/physics.js';
+import { WindDial } from './WindDial.js';
 import { getClub, calculateRecommendedPower, getClubReach } from '../../js/clubs.js';
 
 export class GameInfo {
     constructor(statusElId, windInfoElId, holeInfoElId, shotPowerInfoId) {
         this.statusEl = document.getElementById(statusElId);
-        this.windInfoEl = document.getElementById(windInfoElId);
+        const windInfoEl = document.getElementById(windInfoElId);
+        this.windDial = windInfoEl ? new WindDial(windInfoEl) : null;
         this.holeInfoEl = document.getElementById(holeInfoElId);
         this.shotPowerInfo = document.getElementById(shotPowerInfoId);
     }
@@ -16,13 +18,8 @@ export class GameInfo {
         }
     }
 
-    updateWindInfo(windData) {
-        if (this.windInfoEl) {
-            const directionNames = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-            const index = Math.round(windData.direction / 45) % 8;
-            const arrowChar = '⬆';
-            this.windInfoEl.innerHTML = `Wind: ${windData.speed} mph ${directionNames[index]} <span class="wind-direction" style="transform: rotate(${windData.direction}deg)">${arrowChar}</span>`;
-        }
+    updateWindInfo(windData, bearing = null) {
+        this.windDial?.set(windData, bearing);
     }
 
     updateClubInfo(clubName, distanceToHole) {

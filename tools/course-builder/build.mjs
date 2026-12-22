@@ -488,6 +488,7 @@ function buildHole(course, features, sources, { tags, line }, number) {
         number,
         par: course.pars?.[number] ?? Number(tags.par),
         yards: Math.round(length / 0.9144),
+        bearing: round((Math.atan2(fx, fy) * 180 / Math.PI + 360) % 360), // Compass direction of play, for sun and wind
         line: path2d.map(([x, z]) => [round(x), round(z)]),
         pin: toLocal(pin).map(round),
         bounds: { minX, maxX, minZ, maxZ },
@@ -638,7 +639,9 @@ async function buildCourse(course, out) {
         console.log(`${course.id} ${built.number}: par ${built.par}, ${built.yards} yds, ${built.trees.length / 3} trees, ${Math.round(json.length / 1024)} KB`);
     }
     const { id, name, location, blurb, theme, credit = 'U.S. Geological Survey' } = course;
-    const info = { id, name, location, blurb, theme, credit, holes: summary };
+    const [west, south, east, north] = course.bbox;
+    const at = [(south + north) / 2, (west + east) / 2].map(degrees => Math.round(degrees * 1000) / 1000);
+    const info = { id, name, location, blurb, theme, credit, at, holes: summary };
     await writeFile(path.join(folder, 'map.json'), JSON.stringify(overview(features, holes)));
     return info;
 }

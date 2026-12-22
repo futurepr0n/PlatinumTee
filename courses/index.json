@@ -7,6 +7,10 @@
       "blurb": "Tight, tree-lined holes tumbling across a coastal hillside.",
       "theme": "cypress",
       "credit": "U.S. Geological Survey",
+      "at": [
+        37.708,
+        -122.494
+      ],
       "holes": [
         {
           "number": 1,
@@ -107,6 +111,10 @@
       "blurb": "Wide open fescue, huge dunes and long views over the water.",
       "theme": "links",
       "credit": "U.S. Geological Survey",
+      "at": [
+        47.203,
+        -122.575
+      ],
       "holes": [
         {
           "number": 1,
@@ -207,6 +215,10 @@
       "blurb": "Lagoons and palms, with an island green at 17.",
       "theme": "florida",
       "credit": "U.S. Geological Survey",
+      "at": [
+        30.197,
+        -81.393
+      ],
       "holes": [
         {
           "number": 1,
@@ -307,6 +319,10 @@
       "blurb": "Tumbling dunes and a thousand bunkers above the lake.",
       "theme": "lakeshore",
       "credit": "U.S. Geological Survey",
+      "at": [
+        43.85,
+        -87.732
+      ],
       "holes": [
         {
           "number": 1,
@@ -407,6 +423,10 @@
       "blurb": "Small greens on the edge of the Pacific.",
       "theme": "monterey",
       "credit": "U.S. Geological Survey",
+      "at": [
+        36.564,
+        -121.939
+      ],
       "holes": [
         {
           "number": 1,
@@ -507,6 +527,10 @@
       "blurb": "Huge downhill drives between palms, mountains and ocean.",
       "theme": "tropical",
       "credit": "U.S. Geological Survey",
+      "at": [
+        21.003,
+        -156.641
+      ],
       "holes": [
         {
           "number": 1,
@@ -607,6 +631,10 @@
       "blurb": "Rolling fairways between tall pines and beds of pine straw.",
       "theme": "georgia",
       "credit": "U.S. Geological Survey",
+      "at": [
+        33.499,
+        -82.023
+      ],
       "holes": [
         {
           "number": 1,
@@ -707,6 +735,10 @@
       "blurb": "Fescue, spruce and greens hanging over the sea.",
       "theme": "capeBreton",
       "credit": "Natural Resources Canada (Open Government Licence – Canada), Copernicus DEM",
+      "at": [
+        46.252,
+        -61.286
+      ],
       "holes": [
         {
           "number": 1,
@@ -807,6 +839,10 @@
       "blurb": "Fairways aimed at the peaks, through deep spruce forest.",
       "theme": "mountain",
       "credit": "Natural Resources Canada (Open Government Licence – Canada), Copernicus DEM",
+      "at": [
+        52.883,
+        -118.048
+      ],
       "holes": [
         {
           "number": 1,
@@ -907,6 +943,10 @@
       "blurb": "Open fairways stepping down to the blue water of the bay.",
       "theme": "georgianBay",
       "credit": "Natural Resources Canada (Open Government Licence – Canada), Copernicus DEM",
+      "at": [
+        44.673,
+        -80.927
+      ],
       "holes": [
         {
           "number": 1,
@@ -1007,6 +1047,10 @@
       "blurb": "Bare granite, deep forest and dark northern lakes.",
       "theme": "muskoka",
       "credit": "Natural Resources Canada (Open Government Licence – Canada), Copernicus DEM",
+      "at": [
+        44.904,
+        -79.388
+      ],
       "holes": [
         {
           "number": 1,
@@ -1107,6 +1151,10 @@
       "blurb": "Championship parkland that drops into a wooded river valley.",
       "theme": "riverValley",
       "credit": "Natural Resources Canada (Open Government Licence – Canada), Copernicus DEM",
+      "at": [
+        43.453,
+        -79.717
+      ],
       "holes": [
         {
           "number": 1,
@@ -1207,6 +1255,10 @@
       "blurb": "Windswept dunes with Table Mountain standing across the bay.",
       "theme": "capeLinks",
       "credit": "City of Cape Town open data, Copernicus DEM",
+      "at": [
+        -33.743,
+        18.447
+      ],
       "holes": [
         {
           "number": 1,
@@ -1307,6 +1359,10 @@
       "blurb": "Flat, historic parkland under the back of Table Mountain.",
       "theme": "capeParkland",
       "credit": "City of Cape Town open data, Copernicus DEM",
+      "at": [
+        -34.019,
+        18.489
+      ],
       "holes": [
         {
           "number": 1,
@@ -1407,6 +1463,10 @@
       "blurb": "Fairways climbing toward the Helderberg peaks.",
       "theme": "winelands",
       "credit": "City of Cape Town open data, Copernicus DEM",
+      "at": [
+        -34.066,
+        18.883
+      ],
       "holes": [
         {
           "number": 1,
@@ -1507,6 +1567,10 @@
       "blurb": "Rolling parkland in the hills north of the city.",
       "theme": "capeParkland",
       "credit": "City of Cape Town open data, Copernicus DEM",
+      "at": [
+        -33.838,
+        18.66
+      ],
       "holes": [
         {
           "number": 1,
@@ -1607,6 +1671,10 @@
       "blurb": "Lakeside parkland among the vineyards, ringed by mountains.",
       "theme": "winelands",
       "credit": "Copernicus DEM",
+      "at": [
+        -33.822,
+        18.979
+      ],
       "holes": [
         {
           "number": 1,
@@ -1707,6 +1775,10 @@
       "blurb": "Shared fairways, double greens, gorse and a burn to cross.",
       "theme": "oldLinks",
       "credit": "Scottish Government LiDAR (Open Government Licence v3.0), Copernicus DEM",
+      "at": [
+        56.352,
+        -2.814
+      ],
       "holes": [
         {
           "number": 1,
@@ -1807,6 +1879,10 @@
       "blurb": "Low dunes on a narrow spit, with the sea on both sides.",
       "theme": "irishLinks",
       "credit": "Geological Survey Ireland & the Office of Public Works (CC BY 4.0), Copernicus DEM",
+      "at": [
+        53.407,
+        -6.12
+      ],
       "holes": [
         {
           "number": 1,

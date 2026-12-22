@@ -51,6 +51,8 @@ export class HostSession {
         });
 
         bus.on('holeDataUpdated', ({ holeData }) => { this.holeInfo = holeData; });
+        this.wind = null;
+        bus.on('windDataUpdated', ({ windData }) => { this.wind = windData; });
         bus.on('shotComplete', () => this.handleShotFinished());
         bus.on('holeComplete', () => this.handleShotFinished());
     }
@@ -279,6 +281,8 @@ export class HostSession {
             yards: info.distance,
             tee: TEE_POSITION,
             holePosition: info.position,
+            sky: info.sky,
+            wind: this.wind,
             balls: this.turns.players.filter(player => player.ball).map(player => ({
                 playerId: player.id,
                 x: player.ball.x,

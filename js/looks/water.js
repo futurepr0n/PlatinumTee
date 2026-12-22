@@ -50,7 +50,7 @@ void main() {
 const fragment = (sea, waves) => `
 varying vec3 vWorld;
 uniform vec3 uSun, uSunColour, uDeep, uBank;
-uniform float uTime;
+uniform float uTime, uBreeze, uGlitter;
 uniform sampler2D uShore;
 uniform vec4 uShoreBox;
 ${NOISE}${HAZE}
@@ -65,7 +65,7 @@ void main() {
     vec2 slope = vec2(0.0);
     float hidden = 0.0, crest = 0.0;
     float size = ${sea ? '0.42' : '1.6'}, steep = ${sea ? '0.085' : '0.014'}, heading = 0.6;
-    float gust = 0.55 + 0.9 * noise2(p * 0.02 + uTime * 0.03);
+    float gust = uBreeze * (0.55 + 0.9 * noise2(p * 0.02 + uTime * 0.03));
     vec2 bent = p + (vec2(noise2(p * 0.07), noise2(p * 0.07 + 31.0)) - 0.5) * ${sea ? '9.0' : '2.0'};
     for (int i = 0; i < ${waves}; i++) {
         vec2 way = vec2(cos(heading), sin(heading));
@@ -106,7 +106,7 @@ void main() {
     float spread = ${sea ? '0.0011' : '0.0004'} + hidden * 0.8;
     float facets = exp(-dot(lean, lean) / (2.0 * spread)) / (6.2832 * spread);
     float shine = 0.02 + 0.98 * pow(1.0 - max(dot(between, eye), 0.0), 5.0);
-    colour += uSunColour * min(facets * shine * 0.17 / max(eye.y, 0.12), 3.0) * (0.35 + 1.1 * noise2(p * vec2(0.9, 1.7) + uTime * 0.5));
+    colour += uGlitter * uSunColour * min(facets * shine * 0.17 / max(eye.y, 0.12), 3.0) * (0.35 + 1.1 * noise2(p * vec2(0.9, 1.7) + uTime * 0.5));
 
     ${sea ? `float torn = noise2(p * 1.3 + uTime * 0.12) * 0.6 + noise2(p * 3.7 - uTime * 0.2) * 0.4;
     // Lines of surf run in, thin out and break up
@@ -122,9 +122,9 @@ void main() {
 }`;
 
 /**
- * @param {Object} options - {look, theme, time, low, hole}; hole is given for the sea, which has surf
+ * @param {Object} options - {look, theme, time, low, hole, breeze}; breeze scales the waves, 1 being an ordinary day; hole is given for the sea, which has surf
  */
-export function waterMaterial({ look, theme, time, low, hole = null }) {
+export function waterMaterial({ look, theme, time, low, hole = null, breeze = { value: 1 } }) {
     const shore = hole ? shoreDistance(hole) : null;
     let texture = null;
     if (shore) {
@@ -138,8 +138,11 @@ export function waterMaterial({ look, theme, time, low, hole = null }) {
         fragmentShader: fragment(Boolean(hole), low ? 7 : 13),
         uniforms: {
             uSky: look.sky,
+            uHaze: look.haze,
+            uBreeze: breeze,
             uSun: { value: look.place.sun },
             uSunColour: { value: look.place.sunColour },
+            uGlitter: { value: look.place.disc },
             uTime: time,
             uNoise: noiseUniform(),
             uDeep: { value: new THREE.Color(theme.water ?? 0x2f6a80).multiplyScalar(0.42) },

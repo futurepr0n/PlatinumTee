@@ -38,13 +38,25 @@ export class CourseStage {
         this.renderer.setAnimationLoop(now => this.render(now));
     }
 
-    /** @param {HoleModel|null} hole - Real hole, or null for a generated one */
-    show(hole) {
+    /**
+     * @param {HoleModel|null} hole - Real hole, or null for a generated one
+     * @param {Object} [conditions] - {sky, wind} from conditionsOnHole
+     */
+    show(hole, { sky = null, wind = null } = {}) {
+        Course.setSky(sky);
+        Course.setWind(wind ?? { direction: 90, speed: 9 });
         const info = hole ? Course.showRealHole(hole) : Course.generateNewHole();
         this.line = hole ? hole.line : [[0, 0], [info.position.x, info.position.z]];
         this.travelled = 0;
         this.orbit = null;
         return info;
+    }
+
+    /** Shows the same hole in other weather, without moving the camera */
+    changeWeather({ sky, wind }) {
+        Course.setSky(sky);
+        Course.setWind(wind ?? { direction: 90, speed: 9 });
+        Course.redrawHole();
     }
 
     listen() {
@@ -111,6 +123,7 @@ export class CourseStage {
         followShadowLight(this.light, focus);
         this.resolution.tick(now);
         this.lookSwitch.tick(now);
+        Course.tick();
         this.look.render(this.scene, this.camera);
     }
 

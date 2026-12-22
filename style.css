@@ -149,15 +149,6 @@ button {
     box-shadow: 0 4px 8px rgba(0,0,0,0.3);
     display: none;
 }
-.wind-direction {
-    display: inline-block;
-    width: 20px;
-    height: 20px;
-    text-align: center;
-    line-height: 20px;
-    transform-origin: center;
-    font-weight: bold;
-}
 #score-card {
     margin-top: 15px;
     font-size: 14px;
@@ -353,6 +344,7 @@ body {
 }
 @media (max-width: 1100px) {
     #shot-power-info { top: 112px; }
+    body:not(.hosting) #wind-info { top: 112px; }
 }
 
 /* Players swing from their own devices, so the host screen shows the course and the room only */
@@ -360,7 +352,7 @@ body.hosting #controls, body.hosting #info, body.hosting #club-select, body.host
     display: none !important;
 }
 #lobby-panel {
-    top: 60px;
+    top: 92px;
     background: rgba(12, 24, 18, 0.82);
     border: 1px solid rgba(244, 246, 239, 0.16);
     border-radius: 16px;

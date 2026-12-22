@@ -11,12 +11,15 @@ import { LookSwitch } from './looks/LookSwitch.js';
 import { AdaptiveResolution } from './adaptiveResolution.js';
 import { findCourse, loadHole } from './courses/courseStore.js';
 import { landingMode, roundFrom } from './ui/landing.js';
+import { conditionsFrom } from './weather/conditions.js';
+import { RoundConditions } from './weather/RoundConditions.js';
 
 // Game objects for Three.js setup
 let scene, camera, renderer;
 let ball, directionArrow;
 let shadowLight;
 let look;
+let conditions;
 
 /**
  * Loads the chosen course, then starts the game; without a course the holes are generated
@@ -47,7 +50,7 @@ async function init() {
     loading.hidden = true;
     const lookSwitch = new LookSwitch(document.body, { look, onChange: Course.redrawHole });
     new GameManager(scene, camera, renderer, ball, directionArrow, shadowLight, realHoles,
-        new AdaptiveResolution(renderer, Math.min(window.devicePixelRatio || 1, 2), () => lookSwitch.tooSlow()), look, lookSwitch).start();
+        new AdaptiveResolution(renderer, Math.min(window.devicePixelRatio || 1, 2), () => lookSwitch.tooSlow()), look, lookSwitch, conditions).start();
 }
 
 /**
@@ -55,7 +58,9 @@ async function init() {
  */
 async function loadRound() {
     const { courseId, holes, firstHole } = roundFrom(window.location.search);
+    const choice = conditionsFrom(window.location.search);
     if (!courseId) {
+        conditions = new RoundConditions(choice);
         GameState.setRound({ totalHoles: holes });
         return null;
     }
@@ -65,7 +70,8 @@ async function loadRound() {
     document.getElementById('game-survey').textContent = course.credit;
     const start = Math.min(firstHole, course.holes.length);
     const numbers = course.holes.map(hole => hole.number).slice(start - 1, start - 1 + holes);
-    const models = await Promise.all(numbers.map(number => loadHole(courseId, number)));
+    conditions = new RoundConditions(choice, course);
+    const [models] = await Promise.all([Promise.all(numbers.map(number => loadHole(courseId, number))), conditions.refresh()]);
     GameState.setRound({ firstHole: start, totalHoles: numbers.length });
     return new Map(models.map(model => [model.number, model]));
 }

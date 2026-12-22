@@ -1,6 +1,8 @@
 // menu.js - Start screen and course selection, over a live view of the course
 import { loadCourses, loadCourseMap, loadHole } from '../courses/courseStore.js';
 import { drawCourseMap } from './courseMap.js';
+import { conditionsFrom, conditionsOnHole, describeReading } from '../weather/conditions.js';
+import { loadWeather } from '../weather/liveWeather.js';
 import { joinPathFor, prefersJoinFirst, roundPath } from './landing.js';
 
 const GENERATED = Object.freeze({
@@ -14,12 +16,13 @@ const byId = id => document.getElementById(id);
 
 export async function showMenu() {
     const menu = byId('menu');
-    const state = { mode: null, courses: [], selected: GENERATED, holes: 9, hole: 1, stage: null, request: 0 };
+    const state = { mode: null, courses: [], selected: GENERATED, holes: 9, hole: 1, stage: null, isShown: false, request: 0, conditions: savedConditions(), reading: null, model: null };
     menu.hidden = false;
     menu.classList.toggle('join-first', prefersJoinFirst(window.matchMedia?.bind(window)));
 
     bindHome();
     bindCourses(state);
+    bindConditions(state);
     window.addEventListener('hashchange', () => showScreen(state));
     showScreen(state);
 
@@ -71,10 +74,77 @@ function bindCourses(state) {
     }));
     showLength();
     byId('course-start').addEventListener('click', () => {
-        window.location.assign(roundPath(state.mode, { courseId: state.selected.id, holes: state.holes }));
+        window.location.assign(roundPath(state.mode, { courseId: state.selected.id, holes: state.holes, conditions: state.conditions }));
     });
     byId('hole-previous').addEventListener('click', () => browse(state, -1));
     byId('hole-next').addEventListener('click', () => browse(state, 1));
+}
+
+const CONDITIONS_KEY = 'platinumtee.conditions';
+
+function savedConditions() {
+    let saved = null;
+    try {
+        saved = JSON.parse(localStorage.getItem(CONDITIONS_KEY));
+    } catch { /* Blocked or damaged storage means the usual conditions */ }
+    const asked = new URLSearchParams();
+    for (const [key, value] of Object.entries(saved && typeof saved === 'object' ? saved : {})) asked.set(key === 'mode' ? 'weather' : key, value);
+    return conditionsFrom(asked.toString());
+}
+
+function bindConditions(state) {
+    document.querySelectorAll('[data-weather]').forEach(button => button.addEventListener('click', () => changeConditions(state, { mode: button.dataset.weather })));
+    document.querySelectorAll('[data-condition]').forEach(field => {
+        field.value = String(state.conditions[field.dataset.condition]);
+        field.addEventListener('change', () => {
+            const value = field.dataset.condition === 'wind' && field.value !== 'varies' ? Number(field.value) : field.value;
+            changeConditions(state, { [field.dataset.condition]: value });
+        });
+    });
+    showConditions(state);
+}
+
+async function changeConditions(state, change) {
+    Object.assign(state.conditions, change);
+    try {
+        localStorage.setItem(CONDITIONS_KEY, JSON.stringify(state.conditions));
+    } catch { /* The choice still holds for this round */ }
+    await findWeather(state);
+    if (state.stage && state.isShown) state.stage.changeWeather(conditionsNow(state));
+}
+
+/** Live weather belongs to a real place, so generated holes cannot use it */
+function showConditions(state, note = '') {
+    const hasPlace = Boolean(state.selected.id);
+    const { mode } = state.conditions;
+    document.querySelectorAll('[data-weather]').forEach(button => {
+        button.setAttribute('aria-checked', String(button.dataset.weather === mode));
+        button.disabled = button.dataset.weather === 'live' && !hasPlace;
+    });
+    byId('conditions-custom').hidden = mode !== 'custom';
+    byId('conditions-note').textContent = !hasPlace && mode === 'live' ? 'Open Country is not a real place, so it plays in classic conditions.' : note;
+    byId('menu-weather').hidden = !state.reading;
+}
+
+async function findWeather(state) {
+    const { id } = state.selected;
+    state.reading = null;
+    if (state.conditions.mode !== 'live' || !id) return showConditions(state);
+    showConditions(state, 'Checking the weather there…');
+    const isStillWanted = () => state.selected.id === id && state.conditions.mode === 'live';
+    try {
+        const reading = await loadWeather(id);
+        if (!isStillWanted()) return;
+        state.reading = reading;
+        showConditions(state, `${describeReading(reading)}. Wind ${Math.round(reading.speed)} mph.`);
+    } catch (error) {
+        console.warn('No live weather', error);
+        if (isStillWanted()) showConditions(state, 'Live weather is unavailable right now, so the round will use classic conditions.');
+    }
+}
+
+function conditionsNow(state) {
+    return conditionsOnHole(state.conditions, { reading: state.reading, at: state.selected.at, bearing: state.model?.bearing });
 }
 
 function listCourses(state) {
@@ -122,7 +192,10 @@ function select(state, course) {
     byId('hole-browser').hidden = state.mode === null || !course.id;
     byId('menu-credit').hidden = !course.id;
     byId('menu-survey').textContent = course.credit ?? '';
-    return showHole(state);
+    const weather = findWeather(state).then(() => {
+        if (state.reading && state.isShown) state.stage?.changeWeather(conditionsNow(state));
+    });
+    return Promise.all([showHole(state), weather]); // The hole need not wait for the weather
 }
 
 function browse(state, step) {
@@ -141,7 +214,10 @@ async function showHole(state) {
     if (!state.stage) return;
     try {
         const model = selected.id ? await loadHole(selected.id, hole) : null;
-        if (request === state.request) state.stage.show(model); // A later choice wins
+        if (request !== state.request) return; // A later choice wins
+        state.model = model;
+        state.isShown = true;
+        state.stage.show(model, conditionsNow(state));
     } catch (error) {
         console.error('Could not show the hole', error);
     }

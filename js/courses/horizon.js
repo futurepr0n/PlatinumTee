@@ -18,9 +18,10 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.42, air, vHazy);`;
  * @param {Array} bands - Nearest first: {distance, angles, tops} from the course builder
  * @param {Object} theme - Uses the colour of the far land
  * @param {number} haze - Colour of the horizon
+ * @param {number} [murk] - 0 to 1, how far weather hides the hills
  * @param {Object} [look] - Enhanced look, whose painted sky then supplies the haze
  */
-export function createHorizon(bands, theme, haze, look = null) {
+export function createHorizon(bands, theme, haze, look = null, murk = 0) {
     const position = [], color = [], hazes = [], index = [];
     const forest = new THREE.Color(theme.far).multiplyScalar(0.8), rock = new THREE.Color(0x77756f), snow = new THREE.Color(0xf2f5f8), air = new THREE.Color(haze);
     bands.forEach(({ distance, angles, tops }, b) => {
@@ -38,8 +39,8 @@ export function createHorizon(bands, theme, haze, look = null) {
                 const rough = gully * 110;
                 const metres = tops[at] * (0.45 + 0.55 * up) + rough;
                 const colour = forest.clone().lerp(rock, THREE.MathUtils.smoothstep(metres, ROCK_LINE - 250, ROCK_LINE + 100)).lerp(snow, THREE.MathUtils.smoothstep(metres, SNOW_LINE - 200, SNOW_LINE + 200));
-                colour.multiplyScalar(THREE.MathUtils.clamp(0.95 - steepness + gully * 0.13, 0.5, 1.3)).lerp(air, look ? 0 : hazy);
-                hazes.push(Math.min(0.93, hazy * 1.15 + (1 - up) * 0.15));
+                colour.multiplyScalar(THREE.MathUtils.clamp(0.95 - steepness + gully * 0.13, 0.5, 1.3)).lerp(air, look ? 0 : Math.max(hazy, murk));
+                hazes.push(Math.max(murk, Math.min(0.93, hazy * 1.15 + (1 - up) * 0.15)));
                 color.push(colour.r, colour.g, colour.b);
             }
         }

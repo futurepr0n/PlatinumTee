@@ -354,6 +354,19 @@ test('game:hole carries the seed, and that seed rebuilds an identical layout', (
     assert.equal(rebuilt.holePosition.z, hole.holePosition.z);
 });
 
+test('game:hole carries the weather and wind so watchers see the same conditions', () => {
+    const { session, bus, sent, roster } = setup();
+    const sky = { azimuth: 200, elevation: 12, cloud: 1, rain: 0.9, snow: 0, visibility: 3500 };
+    bus.emit('holeDataUpdated', { holeData: { ...seededHoleData(7, 1), sky } });
+    bus.emit('windDataUpdated', { windData: { direction: 135, speed: 18 } });
+    session.handleMessage(encode(MSG.ROOM_CREATED, { code: 'ABCD' }));
+    roster([A]);
+    session.startRound();
+    const hole = validateHole(watchMessages(sent, MSG.GAME_HOLE).at(-1));
+    assert.deepEqual(hole.sky, sky);
+    assert.deepEqual(hole.wind, { direction: 135, speed: 18 });
+});
+
 test('each new hole sends a fresh game:hole with every ball back on the tee', async () => {
     const { session, bus, sent, roster, shot, finishShot } = setup();
     bus.emit('holeDataUpdated', { holeData: seededHoleData(1, 1) });

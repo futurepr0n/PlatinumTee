@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { bakeSky, SKY_LOOKUP } from './skyBake.js';
 import { Glow } from './glow.js';
 import { placeOf, naturalTheme } from './places.js';
+import { STARS } from './weatherLight.js';
 import { HAZE, APPLY_HAZE, MATTE, sunThrough } from './shaders.js';
 import { automaticLook, chosenLook, isTelevision } from './preference.js';
 import { themeOf } from '../courses/themes.js';
@@ -10,6 +11,7 @@ import { themeOf } from '../courses/themes.js';
 const SKY_WIDTH = 4096, SKY_WIDTH_LOW = 2048;
 const DOME_RADIUS = 1800;
 const SUN_DISTANCE = 150;
+const ORIGINAL_SUN_DISTANCE = 100;
 const ORIGINAL_EXPOSURE = 1.08, EXPOSURE = 0.9;
 const SUN_STRENGTH = 5.2;
 const FINE_SHADOWS = 4096, SHADOW_REACH = 80;
@@ -21,11 +23,13 @@ const DOME_FRAGMENT = `
 varying vec3 vRay;
 uniform sampler2D uSky;
 uniform vec3 uSun, uSunColour;
-${SKY_LOOKUP}
+uniform float uDisc, uStars;
+${SKY_LOOKUP}${STARS}
 void main() {
     vec3 d = normalize(vRay);
     vec3 colour = textureLod(uSky, skyUv(d), 0.0).rgb;
-    colour += uSunColour * 26.0 * smoothstep(0.99978, 0.99988, dot(d, uSun)); // Kept out of the bake, or it would light things twice
+    colour += vec3(0.8, 0.87, 1.0) * starlight(d) * uStars;
+    colour += uSunColour * uDisc * 26.0 * smoothstep(0.99978, 0.99988, dot(d, uSun)); // Kept out of the bake, or it would light things twice
     gl_FragColor = vec4(colour, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -52,12 +56,14 @@ export class Look {
         this.isAutomatic = !chosen;
         this.name = !this.supported ? 'original' : chosen ?? automaticLook({ touch: low, television: isTelevision(), gpu: gpuName(renderer) });
         this.sky = { value: null };
+        this.haze = { value: 1500 };
         this.place = null;
         this.placeName = null;
         this.original = {
             fog: scene.fog,
             sun: light.color.clone(),
             strength: light.intensity,
+            ambient: scene.getObjectByName('ambient')?.intensity ?? 1,
             shadowSize: light.shadow.mapSize.x,
             shadowReach: light.shadow.camera.right,
             shadowFar: light.shadow.camera.far
@@ -87,11 +93,23 @@ export class Look {
         this.shadows(rich ? FINE_SHADOWS : original.shadowSize, rich ? SHADOW_REACH : original.shadowReach, rich ? 340 : original.shadowFar);
         if (rich) return;
 
-        light.color.copy(original.sun);
-        light.intensity = original.strength;
-        light.userData.offset = null;
         scene.environment = null;
         this.clear();
+        this.lightOriginal(null);
+    }
+
+    /**
+     * Lights the original look for some weather
+     * @param {Object|null} place - From placeOf; null brings back its usual light
+     */
+    lightOriginal(place) {
+        const { scene, renderer, light, original } = this;
+        const ambient = scene.getObjectByName('ambient');
+        light.color.copy(place?.lightColour ?? original.sun);
+        light.intensity = original.strength * (place?.direct ?? 1);
+        light.userData.offset = place ? place.sun.clone().multiplyScalar(ORIGINAL_SUN_DISTANCE) : null;
+        if (ambient) ambient.intensity = original.ambient * (place?.ambient ?? 1);
+        renderer.toneMappingExposure = ORIGINAL_EXPOSURE * (place?.exposure ?? 1);
     }
 
     shadows(size, reach, far) {
@@ -115,11 +133,16 @@ export class Look {
         this.target = this.lighting = this.dome = this.glow = this.placeName = null;
     }
 
-    /** Paints the sky for a kind of course and lights the scene with it */
-    goTo(themeName) {
-        if (!this.rich || this.placeName === themeName) return;
-        this.placeName = themeName;
-        this.place = placeOf(themeOf(themeName), themeName);
+    /**
+     * Paints the sky for a kind of course and lights the scene with it
+     * @param {Object} [sky] - Weather and sun from conditionsOnHole
+     */
+    goTo(themeName, sky = null) {
+        const placeName = JSON.stringify([themeName, sky]);
+        if (!this.rich || this.placeName === placeName) return;
+        this.placeName = placeName;
+        this.place = placeOf(themeOf(themeName), themeName, sky);
+        this.haze.value = this.place.haze;
         const { scene, renderer, light, place } = this;
         this.target?.dispose();
         this.lighting?.dispose();
@@ -131,12 +154,15 @@ export class Look {
         scene.environment = this.lighting.texture;
         scene.environmentIntensity = 0.85;
 
-        light.color.copy(place.sunColour);
-        light.intensity = SUN_STRENGTH;
+        light.color.copy(place.lightColour);
+        light.intensity = SUN_STRENGTH * place.direct;
+        renderer.toneMappingExposure = EXPOSURE * place.exposure;
         light.userData.offset = place.sun.clone().multiplyScalar(SUN_DISTANCE);
         if (!this.dome) this.addDome();
         this.dome.material.uniforms.uSun.value = place.sun;
         this.dome.material.uniforms.uSunColour.value = place.sunColour;
+        this.dome.material.uniforms.uDisc.value = place.disc;
+        this.dome.material.uniforms.uStars.value = place.stars;
     }
 
     /** A graphics reset, such as after sleep, wipes the painted sky */
@@ -144,7 +170,7 @@ export class Look {
         const { placeName } = this;
         if (!placeName) return;
         this.placeName = null;
-        this.goTo(placeName);
+        this.goTo(...JSON.parse(placeName));
     }
 
     addDome() {
@@ -153,7 +179,7 @@ export class Look {
             fragmentShader: DOME_FRAGMENT,
             side: THREE.BackSide,
             depthWrite: false,
-            uniforms: { uSky: this.sky, uSun: { value: null }, uSunColour: { value: null } }
+            uniforms: { uSky: this.sky, uSun: { value: null }, uSunColour: { value: null }, uDisc: { value: 1 }, uStars: { value: 0 } }
         }));
         this.dome.frustumCulled = false;
         this.dome.renderOrder = -1;
@@ -180,6 +206,7 @@ export class Look {
         material.onBeforeCompile = (shader, renderer) => {
             before.call(material, shader, renderer);
             shader.uniforms.uSky = this.sky;
+            shader.uniforms.uHaze = this.haze;
             const lit = (through ? sunThrough(through.toFixed(3)) : '');
             shader.fragmentShader = shader.fragmentShader
                 .replace('void main() {', `${HAZE}\nvoid main() {`)
