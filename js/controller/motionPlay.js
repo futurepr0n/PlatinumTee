@@ -55,6 +55,7 @@ export class MotionPlay {
         blocked = () => false,
         angle = () => 0,
         now = () => globalThis.performance.now(),
+        finish = intent => intent,
         watch = () => null,
         vibrate = pattern => globalThis.navigator?.vibrate?.(pattern),
         onChange = () => {}
@@ -66,6 +67,7 @@ export class MotionPlay {
         this.blocked = blocked;
         this.angle = angle;
         this.now = now;
+        this.finish = finish; // Adds what the player chose apart from the swing
         this.watch = watch;
         this.vibrate = vibrate;
         this.onChange = onChange;
@@ -327,7 +329,7 @@ export class MotionPlay {
         if (a.practice) {
             this.message = `Practice · ${summary}`;
             this.resumeWatch();
-        } else if (this.client.state.update?.turnId === a.turnId && this.client.sendShot(intent, this.mode(), swingReading(result, a, this.client.state.update.yardsRemaining))) {
+        } else if (this.client.state.update?.turnId === a.turnId && this.client.sendShot(this.finish(intent), this.mode(), swingReading(result, a, this.client.state.update.yardsRemaining))) {
             this.message = summary;
             this.awaitingResult = true;
         } else {

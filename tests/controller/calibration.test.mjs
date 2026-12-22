@@ -6,7 +6,7 @@ import {
     profileKey, createProfileStore, stepsFor, stillBias, createRoutine, profilePrompt,
     SCHEME_KEY, KINDS, SCHEMES
 } from '../../js/controller/calibration.js';
-import { arc, swing } from '../motion/fixtures.mjs';
+import { arc, path, swing } from '../motion/fixtures.mjs';
 
 const ctx = { source: 'devicemotion', hand: 'right', angle: 0 };
 
@@ -31,7 +31,7 @@ function brokenStorage() {
 const profile = (extra = {}) => ({
     axis: [1, 0, 0], bias: [0, 0, 0], twist: [0, 1, 0], points: [0.24, 0.54, 0.9], tuned: false, ...extra
 });
-const proProfile = (extra = {}) => profile({ aim: [0, 0, 1], steering: [0, 0, 1], assisted: false, straight: false, ...extra });
+const proProfile = (extra = {}) => profile({ aim: [0, 0, 1], steering: [0, 0, 1], assisted: false, straight: false, byFace: true, ...extra });
 
 function still(ms, startT = 0, hz = 60) {
     return Array.from({ length: Math.round(ms * hz / 1000) }, (_, i) => ({ t: startT + i * 1000 / hz, x: 0.5, y: -0.3, z: 0.2 }));
@@ -167,8 +167,9 @@ test('step lists: Arcade three strengths per kind; Pro thirteen prompts, shorter
         assert.ok(steps.slice(4).every(s => s.type === 'swing'));
     }
     const shared = createRoutine({ scheme: 'pro', kind: 'iron', hand: 'right', shared: { steering: [0, 0, 1], twist: [0, 0, 1] } });
-    assert.equal(shared.progress().done, 4, 'rehearsals and twists skipped when a twist is shared');
-    assert.equal(shared.step().type, 'swing');
+    assert.equal(shared.progress().done, 0, 'every club measures its own twist');
+    shared.skip();
+    assert.deepEqual(shared.hits().slice(2).map(hit => hit.axis[2]), [1, -1], 'a skipped twist borrows the other club\'s');
 });
 
 test('the stillness gate needs 85% of readings within the kind limit over 450 ms', () => {
@@ -213,6 +214,7 @@ test('Iron and Driver routines learn their own kind', () => {
 
 test('a Pro routine with a shared twist fits a playable Pro profile from nine strokes', () => {
     const routine = createRoutine({ scheme: 'pro', kind: 'putt', hand: 'right', shared: { steering: [0, 0, 1], twist: [0, 0, 1] } });
+    routine.skip();
     let at = 0, last;
     for (const amplitude of [12, 13, 14, 22, 23, 24, 34, 35, 36]) {
         const { events, end } = step(routine, arc(amplitude), at);
@@ -288,7 +290,7 @@ test('the demo follows the step: kind, mirrored side, wider reach per strength',
     assert.equal(pro.demo().step, 'swing');
     const twist = createRoutine({ scheme: 'pro', kind: 'putt', hand: 'right' });
     twist.hits().push(null, null);
-    assert.deepEqual([twist.demo().step, twist.demo().side], ['turn', 'left']);
+    assert.deepEqual([twist.demo().step, twist.demo().side, twist.demo().turn], ['turn', 'right', 'left']);
 });
 
 test('the turn prompt offers Calibrate, Defaults (Arcade only) or Swipe when a kind has no profile', () => {
@@ -322,6 +324,64 @@ test('calibration and its store have no path to send gameplay messages', () => {
 
 test('the swing drawing is flipped top to bottom only, and left-handers get its mirror image', async () => {
     const css = await readFile(new URL('../../controller.css', import.meta.url), 'utf8');
-    assert.match(css, /#cal-demo svg \{ transform: scaleY\(-1\); \}/);
-    assert.match(css, /#cal-demo\[data-side="left"\] svg \{ transform: scale\(-1, -1\); \}/);
+    assert.match(css, /#cal-demo > svg \{ transform: scaleY\(-1\); \}/);
+    assert.match(css, /#cal-demo\[data-side="left"\] > svg \{ transform: scale\(-1, -1\); \}/);
+});
+
+// Rolls out to `degrees` about one sensor axis, pauses, and comes back
+const roll = (degrees, axis = 'x') => path([{ to: degrees, ms: 700 }, { ms: 300 }, { to: 0, ms: 700 }], { axis });
+
+function toTwists(kind, hand = 'right') {
+    const routine = createRoutine({ scheme: 'pro', kind, hand });
+    routine.hits().push(null, null);
+    return routine;
+}
+
+function twist(routine, samples, at) {
+    routine.begin(at, 'devicemotion');
+    const events = play(routine, still(2500, at));
+    const start = lastT(still(2500, at));
+    return play(routine, samples.map(s => ({ ...s, t: s.t + start + 16 })), events);
+}
+
+test('the twist steps are named for the club face, which depends on the hand', () => {
+    assert.deepEqual(stepsFor('pro', 'driver', 'right').slice(2, 4).map(s => [s.title, s.turn]), [['Close the face', 'left'], ['Open the face', 'right']]);
+    assert.deepEqual(stepsFor('pro', 'driver', 'left').slice(2, 4).map(s => [s.title, s.turn]), [['Open the face', 'left'], ['Close the face', 'right']]);
+});
+
+test('every club is asked for a real roll of the phone, the right way round', () => {
+    for (const kind of KINDS) {
+        const routine = toTwists(kind);
+        assert.match(twist(routine, roll(25), 0).find(e => e.type === 'again').message, /Other way/, kind);
+        assert.equal(routine.progress().done, 2);
+        const swung = toTwists(kind);
+        assert.match(twist(swung, roll(-25, 'y'), 0).find(e => e.type === 'again').message, /That was a swing/, kind);
+        const right = toTwists(kind);
+        assert.ok(twist(right, roll(-25), 0).some(e => e.type === 'hit'), kind);
+        assert.equal(right.progress().done, 3);
+        const small = toTwists(kind);
+        assert.equal(twist(small, roll(-8), 0).some(e => e.type === 'hit'), false, `${kind}: too small to measure`);
+    }
+});
+
+test('the drawing can follow the phone during a twist, left positive', () => {
+    const routine = toTwists('driver');
+    assert.equal(routine.turn(), null);
+    twist(routine, roll(-20).slice(0, 40), 0);
+    assert.ok(routine.turn() > 10, `${routine.turn()}`);
+});
+
+test('a Pro profile that learned the twist from the screen has to be calibrated again', () => {
+    const store = createProfileStore({ storage: memoryStorage() });
+    store.save({ scheme: 'pro', kind: 'driver', ...ctx }, proProfile({ byFace: undefined }));
+    assert.equal(store.status({ scheme: 'pro', kind: 'driver', ...ctx }), 'missing');
+});
+
+test('skipping after the first twist keeps it', () => {
+    const routine = toTwists('driver');
+    twist(routine, roll(-25), 0);
+    const measured = routine.hits()[2];
+    routine.skip();
+    assert.equal(routine.progress().done, 4);
+    assert.deepEqual(routine.hits()[2], measured);
 });

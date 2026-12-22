@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="trackball.css">
     <link rel="stylesheet" href="watch.css">
     <link rel="stylesheet" href="wind.css">
+    <link rel="stylesheet" href="spin.css">
+    <link rel="stylesheet" href="scorecard.css">
     <script type="importmap">
         {
             "imports": {
@@ -22,6 +24,7 @@
             <h1>PlatinumTee</h1>
             <label>Room code <input id="room-input" maxlength="4" autocomplete="off" autocapitalize="characters" required></label>
             <label>Your name <input id="name-input" maxlength="16" autocomplete="nickname"></label>
+            <div id="signature"></div>
             <button type="submit">JOIN</button>
             <button id="watch-button" class="secondary" type="button">Watch only</button>
             <p id="join-error" role="alert"></p>
@@ -41,7 +44,7 @@
             <section id="play" hidden>
                 <div id="input-picker" role="group" aria-label="How you swing"></div>
                 <p id="motion-reason" role="status"></p>
-                <p id="turn-status" aria-live="polite"></p>
+                <div id="turn-row"><p id="turn-status" aria-live="polite"></p><button id="flag-button" type="button" hidden>Flag: out</button><button id="fly-button" type="button" hidden>Hold to fly</button></div>
                 <div id="club-picker" role="group" aria-label="Club" hidden>
                     <button id="club-longer" type="button" aria-label="Longer club">◀</button>
                     <output id="club-name" aria-live="polite"></output>
@@ -80,20 +83,21 @@
                     <button id="motion-aim" type="button">HOLD TO AIM</button>
                     <button id="motion-swing" type="button">HOLD &amp; SWING</button>
                     <div id="motion-power" class="meter-track" aria-hidden="true"><div class="meter-fill"></div></div>
-                    <div class="chip-row">
-                        <button id="motion-tap" type="button" aria-pressed="false">Hold</button>
-                        <button id="motion-practice" type="button" aria-pressed="false">Practice: off</button>
-                    </div>
                     <p id="motion-feedback" role="status"></p>
+                </div>
+                <div id="spin-ball" class="spin-control" hidden></div>
+                <div id="motion-options" class="chip-row" hidden>
+                    <button id="motion-tap" type="button" aria-pressed="false">Hold</button>
+                    <button id="motion-practice" type="button" aria-pressed="false">Practice: off</button>
                 </div>
                 <section id="calibration-screen" aria-labelledby="calibration-heading" hidden>
                     <h2 id="calibration-heading">Motion calibration</h2>
                     <p id="calibration-context"></p>
                     <ul id="calibration-list"></ul>
-                    <button id="calibration-back" type="button">Close</button>
+                    <div class="chip-row"><button id="calibration-all" type="button">Calibrate all</button><button id="calibration-back" type="button">Close</button></div>
                 </section>
             </section>
-            <ol id="standings"></ol>
+            <section id="standings" aria-label="Scorecard" hidden></section>
         </section>
         <p id="connection-status"></p>
         <button id="reload-button" type="button" hidden>RELOAD</button>
@@ -142,12 +146,22 @@
                     </g>
                     <circle cx="160" cy="137" r="7" fill="white"/>
                 </g>
-                <g class="turning">
-                    <path d="M160 5V145" stroke="white" opacity=".4" stroke-dasharray="3 4"/>
-                    <path d="M104 76C98 109 242 104 222 65L210 76M222 65L236 71" fill="none" stroke="#ffcb57" stroke-width="5" stroke-linecap="round"/>
-                    <g transform="translate(160 71) scale(1.4)"><g class="twisting"><use href="#cal-phone"/></g></g>
-                </g>
             </svg>
+            <div class="turning">
+                <figure>
+                    <svg viewBox="0 0 160 130" xmlns="http://www.w3.org/2000/svg">
+                        <g class="face-mirror"><path class="face-target" d="M74 60H8M17 52L7 60L17 68"/></g>
+                        <g class="face-ghost"><g class="face-mirror"><path class="driver-club" d="M88 40Q86 60 88 80Q126 82 126 60Q126 38 88 40Z"/><path class="iron-club" d="M88 40L88 80L97 82L101 38Z"/><path class="putter" d="M88 40H98V80H88Z"/><path class="face-shaft" d="M98 80L112 128"/><path class="face-edge" d="M88 40V80"/><path class="face-way" d="M88 60H46M54 53L45 60L54 67"/></g></g>
+                        <g class="face-head"><g class="face-mirror"><path class="driver-club" d="M88 40Q86 60 88 80Q126 82 126 60Q126 38 88 40Z"/><path class="iron-club" d="M88 40L88 80L97 82L101 38Z"/><path class="putter" d="M88 40H98V80H88Z"/><path class="face-shaft" d="M98 80L112 128"/><path class="face-edge" d="M88 40V80"/><path class="face-way" d="M88 60H46M54 53L45 60L54 67"/></g></g>
+                        <circle cx="80" cy="60" r="6" fill="white"/>
+                    </svg>
+                    <figcaption>Club, from above</figcaption>
+                </figure>
+                <figure>
+                    <div class="roll-view"><div class="roll-phone"></div></div>
+                    <figcaption>Your phone</figcaption>
+                </figure>
+            </div>
         </div>
         <p id="cal-guide"></p>
         <p id="cal-status" role="status"></p>

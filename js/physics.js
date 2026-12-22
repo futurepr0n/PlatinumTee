@@ -32,11 +32,20 @@ const SIDESPIN_ACCEL = 0.0035;
 const SIDESPIN_DECAY = 0.995;
 const LANDING_KICK = 0.15;
 const BACKSPIN_CHECK = 0.5;
+// Roll or bite chosen by the player, from -1 to 1; the flight is the same, only the ground game changes
+const BITE_CHECK = 0.35, BITE_LOFT_CHECK = 0.7; // A lofted club bites harder, enough to draw the ball back a little
+const BITE_GRIP = Object.freeze({ green: 1, fairway: 0.8, rough: 0.4, bunker: 0.3 });
+const ROLL_KEEP = 0.22; // Extra forward pace a rolling ball holds on landing
+const BITE_DRAG = 0.6, ROLL_GLIDE = 0.45;
+const BITE_PUTT = 0.1; // A putt runs this much longer or shorter
 const HOLE_RADIUS = 0.1875;
 const HOLE_RADIUS_SQUARED = HOLE_RADIUS * HOLE_RADIUS; // For faster distance checks
 const HOLE_ENTRY_SPEED_THRESHOLD = 0.1;
 const HOLE_VERTICAL_TOLERANCE = 0.2; // Ball Y position tolerance for hole entry
 const IN_HOLE_DEPTH_THRESHOLD = 0.05; // How far below hole.position.y ball is considered "in"
+
+const FLAG_RADIUS = 0.02, FLAG_HEIGHT = 4;
+const FLAG_REBOUND = 0.45, FLAG_GRAZE = 0.85; // A square hit drops at about twice the pace the bare hole takes; harder ones come back out
 
 const PUTTER_BOUNCE_FACTOR = 0.05;
 const DEFAULT_BOUNCE_BASE = 0.3;
@@ -102,13 +111,16 @@ function windPush(velocity, wind, height) {
 
 // Ball physics state
 class BallPhysics {
-    constructor(initialPosition, direction, power, club, wind = { direction: 0, speed: 0 }, holePosition = null, spin = { side: 0, back: 0 }) {
+    constructor(initialPosition, direction, power, club, wind = { direction: 0, speed: 0 }, holePosition = null, spin = { side: 0, back: 0 }, flagIn = false) {
+        this.flagIn = flagIn;
+        this.flagHit = null; // Speed of a hit on the flagstick in the latest frame
         this.initialPosition = { ...initialPosition };
         this.direction = direction;
         this.power = power;
         this.club = club;
         this.wind = wind;
         this.isInFlight = true;
+        this.bite = Math.max(-1, Math.min(1, spin.bite ?? 0));
         this.holePosition = holePosition; // Store hole position for collision detection
         this.inHole = false; // Flag to track if ball is in the hole
 
@@ -171,7 +183,7 @@ class BallPhysics {
             const effectivePower = PUTTER_MIN_POWER + PUTTER_POWER_MULTIPLIER * this.power ** PUTTER_POWER_CURVE;
             
             return { 
-                horizontal: effectivePower,
+                horizontal: effectivePower * Math.sqrt(1 - BITE_PUTT * this.bite),
                 vertical: PUTTER_VERTICAL_POWER // Almost no vertical movement for putts
             };
         }
@@ -196,6 +208,7 @@ class BallPhysics {
 
     update(ball, terrain) {
         this.impact = null;
+        this.flagHit = null;
         if (!this.isInFlight) return false;
 
         // Apply gravity
@@ -236,6 +249,8 @@ class BallPhysics {
         ball.position.y += this.velocity.y;
         ball.position.z += this.velocity.z;
         if (terrain?.trees && !this.inHole) this.hitTrees(from, ball.position, terrain.trees);
+
+        if (this.flagIn && this.holePosition && !this.inHole) this.hitFlag(from, ball.position);
 
         const waterLevel = terrain?.getWaterLevelAt?.(ball.position.x, ball.position.z) ?? null;
         if (waterLevel !== null && ball.position.y - BALL_RADIUS <= waterLevel && !this.inHole) {
@@ -316,7 +331,7 @@ class BallPhysics {
             const slope = this.bounceOff(normal, bounceFactor, frictionFactor);
             if (!this.hasLanded) {
                 this.hasLanded = true;
-                this.applyLandingSpin();
+                this.applyLandingSpin(terrain?.getSurfaceAt?.(ball.position.x, ball.position.z));
             }
             this.dampSidewaysVelocity();
             const pull = this.club.name === 'putter' ? PUTTER_SLOPE_PULL : TURF_KICK;
@@ -356,7 +371,7 @@ class BallPhysics {
         let drag = PUTTER_ROLL_DRAG;
         if (this.club.name !== 'putter') {
             const surface = terrain?.getSurfaceAt?.(x, z);
-            drag = GRAVITY * (ROLL_DRAG[surface] ?? ROLL_DRAG.fairway) * Math.max(1, this.rolling / ROLL_LONG) * (1 + WET_ROLL * (terrain?.wetness ?? 0));
+            drag = GRAVITY * (ROLL_DRAG[surface] ?? ROLL_DRAG.fairway) * Math.max(1, this.rolling / ROLL_LONG) * (1 + WET_ROLL * (terrain?.wetness ?? 0)) * (1 + this.bite * (this.bite > 0 ? BITE_DRAG : ROLL_GLIDE));
             const normal = terrain?.getNormalAt?.(x, z) ?? FLAT;
             this.velocity.x += GRAVITY * normal.x * normal.y;
             this.velocity.z += GRAVITY * normal.z * normal.y;
@@ -392,7 +407,37 @@ class BallPhysics {
         if (this.treeHit !== 'trunk') this.treeHit = hit;
         this.sidespin = 0;
         if (hit !== 'trunk') return;
-        // The rebound sets a new line; without this, side damping pulls the ball back toward the old one
+        this.setNewLine();
+    }
+
+    /** Meets the flagstick anywhere along this frame's path: a square hit nearly stops the ball, a graze turns it */
+    hitFlag(from, position) {
+        const { x, y, z } = this.holePosition, reach = FLAG_RADIUS + BALL_RADIUS;
+        const startX = from.x - x, startZ = from.z - z, moveX = position.x - from.x, moveZ = position.z - from.z;
+        const a = moveX * moveX + moveZ * moveZ, b = startX * moveX + startZ * moveZ, c = startX * startX + startZ * startZ - reach * reach;
+        if (a < 1e-12 || b >= 0) return; // Moving away, or straight down beside it
+        const inside = b * b - a * c;
+        if (inside < 0) return;
+        const t = Math.max(0, (-b - Math.sqrt(inside)) / a);
+        const height = from.y + (position.y - from.y) * t;
+        if (t > 1 || height > y + FLAG_HEIGHT + BALL_RADIUS) return;
+
+        const hitX = startX + moveX * t, hitZ = startZ + moveZ * t, length = Math.hypot(hitX, hitZ) || 1;
+        const normalX = hitX / length, normalZ = hitZ / length;
+        const into = this.velocity.x * normalX + this.velocity.z * normalZ;
+        if (into >= 0) return;
+        this.flagHit = -into;
+        this.velocity.x = (this.velocity.x - into * normalX) * FLAG_GRAZE - into * FLAG_REBOUND * normalX;
+        this.velocity.z = (this.velocity.z - into * normalZ) * FLAG_GRAZE - into * FLAG_REBOUND * normalZ;
+        position.x = x + hitX;
+        position.y = height;
+        position.z = z + hitZ;
+        this.setNewLine();
+    }
+
+    /** After striking something the ball has a new line; without this, side damping pulls it back toward the old one */
+    setNewLine() {
+        this.sidespin = 0;
         this.windVelocity = { x: 0, z: 0 };
         const speed = Math.hypot(this.velocity.x, this.velocity.z);
         if (speed > 1e-6) this.rollHeading = { x: this.velocity.x / speed, z: this.velocity.z / speed };
@@ -408,7 +453,7 @@ class BallPhysics {
         if (speed > 1e-6) this.rollHeading = { x: this.velocity.x / speed, z: this.velocity.z / speed };
     }
 
-    applyLandingSpin() {
+    applyLandingSpin(surface) {
         const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z);
         if (horizontalSpeed === 0) return;
 
@@ -425,7 +470,9 @@ class BallPhysics {
         const rightX = -this.rollHeading.z;
         const rightZ = this.rollHeading.x;
         const kick = LANDING_KICK * this.sidespin * horizontalSpeed;
-        const check = 1 - BACKSPIN_CHECK * this.backspin;
+        const grip = BITE_GRIP[surface] ?? BITE_GRIP.fairway;
+        const chosen = this.club.name === 'putter' ? 0 : this.bite > 0 ? -this.bite * grip * (BITE_CHECK + BITE_LOFT_CHECK * this.backspin) : -this.bite * ROLL_KEEP;
+        const check = 1 - BACKSPIN_CHECK * this.backspin + chosen;
 
         this.velocity.x = this.velocity.x * check + rightX * kick;
         this.velocity.z = this.velocity.z * check + rightZ * kick;

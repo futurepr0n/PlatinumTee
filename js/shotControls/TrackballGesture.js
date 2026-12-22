@@ -10,6 +10,10 @@ const MAX_ROLLBACK_DISTANCE = 95;
 const MIN_PULL_DISTANCE = 20; // A shorter back swing has no readable direction
 const MAX_START_DEGREES = 10;
 const POWER_CALIBRATION_MULTIPLIER = 2.25;
+// A putt goes by the length of the stroke; its pace only trims that
+const MIN_PUTT_STROKE = 14, FULL_PUTT_STROKE = 270;
+const PUTT_PACE = 0.7; // px a ms that neither adds nor takes away
+const MAX_PUTT_DEGREES = 4;
 
 function getForwardGestureVector(points) {
     const start = points[0];
@@ -67,8 +71,8 @@ function hasFiniteGesturePoints(points) {
     ));
 }
 
-function hasStruck(strike) {
-    return strike.distance >= MIN_STRIKE_DISTANCE && strike.forward / Math.max(strike.distance, 1) >= MIN_FORWARD_RATIO;
+function hasStruck(strike, shortest = MIN_STRIKE_DISTANCE) {
+    return strike.distance >= shortest && strike.forward / Math.max(strike.distance, 1) >= MIN_FORWARD_RATIO;
 }
 
 /**
@@ -85,7 +89,30 @@ function readSwingZones(points) {
     };
 }
 
-function interpretTrackballGesture(points) {
+/** @returns {number} Power from 0 to 1; a slow stroke of the same length runs a little shorter */
+function puttPower({ distance, velocity }) {
+    const length = Math.max(0, distance - MIN_PUTT_STROKE / 2) / FULL_PUTT_STROKE;
+    return clamp01(length * clamp(0.8 + 0.2 * velocity / PUTT_PACE, 0.8, 1.3));
+}
+
+function interpretPutt(strike) {
+    if (!hasStruck(strike, MIN_PUTT_STROKE)) return { valid: false, reason: 'gesture-too-small' };
+    return {
+        valid: true,
+        intent: normalizeShotIntent({
+            directionOffset: strike.forwardLean * MAX_PUTT_DEGREES,
+            power: puttPower(strike),
+            accuracy: 0.5,
+            curve: 0,
+            spin: 0,
+            launchModifier: 1,
+            source: 'trackball'
+        })
+    };
+}
+
+/** @param {Object} [options] - isPutt: the putter is in hand, so short soft strokes count */
+function interpretTrackballGesture(points, { isPutt = false } = {}) {
     if (!Array.isArray(points) || points.length < 2) {
         return { valid: false, reason: 'gesture-too-small' };
     }
@@ -95,6 +122,7 @@ function interpretTrackballGesture(points) {
     }
 
     const strike = getStrikeVector(points);
+    if (isPutt) return interpretPutt(strike);
     const fallback = getForwardGestureVector(points);
 
     if (fallback.distance < MIN_FLICK_DISTANCE && strike.pull < MIN_PULL_DISTANCE || !hasStruck(strike)) {

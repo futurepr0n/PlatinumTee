@@ -1,6 +1,5 @@
 import { ControllerClient } from './ControllerClient.js';
 import { TrackballPad } from '../ui/TrackballPad.js';
-import { INPUT_MODE_LABELS } from '../net/protocol.js';
 import { ClassicMeter } from './ClassicMeter.js';
 import { ClassicMeterView } from './ClassicMeterView.js';
 import { InputModePicker } from './inputModes.js';
@@ -8,6 +7,11 @@ import { WatchMount } from '../watch/WatchMount.js';
 import { createMotionUi } from './motionUi.js';
 import { ClubPicker } from './ClubPicker.js';
 import { AimPicker } from './AimPicker.js';
+import { SpinPicker } from './SpinPicker.js';
+import { Scorecard } from './Scorecard.js';
+import { SignaturePad } from './SignaturePad.js';
+import { FlyButton } from './FlyButton.js';
+import { flagLabel } from '../ui/FlagControl.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const ERROR_TEXT = {
@@ -58,10 +62,10 @@ const els = {
     watchNotice: document.getElementById('watch-notice'),
     play: document.getElementById('play'),
     turn: document.getElementById('turn-status'),
+    flag: document.getElementById('flag-button'),
     pad: document.getElementById('swipe-pad'),
     picker: document.getElementById('input-picker'),
     classic: document.getElementById('classic-meter'),
-    standings: document.getElementById('standings'),
     connection: document.getElementById('connection-status'),
     reload: document.getElementById('reload-button')
 };
@@ -85,12 +89,13 @@ function safeStorage() {
     }
 }
 
+const card = new Scorecard(document.getElementById('standings'));
 let typedToJoin = false;
 const storage = safeStorage();
-const classicMeter = new ClassicMeter({ onShot: intent => client.sendShot(aimPicker.apply(intent), 'classic') });
+const classicMeter = new ClassicMeter({ onShot: intent => client.sendShot(spinPicker.apply(aimPicker.apply(intent)), 'classic') });
 const trackball = new TrackballPad(els.pad, {
     canStart: () => swipeActive() && client.isMyTurn(),
-    onShot: intent => client.sendShot(aimPicker.apply(intent), 'trackball'),
+    onShot: intent => client.sendShot(spinPicker.apply(aimPicker.apply(intent)), 'trackball'),
     onClub: step => document.getElementById(step < 0 ? 'club-longer' : 'club-shorter').click()
 });
 const picker = new InputModePicker({
@@ -111,6 +116,9 @@ const picker = new InputModePicker({
     }
 });
 const client = new ControllerClient({ storage, onChange: render, mode: picker.mode });
+const spinPicker = new SpinPicker({ root: document.getElementById('spin-ball'), client });
+const flyButton = new FlyButton({ button: document.getElementById('fly-button'), client, onLook: held => watchView.look(held) });
+const signaturePad = new SignaturePad(document.getElementById('signature'), { nameInput: els.name, storage });
 let clubPicker = null; // The meter view draws once before the pickers exist
 let aimPicker = null;
 const classicView = new ClassicMeterView({ root: els.classic, meter: classicMeter, canStart: () => client.isMyTurn(),
@@ -119,7 +127,7 @@ const classicView = new ClassicMeterView({ root: els.classic, meter: classicMete
         renderAim();
     }
 });
-const motionUi = createMotionUi({ storage, client, picker, watch: () => watchView, rerender: () => render(client.state) });
+const motionUi = createMotionUi({ storage, client, picker, finish: intent => spinPicker.apply(intent), watch: () => watchView, rerender: () => render(client.state) });
 clubPicker = new ClubPicker({
     root: document.getElementById('club-picker'),
     client,
@@ -189,15 +197,19 @@ function render(state) {
     classicView.draw();
     clubPicker.render(state);
     renderAim();
+    spinPicker.render(state);
+    flyButton.render(state);
+    const isPutting = state.update?.swingKind === 'putt' && client.isMyTurn();
+    trackball.setPutting(isPutting);
+    document.body.classList.toggle('putting', isPutting);
+    const flag = client.isMyTurn() ? state.update.flag : null;
+    els.flag.hidden = !flag?.canChoose;
+    if (flag) els.flag.textContent = flagLabel(flag.isIn);
 
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());
     document.body.classList.toggle('trackball-play', swipeActive() && !els.play.hidden);
-    els.standings.replaceChildren(...standingLines(state).map((line) => {
-        const item = document.createElement('li');
-        item.textContent = line;
-        return item;
-    }));
+    if (joined) card.render(state, watchView.model.hole?.course);
 }
 
 function renderAim() {
@@ -222,18 +234,6 @@ function renderPicker() {
     }));
 }
 
-function standingLines(state) {
-    const modeLabel = player => INPUT_MODE_LABELS[player.mode] ? ` · ${INPUT_MODE_LABELS[player.mode]}` : '';
-    if (state.update?.standings?.length) {
-        return state.update.standings.map(player => (
-            `${player.name}${modeLabel(player)}: ${player.total} (${player.toPar >= 0 ? '+' : ''}${player.toPar})`
-        ));
-    }
-    return (state.room?.players ?? []).map(player => (
-        `${player.name}${player.captain ? ' (captain)' : ''}${modeLabel(player)}${player.connected ? '' : ' (reconnecting)'}`
-    ));
-}
-
 function connect() {
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
     const socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
@@ -241,8 +241,8 @@ function connect() {
 
     socket.addEventListener('open', () => client.handleOpen());
     socket.addEventListener('message', (event) => {
+        watchView.handleRaw(event.data); // First, so the card knows the hole's course
         client.handleMessage(event.data);
-        watchView.handleRaw(event.data);
     });
     socket.addEventListener('close', () => {
         client.handleDisconnect();
@@ -261,9 +261,11 @@ els.form.addEventListener('submit', (event) => {
         return;
     }
     typedToJoin = true;
-    client.join(els.room.value, els.name.value);
+    signaturePad.save();
+    client.join(els.room.value, els.name.value, signaturePad.value());
 });
 els.watchButton.addEventListener('click', () => client.watch(els.room.value));
+els.flag.addEventListener('click', () => client.sendFlag(!client.state.update?.flag?.isIn));
 els.startButton.addEventListener('click', () => client.startRound());
 
 render(client.state);

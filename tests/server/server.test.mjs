@@ -804,3 +804,44 @@ test('club choices reach the host only from the current shooter, with the server
         assert.equal((await host.next(MSG.PLAYER_CLUB)).club, 'putter', 'a change inside the cooldown is dropped');
     });
 });
+
+test('a signature reaches everyone, latecomers too, and a broken one is dropped', async () => {
+    await withServer(async (port) => {
+        const { host, code, phones: [ann] } = await roomWithPlayers(port, ['Ann']);
+        const bob = await connect(port);
+        bob.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Bob', signature: '0A00F9.1zz' });
+        const { playerId } = await bob.next(MSG.PLAYER_WELCOME);
+        assert.deepEqual(await ann.next(MSG.PLAYER_SIGNATURE), { playerId, signature: '0A00F9.1zz' });
+        const eve = await connect(port);
+        eve.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Eve', signature: '<svg onload=x>' });
+        await eve.next(MSG.PLAYER_WELCOME);
+        assert.equal((await eve.next(MSG.PLAYER_SIGNATURE)).playerId, playerId, 'only the good one');
+        assert.ok(host);
+    });
+});
+
+test('the fly button reaches the host only from the current shooter', async () => {
+    await withServer(async (port) => {
+        const { host, phones: [ann, bob] } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        const annId = ann.welcome.playerId;
+        host.send(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 't1', turnPlayerId: annId, standings: [] });
+        await ann.next(MSG.GAME_UPDATE);
+        bob.send(MSG.PLAYER_LOOK, { turnId: 't1', held: true });
+        bob.send(MSG.PLAYER_LOOK, { turnId: 't1', held: 'yes' });
+        assert.equal((await bob.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        ann.send(MSG.PLAYER_LOOK, { turnId: 't1', held: true });
+        assert.deepEqual(await host.next(MSG.PLAYER_LOOK), { playerId: annId, turnId: 't1', held: true });
+    });
+});
+
+test('the flag choice reaches the host only from the current shooter', async () => {
+    await withServer(async (port) => {
+        const { host, phones: [ann, bob] } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        const annId = ann.welcome.playerId;
+        host.send(MSG.GAME_UPDATE, { phase: 'aiming', turnId: 't1', turnPlayerId: annId, flag: { isIn: false, canChoose: true }, standings: [] });
+        assert.deepEqual((await ann.next(MSG.GAME_UPDATE)).flag, { isIn: false, canChoose: true });
+        bob.send(MSG.PLAYER_FLAG, { turnId: 't1', isIn: false });
+        ann.send(MSG.PLAYER_FLAG, { turnId: 't1', isIn: true });
+        assert.deepEqual(await host.next(MSG.PLAYER_FLAG), { playerId: annId, turnId: 't1', isIn: true });
+    });
+});

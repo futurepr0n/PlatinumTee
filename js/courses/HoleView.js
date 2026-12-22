@@ -19,6 +19,8 @@ export const CUP_LIFT = 0.012;
 const FAR_DROP = 7;
 const SKIRT_DROP = 12;
 const FLAG_HEIGHT = 4;
+const FLAG_RAISED = 1.3, FLAG_FAINT = 0.35; // Out of the hole it hangs above, faintly, to show where the cup is
+const SWAY_SECONDS = 1.6, MAX_SWAY = 0.16;
 const BREEZE_MPH = 9; // Trees and water were drawn for this wind
 const SHADE_RADIUS = 4.5;
 const WATER_LIFT = 0.05;
@@ -244,9 +246,30 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         if (falling) this.add('weather', falling);
     }
 
+    /** Puts the flagstick in the hole, or lifts it out of the way */
+    setFlag(isIn) {
+        this.stick.position.y = this.stickBase + (isIn ? 0 : FLAG_RAISED);
+        for (const { material } of this.stick.children) {
+            material.transparent = !isIn;
+            material.opacity = isIn ? 1 : FLAG_FAINT;
+            material.needsUpdate = true;
+        }
+        for (const part of this.stick.children) part.castShadow = isIn;
+    }
+
+    /** Sets the stick quivering after a ball hits it */
+    hitFlag(speed) {
+        this.sway = { size: Math.min(MAX_SWAY, 0.03 + speed * 0.3), since: performance.now() };
+    }
+
     /** Moves the flag; call once a frame */
     tick() {
         this.flag.update();
+        if (!this.sway) return;
+        const seconds = (performance.now() - this.sway.since) / 1000;
+        const left = Math.max(0, 1 - seconds / SWAY_SECONDS);
+        this.stick.rotation.x = Math.sin(seconds * 34) * this.sway.size * left * left;
+        if (!left) this.sway = null;
     }
 
     addWater() {
@@ -315,12 +338,16 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         if (slope) cup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(slope.x, slope.y, slope.z));
         else cup.rotation.x = -Math.PI / 2;
 
-        const pole = this.add('pole', new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, FLAG_HEIGHT, 8), new THREE.MeshStandardMaterial({ color: 0xf8f5e6 })));
-        pole.position.set(x, y + FLAG_HEIGHT / 2, z);
+        this.stick = this.add('stick', new THREE.Group());
+        this.stick.position.set(x, y, z);
+        this.stickBase = y;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, FLAG_HEIGHT, 8), new THREE.MeshStandardMaterial({ color: 0xf8f5e6 }));
+        pole.position.y = FLAG_HEIGHT / 2;
         pole.castShadow = true;
-        this.flag = this.add('flag', createFlag({ time: this.time, wind: this.wind }));
-        this.flag.position.set(x, y + FLAG_HEIGHT - 0.03, z);
+        this.flag = createFlag({ time: this.time, wind: this.wind });
+        this.flag.position.y = FLAG_HEIGHT - 0.03;
         this.flag.castShadow = true;
+        this.stick.add(pole, this.flag);
     }
 
     dispose() {

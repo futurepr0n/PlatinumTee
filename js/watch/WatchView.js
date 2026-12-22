@@ -10,6 +10,7 @@ import { LookSwitch } from '../looks/LookSwitch.js';
 import { loadHoleWhile } from '../courses/courseStore.js';
 import { prefersLowDetail, createCamera, setupRenderer, addLights, createBallMesh, createAimArrow, pointAimArrow } from '../sceneSetup.js';
 import { BallEffects } from '../effects/BallEffects.js';
+import { Flyover } from '../flyover.js';
 import { WindDial } from '../ui/WindDial.js';
 import { renderOverlay } from './overlay.js';
 
@@ -69,6 +70,8 @@ export class WatchView {
 
         this.effects = new BallEffects(this.scene, { heightAt: Course.getTerrainHeightAt, waterLevelAt: Course.getWaterLevelAt });
 
+        this.flyover = new Flyover({ scene: this.scene, camera: this.camera, heightAt: Course.getTerrainHeightAt, surfaceAt: Course.getSurfaceAt });
+
         this.windDial = new WindDial(container.appendChild(document.createElement('div')));
         this.windDial.element.hidden = true;
 
@@ -87,6 +90,7 @@ export class WatchView {
      * Reacts to a model change reported by WatchModel.handle
      */
     changed(kind) {
+        if (kind === 'update') Course.setFlag(this.model.update?.flag?.isIn ?? true);
         if (kind === 'hole') this.buildHole();
         if (kind === 'hole' || kind === 'update') this.overlay = renderOverlay(this.container, this.overlay, this.model);
     }
@@ -94,6 +98,7 @@ export class WatchView {
     buildHole() {
         const { hole } = this.model;
         this.builtHole = null;
+        this.flyover.cut();
         Course.setSky(hole.sky);
         if (hole.wind) Course.setWind(hole.wind);
         this.windDial.element.hidden = !hole.wind;
@@ -159,7 +164,14 @@ export class WatchView {
         this.windDial.face(this.camera);
         this.resolution.tick(now);
         this.lookSwitch.tick(now);
-        this.look.render(this.scene, this.camera);
+        this.flyover.render(now, () => this.look.render(this.scene, this.camera));
+    }
+
+    setLook(held) {
+        const { update, hole } = this.model;
+        const from = held && this.builtHole && this.model.positions(performance.now()).get(update?.turnPlayerId);
+        if (from) this.flyover.start({ from, pin: hole.holePosition, isPutt: update.swingKind === 'putt' });
+        else this.flyover.stop();
     }
 
     updateAim(positions) {
@@ -232,6 +244,7 @@ export class WatchView {
         for (const mesh of this.balls.values()) this.removeBall(mesh);
         this.balls.clear();
         this.effects.clear();
+        this.flyover.cut();
         Course.clearCourse();
         this.look.dispose();
         this.lookSwitch.remove();

@@ -12,6 +12,7 @@ const CAMERA_MODES = new Set(['tee', 'flight', 'putting']);
 const UPDATE_PHASES = new Set(['lobby', 'waiting', 'aiming', 'in-flight', 'settling', 'hole-complete', 'round-complete']);
 const MAX_AIM_DEG = 45;
 const MAX_STANDINGS = 8;
+const MAX_ROUND_HOLES = 18;
 const MAX_TEXT_LENGTH = 32;
 const SKY_RANGES = { azimuth: [0, 360], elevation: [-90, 90], cloud: [0, 1], rain: [0, 1], snow: [0, 1], visibility: [100, 100000] };
 const WIND_RANGES = { direction: [0, 360], speed: [0, 60] };
@@ -95,6 +96,20 @@ function validateAim(payload) {
     return { turnId, playerId, aim };
 }
 
+/** Copies a short list of whole numbers; absent is null */
+function cleanNumbers(list, min, max, { gaps = false } = {}) {
+    if (list == null) return null;
+    const isValid = Array.isArray(list) && list.length <= MAX_ROUND_HOLES && list.every(value => isIntegerIn(value, min, max) || (gaps && value === null));
+    return isValid ? [...list] : INVALID;
+}
+
+function cleanRound(round) {
+    if (round == null) return null;
+    const { first, count } = round;
+    const pars = cleanNumbers(round.pars ?? [], 3, 5);
+    return isIntegerIn(first, 1, MAX_HOLE) && isIntegerIn(count, 1, MAX_ROUND_HOLES) && pars !== INVALID ? { first, count, pars } : INVALID;
+}
+
 function cleanStanding(entry) {
     if (!entry || typeof entry !== 'object' || !isValidId(entry.id) || typeof entry.name !== 'string') return null;
     const standing = {
@@ -104,7 +119,8 @@ function cleanStanding(entry) {
         mode: optionalText(entry.mode),
         strokes: optionalNumber(entry.strokes),
         total: optionalNumber(entry.total),
-        toPar: optionalNumber(entry.toPar)
+        toPar: optionalNumber(entry.toPar),
+        ...(entry.scores == null ? {} : { scores: cleanNumbers(entry.scores, 1, 99, { gaps: true }) })
     };
     return hasInvalid(standing) ? null : standing;
 }
@@ -129,6 +145,8 @@ function validateUpdate(payload) {
         club: optionalText(payload.club),
         swingKind: optionalText(payload.swingKind),
         yardsRemaining: optionalNumber(payload.yardsRemaining),
+        ...(typeof payload.flag?.isIn === 'boolean' ? { flag: { isIn: payload.flag.isIn, canChoose: payload.flag.canChoose === true } } : {}),
+        ...(payload.round == null ? {} : { round: cleanRound(payload.round) }),
         standings
     };
     return hasInvalid(update) ? null : update;

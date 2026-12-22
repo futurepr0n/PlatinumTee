@@ -39,6 +39,10 @@ const ARCADE_STEPS = Object.freeze({
 const NOUNS = Object.freeze({ putt: 'putts', iron: 'iron swings', driver: 'drives' });
 // Demo arc per strength; iron and driver swing wider than a putt.
 const REACH = Object.freeze({ putt: [14, 24, 36], iron: [35, 55, 80], driver: [45, 70, 95] });
+// Which rotation reading follows the phone's long side; sensors.js feeds DeviceMotion as [beta, gamma, alpha],
+// and the DeviceOrientation spec makes beta the turn about that side. Orientation angles cannot tell.
+const LONG_AXIS = Object.freeze({ devicemotion: 0, 'gyroscope-api': 1 });
+const MIN_TWIST_DEG = 12; // Enough to measure the twist axis well
 const SOURCE_PATTERN = /^[a-z0-9-]{1,32}$/i;
 
 const isVector = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
@@ -110,6 +114,7 @@ export function createProfileStore({ storage = null } = {}) {
     function read(ctx) {
         try {
             const profile = JSON.parse(get(profileKey(ctx)) ?? 'null');
+            if (ctx.scheme === 'pro' && profile && !profile.byFace) return null; // Older ones learned the twist from the screen, the other way round
             if (profile?.kind && profile.kind !== ctx.kind) return null;
             return validProfile(profile, ctx.scheme) ? profile : null;
         } catch {
@@ -171,7 +176,18 @@ export function createProfileStore({ storage = null } = {}) {
     };
 }
 
-export function stepsFor(scheme, kind) {
+/** Rolling the face left closes it for a right-hander and opens it for a left-hander */
+function twistStep(turn, hand) {
+    const opens = (turn === 'left') === (hand === 'left');
+    const way = turn === 'left' ? 'counterclockwise' : 'clockwise';
+    return {
+        title: opens ? 'Open the face' : 'Close the face',
+        guide: `Hold it like a club, top of the phone toward the ground. Looking down at it, roll it ${way} like a key, pause, then come back square. This ${opens ? 'opens' : 'closes'} the face and sends the ball ${turn}.`,
+        turn
+    };
+}
+
+export function stepsFor(scheme, kind, hand = 'right') {
     checkScheme(scheme);
     checkKind(kind);
     if (scheme === 'arcade') {
@@ -182,7 +198,8 @@ export function stepsFor(scheme, kind) {
         guide,
         type: i < 2 ? 'rehearsal' : i < 4 ? 'twist' : 'swing',
         strength: i < 4 ? null : Math.floor((i - 4) / 3),
-        optional: i < 4
+        optional: i < 4,
+        ...(i === 2 || i === 3 ? twistStep(i === 2 ? 'left' : 'right', hand) : {})
     }));
 }
 
@@ -212,14 +229,9 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
     checkScheme(scheme);
     const k = swingKind(checkKind(kind));
     if (!HANDS.includes(hand)) throw new RangeError('Invalid hand: ' + hand);
-    const steps = stepsFor(scheme, kind);
+    const steps = stepsFor(scheme, kind, hand);
     const hits = [];
-    let phase = 'ready', samples = [], bias = null, learn = null, result = null, startedAt = 0, settleT = null;
-
-    if (scheme === 'pro' && isVector(shared?.steering)) {
-        // A shared twist stands in for the optional warm-up and twist prompts.
-        hits.push(null, null, { axis: shared.steering }, { axis: shared.steering.map(v => -v) });
-    }
+    let phase = 'ready', samples = [], bias = null, learn = null, result = null, startedAt = 0, settleT = null, longAxis = null;
 
     const current = () => steps[hits.length];
     const posing = () => current()?.type !== 'swing';
@@ -240,7 +252,7 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
         const fitBias = bias || shared?.bias || Motion.defaults.bias;
         const profile = scheme === 'pro' ? Pro.fit(hits, fitBias, base, k) : Motion.fitGrip(hits, fitBias, base, k);
         phase = 'done';
-        return { type: 'done', profile: { ...profile, kind } };
+        return { type: 'done', profile: { ...profile, kind, ...(scheme === 'pro' ? { byFace: true } : {}) } };
     }
 
     function prepare(now) {
@@ -253,14 +265,32 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
 
     function live() {
         if (posing()) {
-            if (result.peak >= 5) return 'Good. Pause or come back to center.';
-            return current().type === 'twist' ? 'Turn the screen a little farther.' : 'Swing back a little farther.';
+            if (result.peak >= (current().type === 'twist' ? MIN_TWIST_DEG : 5)) return 'Good. Pause or come back to center.';
+            return current().type === 'twist' ? 'Roll it a little farther.' : 'Swing back a little farther.';
         }
         if (result.peak < k.minBackswingDeg) return 'Swing back a little farther.';
         return result.returning ? 'Keep going through the ball.' : 'Now swing forward.';
     }
 
+    // Each club is held a little differently, so its twist is measured again and has to be a real roll of the phone.
+    function twistProblem({ axis }) {
+        const { turn } = current();
+        if (longAxis !== null) {
+            const roll = axis[longAxis];
+            if (Math.abs(roll) < 0.5) return 'That was a swing. Keep the club still and roll the phone in your hands.';
+            if ((roll < 0) !== (turn === 'left')) return `Other way: roll it ${turn === 'left' ? 'counterclockwise' : 'clockwise'}, looking down with the top of the phone toward the ground.`;
+        }
+        if (hits[2] && turn === 'right' && Motion.dot(hits[2].axis, axis) > -0.3) return 'Roll it the opposite way from last time.';
+        return null;
+    }
+
     return {
+        /** How far the phone is rolled right now, in degrees, left positive; null outside a twist */
+        turn() {
+            if (phase !== 'swing' || current()?.type !== 'twist' || !result?.angle) return null;
+            if (longAxis !== null) return -result.angle[longAxis];
+            return Math.hypot(...result.angle) * (current().turn === 'left' ? 1 : -1);
+        },
         steps: () => steps,
         step: current,
         hits: () => hits,
@@ -269,8 +299,9 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
         canSkip: () => phase !== 'done' && phase !== 'closed' &&
             (scheme === 'pro' ? hits.length < 4 : (phase === 'ready' || phase === 'settling') && hits.length > 0),
 
-        begin(now = 0) {
+        begin(now = 0, source = null) {
             if (phase !== 'ready') return null;
+            longAxis = LONG_AXIS[source] ?? null;
             prepare(now);
             return { type: 'settling', message: hits.length ? 'Return to center and hold still' : 'Hold still at the ball' };
         },
@@ -287,7 +318,7 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
                 const still = stillBias(samples, sample.t, k);
                 if (!still) return { type: 'hold', message: 'Hold still for half a second' };
                 bias = still;
-                learn = posing() ? Motion.learnPose(bias, k) : Motion.learnSwing(bias, k);
+                learn = posing() ? Motion.learnPose(bias, k, current().type === 'twist' ? MIN_TWIST_DEG : 5) : Motion.learnSwing(bias, k);
                 samples = [sample];
                 phase = 'swing';
                 startedAt = now;
@@ -297,7 +328,7 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
                     return failWith(error.message);
                 }
                 const step = current();
-                const message = step.type === 'twist' ? (hits.length === 2 ? 'Turn left now' : 'Turn right now') :
+                const message = step.type === 'twist' ? `${step.title} now` :
                     step.type === 'rehearsal' ? 'Swing back now' : 'Swing now';
                 return { type: 'go', message };
             }
@@ -308,6 +339,11 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
             }
             if (result.peak > k.backswingDeg * MAX_PEAK_RATIO) return failWith('Try a smaller movement.');
             if (!result.through) return samples.length % 4 === 0 ? { type: 'progress', message: live() } : null;
+            const problem = current().type === 'twist' ? twistProblem(result) : null;
+            if (problem) {
+                prepare(now);
+                return { type: 'again', message: problem };
+            }
             hits.push(result);
             if (hits.length === steps.length) return finish();
             prepare(now);
@@ -329,7 +365,15 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
         skip() {
             if (scheme === 'pro') {
                 if (hits.length >= 4 || phase === 'done' || phase === 'closed') return null;
-                while (hits.length < 4) hits.push(null);
+                while (hits.length < 2) hits.push(null);
+                if (hits.length === 3) { // The first twist is already measured, and one is enough
+                    hits.push(null);
+                    toReady();
+                    return { type: 'skipped', message: `Ready for ${NOUNS[kind]}.` };
+                }
+                // Another club's twist is better than none
+                const twist = isVector(shared?.steering) ? shared.steering : null;
+                hits.push(twist && { axis: twist }, twist && { axis: twist.map(v => -v) });
                 toReady();
                 return { type: 'skipped', message: `Warm-up skipped. Ready for ${NOUNS[kind]}.` };
             }
@@ -352,13 +396,12 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
 
         demo() {
             const step = current() || steps[steps.length - 1];
-            const index = Math.min(hits.length, steps.length - 1);
-            const side = step.type === 'twist' ? (index === 2 ? 'left' : 'right') : hand;
             const strength = step.strength ?? 1;
             return {
                 kind,
                 step: step.type === 'twist' ? 'turn' : step.type === 'rehearsal' ? 'back' : 'swing',
-                side,
+                side: hand,
+                ...(step.turn ? { turn: step.turn } : {}),
                 reach: REACH[kind][strength] + 'deg',
                 phase
             };

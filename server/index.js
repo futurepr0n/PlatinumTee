@@ -14,7 +14,7 @@ import { WeatherDesk } from './weather.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Only what the four pages load: their HTML and CSS, the root ui.js module, js/, courses/ and three's build folder
-const STATIC_FILES = new Set(['index.html', 'controller.html', 'watch.html', 'motion-test.html', 'style.css', 'menu.css', 'controller.css', 'trackball.css', 'watch.css', 'wind.css', 'tv.css', 'ui.js']);
+const STATIC_FILES = new Set(['index.html', 'controller.html', 'watch.html', 'motion-test.html', 'style.css', 'menu.css', 'controller.css', 'trackball.css', 'watch.css', 'wind.css', 'tv.css', 'spin.css', 'scorecard.css', 'ui.js']);
 const STATIC_FOLDERS = [['js'], ['courses'], ['node_modules', 'three', 'build']];
 const SHOT_COOLDOWN_MS = 500;
 const CLUB_COOLDOWN_MS = 50;
@@ -194,8 +194,12 @@ export function createServer({
         send(connId, MSG.ERROR, { code: 'VERSION_MISMATCH', version: PROTOCOL_VERSION });
         return false;
     };
+    const signatureOf = ({ id, signature }) => ({ playerId: id, signature });
     const sendState = (connId, context) => {
         const { room } = context;
+        for (const player of room.players.values()) {
+            if (player.signature) send(connId, MSG.PLAYER_SIGNATURE, signatureOf(player));
+        }
         if (room.lastHole) send(connId, MSG.GAME_HOLE, room.lastHole);
         for (const sample of room.restBalls.values()) {
             if (room.players.has(sample.playerId)) send(connId, MSG.GAME_BALL, sample);
@@ -228,8 +232,8 @@ export function createServer({
         },
         [MSG.PLAYER_JOIN]: (connId, payload, context, connection) => {
             if (!versionMatches(connId, payload)) return;
-            if (context?.role === 'spectator') welcome(connId, registry.promote(connId, payload.name), connection);
-            else welcome(connId, registry.joinRoom(payload.code, connId, payload.name), connection);
+            if (context?.role === 'spectator') welcome(connId, registry.promote(connId, payload.name, payload.signature), connection);
+            else welcome(connId, registry.joinRoom(payload.code, connId, payload.name, payload.signature), connection);
         },
         [MSG.SPECTATOR_JOIN]: (connId, payload, context, connection) => {
             if (versionMatches(connId, payload)) welcome(connId, registry.joinSpectator(payload.code, connId), connection);
@@ -263,6 +267,21 @@ export function createServer({
             const { lastUpdate, hostConnId } = context.room;
             if (lastUpdate?.turnPlayerId !== aim.playerId || lastUpdate.turnId !== aim.turnId) return;
             send(hostConnId, MSG.PLAYER_AIM, aim);
+        },
+        [MSG.PLAYER_LOOK]: (connId, payload, context) => {
+            if (context?.role !== 'player' || !isValidId(payload.turnId) || typeof payload.held !== 'boolean') return badMessage(connId);
+            const { lastUpdate, hostConnId } = context.room;
+            if (lastUpdate?.turnPlayerId !== context.playerId || lastUpdate.turnId !== payload.turnId) return;
+            send(hostConnId, MSG.PLAYER_LOOK, { playerId: context.playerId, turnId: payload.turnId, held: payload.held });
+        },
+        [MSG.PLAYER_FLAG]: (connId, payload, context, connection) => {
+            if (context?.role !== 'player' || !isValidId(payload.turnId) || typeof payload.isIn !== 'boolean') return badMessage(connId);
+            const { lastUpdate, hostConnId } = context.room;
+            if (lastUpdate?.turnPlayerId !== context.playerId || lastUpdate.turnId !== payload.turnId) return;
+            const at = now();
+            if (at - connection.lastFlagAt < CLUB_COOLDOWN_MS) return;
+            connection.lastFlagAt = at;
+            send(hostConnId, MSG.PLAYER_FLAG, { playerId: context.playerId, turnId: payload.turnId, isIn: payload.isIn });
         },
         [MSG.PLAYER_CLUB]: (connId, payload, context, connection) => {
             if (context?.role !== 'player' || !isValidId(payload.turnId) || !isValidId(payload.club)) return badMessage(connId);
@@ -370,6 +389,7 @@ export function createServer({
         if (player) send(connId, MSG.PLAYER_WELCOME, { playerId: player.id, token: player.token, code: room.code, name: player.name });
         else send(connId, MSG.SPECTATOR_WELCOME, { code: room.code, reason: result.reason ?? null });
         sendRoster(room);
+        if (player?.signature) sendToWatchers(room, MSG.PLAYER_SIGNATURE, signatureOf(player));
         sendState(connId, registry.lookup(connId));
     }
 
@@ -388,7 +408,7 @@ export function createServer({
     wss.on('connection', (socket) => {
         const connId = randomUUID();
         const connection = {
-            lastShotAt: 0, lastClubAt: -Infinity,
+            lastShotAt: 0, lastClubAt: -Infinity, lastFlagAt: -Infinity,
             lastStateRequestAt: -Infinity,
             failedJoins: 0,
             tokens: rateLimit.burst,

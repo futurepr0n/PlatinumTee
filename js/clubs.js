@@ -143,6 +143,14 @@ function getClubReach(clubName) {
     return samples ? samples[samples.length - 1] : 0;
 }
 
+/** Yards the club travels on flat ground at a power from 0 to 1 */
+function getClubTravel(clubName, power) {
+    const samples = CLUB_TRAVEL_YARDS[clubName];
+    if (!samples) return 0;
+    const at = Math.max(0, Math.min(1, power)) / TRAVEL_POWER_STEP, low = Math.min(samples.length - 2, Math.floor(at));
+    return samples[low] + (samples[low + 1] - samples[low]) * (at - low);
+}
+
 function toYards(distanceInUnits) {
     return Number.isFinite(distanceInUnits) ? Math.max(0, distanceInUnits / YARDS_TO_UNITS) : 0;
 }
@@ -160,5 +168,6 @@ export {
     recommendClub, 
     calculateRecommendedPower,
     getClubReach,
+    getClubTravel,
     getAllClubs
 };

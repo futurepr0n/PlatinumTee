@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { unpackSignature } from '../js/net/signature.js';
 import { INPUT_MODE_IDS, generateRoomCode, normalizeRoomCode, sanitizeName } from '../js/net/protocol.js';
 
 const DEFAULT_MODE = 'trackball';
@@ -43,7 +44,7 @@ export class RoomRegistry {
         return code ? this.rooms.get(code) ?? null : null;
     }
 
-    joinRoom(rawCode, connId, rawName) {
+    joinRoom(rawCode, connId, rawName, signature = null) {
         const room = this.findRoom(rawCode);
         if (!room) return { error: 'ROOM_NOT_FOUND' };
 
@@ -53,7 +54,7 @@ export class RoomRegistry {
 
         if (room.phase !== 'lobby') return this.spectate(room, connId, 'ROUND_STARTED');
         if (!this.freeSlot(room)) return this.spectate(room, connId, 'ROOM_FULL');
-        return { room, player: this.addPlayer(room, connId, name) };
+        return { room, player: this.addPlayer(room, connId, name, signature) };
     }
 
     joinSpectator(rawCode, connId) {
@@ -65,7 +66,7 @@ export class RoomRegistry {
         return result.error ? result : { room };
     }
 
-    promote(connId, rawName) {
+    promote(connId, rawName, signature = null) {
         const connection = this.connections.get(connId);
         if (connection?.role !== 'spectator') return { error: 'NOT_SPECTATOR' };
 
@@ -76,7 +77,7 @@ export class RoomRegistry {
         if (!this.freeSlot(room)) return { error: 'ROOM_FULL' };
 
         room.spectators.delete(connId);
-        return { room, player: this.addPlayer(room, connId, name) };
+        return { room, player: this.addPlayer(room, connId, name, signature) };
     }
 
     spectate(room, connId, reason) {
@@ -96,8 +97,9 @@ export class RoomRegistry {
         return true;
     }
 
-    addPlayer(room, connId, name) {
-        const player = { id: randomUUID(), token: randomUUID(), name, connId, connected: true, mode: DEFAULT_MODE, lastShotResult: null };
+    /** @param {string|null} signature - The name as the player drew it; anything malformed is dropped */
+    addPlayer(room, connId, name, signature) {
+        const player = { id: randomUUID(), token: randomUUID(), name, connId, connected: true, mode: DEFAULT_MODE, signature: unpackSignature(signature) ? signature : null, lastShotResult: null };
         room.players.set(player.id, player);
         this.connections.set(connId, { code: room.code, role: 'player', playerId: player.id });
         this.refreshCaptain(room);

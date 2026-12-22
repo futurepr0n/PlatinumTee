@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="trackball.css">
     <link rel="stylesheet" href="menu.css">
     <link rel="stylesheet" href="wind.css">
+    <link rel="stylesheet" href="spin.css">
     <link rel="stylesheet" href="tv.css">
 </head>
 <body class="menu-open">
@@ -40,13 +41,13 @@
             <h2 id="course-title">Choose a course</h2>
             <div id="tv-select"></div>
             <div id="course-list" role="radiogroup" aria-label="Courses"></div>
-            <div class="round-length" role="radiogroup" aria-label="Round length">
+            <div id="round-length" class="round-length" role="radiogroup" aria-label="Round length">
                 <button type="button" role="radio" data-holes="9">9 holes</button>
                 <button type="button" role="radio" data-holes="18">18 holes</button>
             </div>
             <fieldset id="conditions" class="conditions">
                 <legend>Weather and time of day</legend>
-                <div class="round-length" role="radiogroup" aria-label="Weather and time of day">
+                <div id="weather-mode" class="round-length" role="radiogroup" aria-label="Weather and time of day">
                     <button type="button" role="radio" data-weather="course">Classic</button>
                     <button type="button" role="radio" data-weather="live">Use current</button>
                     <button type="button" role="radio" data-weather="custom">Custom</button>
@@ -108,7 +109,10 @@
         <button id="swing-btn">SWING</button>
         <button id="power-btn">SET POWER</button>
         <button id="accuracy-btn">SET ACCURACY</button>
+        <div id="spin-control" class="spin-control" hidden></div>
     </div>
+    <button id="fly-control" type="button" hidden>Hold to fly</button>
+    <button id="flag-control" type="button" hidden>Flag: out</button>
     <div id="status">Direction: 0°</div>
     <div id="wind-info"></div>
     <div id="hole-info">Hole #1 - Par 3 - 0 yards</div>

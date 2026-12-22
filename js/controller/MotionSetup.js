@@ -88,9 +88,19 @@ export class MotionSetup {
     guide() {
         const scheme = this.scheme();
         if (!this.isReady || !scheme || this.guided.has(scheme) || !this.canCalibrate()) return;
+        this.begin(this.kindNow());
+    }
+
+    /**
+     * Calibrates one kind of swing after another without going back to a list
+     * @param {string|null} first - Goes first; also done again if it was calibrated before
+     * @param {Object} [options] - {again: true} redoes every kind; {asked: true} when the player picked `first`
+     */
+    begin(first, { again = false, asked = false } = {}) {
+        const scheme = this.scheme();
+        if (!scheme) return;
         this.guided.add(scheme);
-        const now = this.kindNow();
-        this.queue = ORDER.filter(kind => this.isMissing(scheme, kind)).sort((a, b) => (b === now) - (a === now));
+        this.queue = ORDER.filter(kind => again || (asked && kind === first) || this.isMissing(scheme, kind)).sort((a, b) => (b === first) - (a === first));
         this.total = this.queue.length;
         this.next(scheme);
     }

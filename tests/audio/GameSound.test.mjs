@@ -43,7 +43,8 @@ test('shots, landings, water, trees and the cup are heard, and rolling is not', 
     assert.ok(heard('ballSplashed') > 0);
     assert.ok(heard('treeHit', { part: 'trunk' }) > 0);
     const par = heard('holeComplete', { relativeToPar: 0 }), bogey = heard('holeComplete', { relativeToPar: 1 });
-    assert.ok(par > bogey && bogey > 0);
+    const birdie = heard('holeComplete', { relativeToPar: -1 });
+    assert.ok(birdie > par && par === bogey && bogey > 7, 'everyone gets a clap');
     assert.equal(heard('holeComplete', { relativeToPar: 5, pickedUp: true }), 0);
 });
 

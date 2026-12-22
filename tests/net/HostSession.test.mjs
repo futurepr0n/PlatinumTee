@@ -449,3 +449,47 @@ test('only the shooter can switch club, and the update carries its swing kind on
     choose({ playerId: 'a', turnId, club: 'putter' });
     assert.equal(sent.at(-1).payload.mode, 'putting');
 });
+
+test('updates carry the scorecard: the round, the pars so far and each finished hole', async () => {
+    const { session, game, roster, shot, lastUpdate, finishShot } = setup();
+    game.getRound = () => ({ first: 1, count: 9 });
+    roster([A]);
+    assert.deepEqual(lastUpdate().round, { first: 1, count: 9, pars: [4] });
+    session.startRound();
+    shot('a', { power: 0.8 });
+    await finishShot('holeComplete', { x: 0, z: -100, strokes: 3, holed: true });
+    assert.deepEqual([lastUpdate().round.pars, lastUpdate().standings[0].scores], [[4], [3]]);
+    session.nextHole();
+    assert.deepEqual([lastUpdate().hole, lastUpdate().round.pars, lastUpdate().standings[0].scores], [2, [4, 3], [3]]);
+});
+
+test('only the shooter may fly on the host screen, and the next turn ends it', () => {
+    const { session, bus, roster, lastUpdate } = setup();
+    const asked = [];
+    bus.on('lookRequested', ({ held }) => asked.push(held));
+    roster([A, B]);
+    session.startRound();
+    asked.length = 0;
+    const look = (playerId, turnId, held) => session.handleMessage(encode(MSG.PLAYER_LOOK, { playerId, turnId, held }));
+    look('b', lastUpdate().turnId, true);
+    look('a', 'old', true);
+    assert.deepEqual(asked, []);
+    look('a', lastUpdate().turnId, true);
+    roster([{ ...A, connected: false }, B]);
+    assert.deepEqual(asked, [true, false]);
+});
+
+test('the shooter chooses the flag, and every screen is told', () => {
+    const { session, game, roster, lastUpdate } = setup();
+    let isIn = false;
+    game.getFlag = () => ({ isIn, canChoose: true });
+    game.setFlagIn = (next) => { isIn = next; return true; };
+    roster([A, B]);
+    session.startRound();
+    assert.deepEqual(lastUpdate().flag, { isIn: false, canChoose: true });
+    const ask = playerId => session.handleMessage(encode(MSG.PLAYER_FLAG, { playerId, turnId: lastUpdate().turnId, isIn: true }));
+    ask('b');
+    assert.equal(lastUpdate().flag.isIn, false);
+    ask('a');
+    assert.equal(lastUpdate().flag.isIn, true);
+});

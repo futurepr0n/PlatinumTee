@@ -71,3 +71,17 @@ test('the putter ignores spin', () => {
     const putt = playOut('putter', 0.5, { side: 1, back: 1 });
     assert.equal(putt.rest.x, 0);
 });
+
+test('bite shortens the run and roll lengthens it, with the same carry', () => {
+    for (const club of ['driver', 'iron7', 'pitchingWedge']) {
+        const [roll, normal, bite] = [-1, 0, 1].map(bite => playOut(club, 0.8, { side: 0, back: 0.4, bite }));
+        assert.equal(roll.landing.z, bite.landing.z, club);
+        const run = shot => shot.landing.z - shot.rest.z;
+        assert.ok(run(roll) > run(normal) * 1.15 && run(bite) < run(normal) * 0.75, `${club}: ${run(roll)} ${run(normal)} ${run(bite)}`);
+    }
+});
+
+test('roll and bite nudge a putt a little either way', () => {
+    const [roll, normal, bite] = [-1, 0, 1].map(bite => -playOut('putter', 0.5, { bite }).rest.z);
+    assert.ok(roll > normal && normal > bite && roll < normal * 1.2 && bite > normal * 0.8, `${roll} ${normal} ${bite}`);
+});

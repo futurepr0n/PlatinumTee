@@ -20,6 +20,7 @@ function normalizeShotIntent(intent = {}) {
         accuracy: clamp01(intent.accuracy ?? 0.5),
         curve: clamp(intent.curve ?? 0, -1, 1),
         spin: clamp(intent.spin ?? 0, -1, 1),
+        bite: clamp(intent.bite ?? 0, -1, 1), // The player's choice: -1 rolls on, 1 bites
         launchModifier: clamp(intent.launchModifier ?? 1, 0.5, 2),
         source: normalizeSource(intent.source)
     };

@@ -1,14 +1,17 @@
 // TrackballPad.js - The trackball dial shared by the game screen and the phone controller
 import { interpretTrackballGesture, readSwingZones } from '../shotControls/TrackballGesture.js';
+import { getClubTravel } from '../clubs.js';
 import { BACK_ZONES, FORWARD_ZONES, PATH_NAMES, SWING_PATHS } from '../shotControls/swingPaths.js';
 
 const HINT = 'Pull back to A–C, then swing through 1–3';
+const PUTT_HINT = 'Pull back, then stroke through. Longer goes farther';
+const DESIGN_SIZE = 280; // Putts on a larger dial are measured as if on one this wide, so size adds control
 const CENTRE = 150;
 const BALL_SIZE = 104; // In dial units, out of 300
 const DIMPLES = 130;
 const SPIN_DAMPING = 0.93;
 const REST_SPIN = 0.002;
-const PAUSE_ENDS_SWING_MS = 180;
+const PAUSE_ENDS_SWING_MS = 180, PAUSE_ENDS_PUTT_MS = 400; // Putts are slower
 const OUTSIDE_MARGIN = 32;
 
 const radians = degrees => degrees * Math.PI / 180;
@@ -91,6 +94,7 @@ export class TrackballPad {
     constructor(root, { onShot, onClub = () => {}, canStart = () => true, autoFinish = false }) {
         Object.assign(this, { root, onShot, canStart, autoFinish });
         this.points = [];
+        this.isPutt = false;
         this.pointerId = null;
         this.finishTimer = null;
         this.frame = null;
@@ -116,11 +120,20 @@ export class TrackballPad {
         this.drawBall();
     }
 
+    /** The putter turns the dial into a putting pad: length of stroke is all that counts */
+    setPutting(isPutt) {
+        if (isPutt === this.isPutt) return;
+        this.isPutt = isPutt;
+        this.root.classList.toggle('putting', isPutt);
+        this.cancel();
+    }
+
     begin(event) {
         if (this.pointerId !== null || !this.canStart()) return;
         event.preventDefault();
         this.pointerId = event.pointerId;
         this.root.setPointerCapture(event.pointerId);
+        this.scale = this.isPutt ? Math.min(1, DESIGN_SIZE / (this.dial.clientWidth || DESIGN_SIZE)) : 1;
         this.points = [this.pointOf(event)];
         this.show({ back: null, forward: null });
         this.showPower(0);
@@ -132,16 +145,16 @@ export class TrackballPad {
         const next = this.pointOf(event);
         const last = this.points[this.points.length - 1];
         this.points.push(next);
-        this.roll(next.x - last.x, next.y - last.y);
+        this.roll((next.x - last.x) / this.scale, (next.y - last.y) / this.scale);
 
-        const result = interpretTrackballGesture(this.points);
+        const result = interpretTrackballGesture(this.points, { isPutt: this.isPutt });
         this.show(readSwingZones(this.points), result);
         clearTimeout(this.finishTimer);
         if (!this.autoFinish || !result.valid) return;
-        if (this.isOutside(next)) {
+        if (this.isOutside(event)) {
             this.finish();
         } else {
-            this.finishTimer = setTimeout(() => this.finish(), PAUSE_ENDS_SWING_MS);
+            this.finishTimer = setTimeout(() => this.finish(), this.isPutt ? PAUSE_ENDS_PUTT_MS : PAUSE_ENDS_SWING_MS);
         }
     }
 
@@ -154,7 +167,7 @@ export class TrackballPad {
     /** The path stays lit after a shot, until the next swing or cancel() */
     finish() {
         const { points } = this;
-        const result = interpretTrackballGesture(points);
+        const result = interpretTrackballGesture(points, { isPutt: this.isPutt });
         this.endGesture();
         if (result.valid) {
             this.show(readSwingZones(points), result);
@@ -177,10 +190,10 @@ export class TrackballPad {
     }
 
     pointOf(event) {
-        return { x: event.clientX, y: event.clientY, t: event.timeStamp };
+        return { x: event.clientX * this.scale, y: event.clientY * this.scale, t: event.timeStamp };
     }
 
-    isOutside({ x, y }) {
+    isOutside({ clientX: x, clientY: y }) {
         const rect = this.dial.getBoundingClientRect();
         return x < rect.left - OUTSIDE_MARGIN || x > rect.right + OUTSIDE_MARGIN
             || y < rect.top - OUTSIDE_MARGIN || y > rect.bottom + OUTSIDE_MARGIN;
@@ -188,6 +201,12 @@ export class TrackballPad {
 
     show({ back, forward }, result = null) {
         this.root.querySelectorAll('.tb-zone').forEach(zone => zone.classList.toggle('lit', zone.dataset.zone === back || zone.dataset.zone === forward));
+        if (this.isPutt) {
+            const power = result?.valid ? result.intent.power : 0;
+            this.showPower(power);
+            this.readout.textContent = power ? `Putt about ${Math.max(1, Math.round(getClubTravel('putter', power)))} yds · Power ${Math.round(power * 100)}%` : PUTT_HINT;
+            return;
+        }
         const path = back && forward ? back + forward : null;
         this.root.querySelectorAll('[data-path]').forEach((tile) => {
             tile.classList.toggle('lit', tile.dataset.path === path);

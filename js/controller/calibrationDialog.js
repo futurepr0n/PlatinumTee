@@ -6,6 +6,8 @@
 
 import { createRoutine, KIND_LABELS, SCHEME_LABELS } from './calibration.js';
 
+const NEXT_AFTER_MS = 2500;
+const MAX_SHOWN_TURN_DEG = 60;
 const SENSOR_STALL_MS = 800;
 const NOUNS = { putt: 'putts', iron: 'iron swings', driver: 'drives' };
 
@@ -22,7 +24,7 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
     const demo = byId('cal-demo');
     const skip = byId('cal-skip');
     const reset = byId('cal-reset');
-    let audio = null, routine = null, target = null, source = null, token = null, timer = null, firstStep = 0, place = {};
+    let audio = null, routine = null, target = null, source = null, token = null, timer = null, firstStep = 0, place = {}, isFinished = false, nextTimer = null;
 
     function cue(hz) {
         if (!audio || audio.state !== 'running') return;
@@ -62,7 +64,7 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
             shared: ctx ? store.shared(ctx) : null,
             previous: ctx ? store.read(ctx) : null
         });
-        firstStep = routine.progress().done;
+        firstStep = 0;
     }
 
     function illustrate() {
@@ -72,13 +74,20 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
         demo.dataset.step = d.step;
         demo.dataset.side = d.side;
         demo.dataset.phase = d.phase;
+        demo.dataset.turn = d.turn ?? '';
         demo.style.setProperty('--reach', d.reach);
+        showTurn(0);
+    }
+
+    /** The drawn phone and club follow the real phone while a twist is measured */
+    function showTurn(degrees) {
+        const shown = Math.max(-MAX_SHOWN_TURN_DEG, Math.min(MAX_SHOWN_TURN_DEG, degrees));
+        demo.style.setProperty('--turn', `${shown.toFixed(1)}deg`);
     }
 
     function intro() {
         if (target.scheme === 'arcade') return `Follow the phone for three ${NOUNS[target.kind]}: easy, medium and comfortable. Never swing at full force.`;
-        if (firstStep) return `Your twist is shared from another club. ${routine.steps().length - firstStep} ${NOUNS[target.kind]} to go.`;
-        return `Two backswings, two gentle twists, then nine ${NOUNS[target.kind]}. Follow the moving phone.`;
+        return `Two backswings, open and close the face, then nine ${NOUNS[target.kind]}. Follow the moving phone.`;
     }
 
     function ready(message = '') {
@@ -130,6 +139,7 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
     function save(profile) {
         clearInterval(timer);
         timer = null;
+        isFinished = true;
         const where = store.save(ctxFor(source), profile);
         demo.hidden = true;
         meter.value = meter.max;
@@ -142,6 +152,7 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
         action.disabled = false;
         action.textContent = place.next ? `Next: ${KIND_LABELS[place.next]}` : 'Done';
         skip.hidden = true;
+        if (place.next) nextTimer = setTimeout(close, NEXT_AFTER_MS); // Closing a finished one opens the next
         onSaved(target);
     }
 
@@ -153,20 +164,25 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
             cue(880);
             illustrate();
             reading.textContent = event.message;
-            live.textContent = routine.step().type === 'twist' ? 'Twist gently and pause.' : 'Follow the gold arrow.';
+            live.textContent = routine.step().type === 'twist' ? 'The drawing follows your phone.' : 'Follow the gold arrow.';
         } else if (event.type === 'hit') {
             cue(440);
             running(event.message, true);
+        } else if (event.type === 'again') {
+            cue(220);
+            running(event.message);
         } else if (event.type === 'done') {
             cue(440);
             save(event.profile);
         } else if (event.type === 'skipped') {
+            firstStep = routine.progress().done;
             ready(event.message);
             action.textContent = 'Start swings';
         } else if (event.type === 'fail') ready(event.message);
     }
 
     function close() {
+        clearTimeout(nextTimer);
         routine?.close();
         clearInterval(timer);
         timer = null;
@@ -190,7 +206,7 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
             }
             return ready('No motion readings. Tap Enable motion, then retry.');
         }
-        running(routine.begin(clock()).message);
+        running(routine.begin(clock(), source).message);
     });
 
     skip.addEventListener('click', () => handle(routine.skip()));
@@ -205,9 +221,14 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
         ready('Saved profile cleared.');
         onSaved(target);
     });
-    byId('cal-close').addEventListener('click', close);
-    dialog.addEventListener('cancel', close);
-    dialog.addEventListener('close', () => onClosed(routine?.phase() === 'done'));
+    // Later ends the whole run, even on the page that says a swing is saved
+    const stop = () => {
+        isFinished = false;
+        close();
+    };
+    byId('cal-close').addEventListener('click', stop);
+    dialog.addEventListener('cancel', stop);
+    dialog.addEventListener('close', () => onClosed(isFinished)); // The routine itself is already closed by now
 
     return {
         close,
@@ -215,10 +236,13 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
         feed(key, sample) {
             if (!routine || key !== source || keyFor(source) !== token) return;
             handle(routine.feed(sample, clock()));
+            const turn = routine.turn();
+            if (turn !== null) showTurn(turn);
         },
         /** @param {Object} [where] - {position, next} when it is one of several in a row */
         open({ scheme, kind }, where = {}) {
             close();
+            isFinished = false;
             place = where;
             byId('cal-close').textContent = where.position ? 'Later' : 'Close';
             target = { scheme, kind };

@@ -1,5 +1,6 @@
 // js/gameManager.js - Manages the overall game flow and coordination
 
+import { Flyover } from './flyover.js';
 import { prefersLowDetail } from './sceneSetup.js';
 import * as GameState from './gameState.js';
 import * as Physics from './physics.js';
@@ -73,6 +74,7 @@ export class GameManager {
         Camera.setGround(Course.getTerrainHeightAt);
         Course.initCourse(this.scene, { low: prefersLowDetail(), look: this.look });
         this.effects = new BallEffects(this.scene, { heightAt: Course.getTerrainHeightAt, waterLevelAt: Course.getWaterLevelAt });
+        this.flyover = new Flyover({ scene: this.scene, camera: this.camera, heightAt: Course.getTerrainHeightAt, surfaceAt: Course.getSurfaceAt });
         UI.initUI();
         
         this.sound = new GameSound({ bus: eventBus, storage: safeStorage() });
@@ -118,6 +120,12 @@ export class GameManager {
 
         eventBus.on('treeHit', ({ part }) => {
             UI.showTemporaryMessage(part === 'trunk' ? 'Off the trunk!' : 'Through the leaves!');
+        });
+
+        eventBus.on('flagChanged', ({ isIn }) => Course.setFlag(isIn));
+        eventBus.on('flagHit', ({ speed }) => {
+            Course.hitFlag(speed);
+            UI.showTemporaryMessage('Off the flagstick!');
         });
 
         eventBus.on('outOfBounds', (data) => {
@@ -198,6 +206,16 @@ export class GameManager {
                 this.generateNewHole();
             }
         });
+
+        eventBus.on('lookRequested', ({ held }) => {
+            if (!held || GameState.getGameState() !== GameState.GameState.AIMING) return this.flyover.stop();
+            this.flyover.start({ from: { ...this.ball.position }, pin: GameState.getHolePosition(), isPutt: GameState.getCurrentClub() === 'putter' });
+        });
+        eventBus.on('gameStateChanged', ({ newState }) => newState !== GameState.GameState.AIMING && this.flyover.cut());
+
+        eventBus.on('flagRequested', ({ isIn }) => acceptsLocalInput() && GameState.setFlagIn(isIn));
+
+        eventBus.on('biteChanged', ({ bite }) => GameState.setBite(bite));
 
         eventBus.on('adjustDirectionRequested', (amount) => {
             if (!acceptsLocalInput()) return;
@@ -324,7 +342,7 @@ export class GameManager {
         UI.gameInfo.windDial?.face(this.camera);
         this.resolution?.tick(performance.now());
         this.lookSwitch?.tick(performance.now());
-        (this.look ?? this.renderer).render(this.scene, this.camera);
+        this.flyover.render(performance.now(), () => (this.look ?? this.renderer).render(this.scene, this.camera));
     }
 
     onWindowResize() {

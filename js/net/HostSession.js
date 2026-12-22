@@ -50,6 +50,7 @@ export class HostSession {
             ...(clearTimer ? { clearTimer } : {})
         });
 
+        this.bus = bus;
         bus.on('holeDataUpdated', ({ holeData }) => { this.holeInfo = holeData; });
         this.wind = null;
         bus.on('windDataUpdated', ({ windData }) => { this.wind = windData; });
@@ -83,6 +84,11 @@ export class HostSession {
             this.handleAim(payload);
             return;
         }
+        if (message.type === MSG.PLAYER_LOOK) {
+            this.handleLook(payload);
+            return;
+        }
+        if (message.type === MSG.PLAYER_FLAG) this.handleFlag(payload);
         if (message.type === MSG.PLAYER_CLUB) this.handleClub(payload);
         if (message.type === MSG.PLAYER_SHOT) this.handleShot(message.payload.playerId, message.payload);
         this.onChange(this.view());
@@ -131,6 +137,7 @@ export class HostSession {
     }
 
     beginTurn() {
+        this.bus.emit('lookRequested', { held: false });
         const player = this.turns.advance();
         if (!player) {
             if (this.turns.isHoleComplete()) this.finishHole();
@@ -144,6 +151,18 @@ export class HostSession {
         this.sendCamera(this.game.getCurrentClub() === 'putter' ? 'putting' : 'tee', player.id);
     }
 
+    /** The shooter holds or lets go of the fly button */
+    handleLook({ playerId, turnId, held }) {
+        if (this.phase !== 'aiming' || playerId !== this.turns.currentId || turnId !== this.turnId) return;
+        this.bus.emit('lookRequested', { held: held === true });
+    }
+
+    /** The shooter, on the green, wants the flag in or out */
+    handleFlag({ playerId, turnId, isIn }) {
+        if (this.phase !== 'aiming' || playerId !== this.turns.currentId || turnId !== this.turnId) return;
+        if (this.game.setFlagIn(isIn === true)) this.broadcast();
+    }
+
     /**
      * The shooter picked another club; the update tells every screen the club and its swing kind
      */
@@ -151,6 +170,7 @@ export class HostSession {
         if (this.phase !== 'aiming' || playerId !== this.turns.currentId || turnId !== this.turnId) return;
         if (!Object.hasOwn(getAllClubs(), club) || club === this.game.getCurrentClub()) return;
 
+        this.bus.emit('lookRequested', { held: false });
         this.game.setCurrentClub(club);
         this.broadcast();
         this.sendCamera(club === 'putter' ? 'putting' : 'tee', playerId);
@@ -331,9 +351,21 @@ export class HostSession {
             club,
             swingKind: clubKind(club),
             yardsRemaining: this.yardsRemaining(current),
+            flag: this.game.getFlag?.() ?? null,
+            round: this.round(),
             standings: this.turns.standings()
         }));
         this.onChange(this.view());
+    }
+
+    /** The holes on the scorecard; generated holes have no printed pars, so those known so far go along */
+    round() {
+        const { first, count } = this.game.getRound?.() ?? {};
+        if (!count) return null;
+        const pars = this.turns.played.map(({ par }) => par);
+        const at = (this.holeInfo?.currentHole ?? 0) - first;
+        if (at === pars.length) pars.push(this.holeInfo.par);
+        return { first, count, pars };
     }
 
     view() {

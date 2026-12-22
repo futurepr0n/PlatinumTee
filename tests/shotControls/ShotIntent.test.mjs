@@ -22,6 +22,7 @@ test('normalizeShotIntent clamps numeric fields and preserves source', () => {
         accuracy: 0,
         curve: 1,
         spin: -1,
+        bite: 0,
         launchModifier: 2,
         source: 'trackball'
     });
@@ -40,6 +41,7 @@ test('createClassicShotIntent uses classic meter defaults', () => {
         accuracy: 0.52,
         curve: 0,
         spin: 0,
+        bite: 0,
         launchModifier: 1,
         source: 'classic-meter'
     });
