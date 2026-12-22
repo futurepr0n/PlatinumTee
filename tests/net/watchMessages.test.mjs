@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MSG, MAX_MESSAGE_BYTES, encode } from '../../js/net/protocol.js';
 
 import { validateUpdate } from '../../js/net/watchMessages.js';
 
@@ -55,4 +56,20 @@ test('validateUpdate refuses unknown phases, wrong types and oversized standings
     const long = validateUpdate({ phase: 'aiming', club: 'c'.repeat(50), standings: [{ ...standing, name: 'n'.repeat(50) }] });
     assert.equal(long.club.length, 32);
     assert.equal(long.standings[0].name.length, 32);
+});
+
+test('validateUpdate passes on the scorecard and refuses a broken one', () => {
+    const standing = { id: 'p1', name: 'Ann', connected: true, scores: [4, null, 6] };
+    const update = validateUpdate({ phase: 'aiming', round: { first: 1, count: 18, pars: [4, 3], extra: 1 }, standings: [standing] });
+    assert.deepEqual([update.round, update.standings[0].scores], [{ first: 1, count: 18, pars: [4, 3] }, [4, null, 6]]);
+    for (const round of [{ first: 0, count: 9 }, { first: 1, count: 19 }, { first: 1, count: 9, pars: ['4'] }, 'x']) {
+        assert.equal(validateUpdate({ phase: 'aiming', round }), null, JSON.stringify(round));
+    }
+    for (const scores of ['4', [4.5], [-1], Array(19).fill(4)]) assert.equal(validateUpdate({ phase: 'aiming', standings: [{ ...standing, scores }] }), null);
+});
+
+test('a full card for a full room fits in one message', () => {
+    const standings = Array.from({ length: 4 }, (_, i) => ({ id: 'x'.repeat(36), name: '\u{1F3CC}'.repeat(8), connected: true, mode: 'motion-arcade', strokes: 10, total: 180, toPar: 108, scores: Array(18).fill(10) }));
+    const update = { phase: 'round-complete', hole: 18, par: 4, turnId: 'x'.repeat(36), turnPlayerId: 'x'.repeat(36), turnPlayerName: '\u{1F3CC}'.repeat(8), club: 'pitchingWedge', swingKind: 'iron', yardsRemaining: 500, round: { first: 1, count: 18, pars: Array(18).fill(4) }, standings };
+    assert.ok(encode(MSG.GAME_UPDATE, update).length < MAX_MESSAGE_BYTES / 1.5);
 });

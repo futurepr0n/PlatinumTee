@@ -785,6 +785,10 @@ function setRound({ firstHole = 1, totalHoles = 9 } = {}) {
     state.currentHole = firstHole;
 }
 
+function getRound() {
+    return { first: state.firstHole, count: state.totalHoles };
+}
+
 function lastHole() {
     return state.firstHole + state.totalHoles - 1;
 }
@@ -831,6 +835,7 @@ export {
     getControlMode,
     getShotInfo,
     getTotalHoles,
+    getRound,
     getBallSnapshot,
     loadBallSnapshot
 };

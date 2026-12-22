@@ -14,7 +14,7 @@ import { WeatherDesk } from './weather.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Only what the four pages load: their HTML and CSS, the root ui.js module, js/, courses/ and three's build folder
-const STATIC_FILES = new Set(['index.html', 'controller.html', 'watch.html', 'motion-test.html', 'style.css', 'menu.css', 'controller.css', 'trackball.css', 'watch.css', 'wind.css', 'tv.css', 'spin.css', 'ui.js']);
+const STATIC_FILES = new Set(['index.html', 'controller.html', 'watch.html', 'motion-test.html', 'style.css', 'menu.css', 'controller.css', 'trackball.css', 'watch.css', 'wind.css', 'tv.css', 'spin.css', 'scorecard.css', 'ui.js']);
 const STATIC_FOLDERS = [['js'], ['courses'], ['node_modules', 'three', 'build']];
 const SHOT_COOLDOWN_MS = 500;
 const CLUB_COOLDOWN_MS = 50;

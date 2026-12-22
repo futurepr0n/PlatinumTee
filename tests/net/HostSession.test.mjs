@@ -449,3 +449,16 @@ test('only the shooter can switch club, and the update carries its swing kind on
     choose({ playerId: 'a', turnId, club: 'putter' });
     assert.equal(sent.at(-1).payload.mode, 'putting');
 });
+
+test('updates carry the scorecard: the round, the pars so far and each finished hole', async () => {
+    const { session, game, roster, shot, lastUpdate, finishShot } = setup();
+    game.getRound = () => ({ first: 1, count: 9 });
+    roster([A]);
+    assert.deepEqual(lastUpdate().round, { first: 1, count: 9, pars: [4] });
+    session.startRound();
+    shot('a', { power: 0.8 });
+    await finishShot('holeComplete', { x: 0, z: -100, strokes: 3, holed: true });
+    assert.deepEqual([lastUpdate().round.pars, lastUpdate().standings[0].scores], [[4], [3]]);
+    session.nextHole();
+    assert.deepEqual([lastUpdate().hole, lastUpdate().round.pars, lastUpdate().standings[0].scores], [2, [4, 3], [3]]);
+});

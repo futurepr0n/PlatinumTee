@@ -1,6 +1,5 @@
 import { ControllerClient } from './ControllerClient.js';
 import { TrackballPad } from '../ui/TrackballPad.js';
-import { INPUT_MODE_LABELS } from '../net/protocol.js';
 import { ClassicMeter } from './ClassicMeter.js';
 import { ClassicMeterView } from './ClassicMeterView.js';
 import { InputModePicker } from './inputModes.js';
@@ -9,6 +8,7 @@ import { createMotionUi } from './motionUi.js';
 import { ClubPicker } from './ClubPicker.js';
 import { AimPicker } from './AimPicker.js';
 import { SpinPicker } from './SpinPicker.js';
+import { Scorecard } from './Scorecard.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const ERROR_TEXT = {
@@ -62,7 +62,6 @@ const els = {
     pad: document.getElementById('swipe-pad'),
     picker: document.getElementById('input-picker'),
     classic: document.getElementById('classic-meter'),
-    standings: document.getElementById('standings'),
     connection: document.getElementById('connection-status'),
     reload: document.getElementById('reload-button')
 };
@@ -86,6 +85,7 @@ function safeStorage() {
     }
 }
 
+const card = new Scorecard(document.getElementById('standings'));
 let typedToJoin = false;
 const storage = safeStorage();
 const classicMeter = new ClassicMeter({ onShot: intent => client.sendShot(spinPicker.apply(aimPicker.apply(intent)), 'classic') });
@@ -196,11 +196,7 @@ function render(state) {
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());
     document.body.classList.toggle('trackball-play', swipeActive() && !els.play.hidden);
-    els.standings.replaceChildren(...standingLines(state).map((line) => {
-        const item = document.createElement('li');
-        item.textContent = line;
-        return item;
-    }));
+    if (joined) card.render(state, watchView.model.hole?.course ?? null);
 }
 
 function renderAim() {
@@ -225,18 +221,6 @@ function renderPicker() {
     }));
 }
 
-function standingLines(state) {
-    const modeLabel = player => INPUT_MODE_LABELS[player.mode] ? ` · ${INPUT_MODE_LABELS[player.mode]}` : '';
-    if (state.update?.standings?.length) {
-        return state.update.standings.map(player => (
-            `${player.name}${modeLabel(player)}: ${player.total} (${player.toPar >= 0 ? '+' : ''}${player.toPar})`
-        ));
-    }
-    return (state.room?.players ?? []).map(player => (
-        `${player.name}${player.captain ? ' (captain)' : ''}${modeLabel(player)}${player.connected ? '' : ' (reconnecting)'}`
-    ));
-}
-
 function connect() {
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
     const socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
@@ -244,8 +228,8 @@ function connect() {
 
     socket.addEventListener('open', () => client.handleOpen());
     socket.addEventListener('message', (event) => {
+        watchView.handleRaw(event.data); // First, so the card knows the hole's course
         client.handleMessage(event.data);
-        watchView.handleRaw(event.data);
     });
     socket.addEventListener('close', () => {
         client.handleDisconnect();

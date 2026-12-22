@@ -331,9 +331,20 @@ export class HostSession {
             club,
             swingKind: clubKind(club),
             yardsRemaining: this.yardsRemaining(current),
+            round: this.round(),
             standings: this.turns.standings()
         }));
         this.onChange(this.view());
+    }
+
+    /** The holes on the scorecard; generated holes have no printed pars, so those known so far go along */
+    round() {
+        const { first, count } = this.game.getRound?.() ?? {};
+        if (!count) return null;
+        const pars = this.turns.played.map(({ par }) => par);
+        const at = (this.holeInfo?.currentHole ?? 0) - first;
+        if (at === pars.length) pars.push(this.holeInfo.par);
+        return { first, count, pars };
     }
 
     view() {

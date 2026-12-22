@@ -4,6 +4,7 @@ export class TurnManager {
     constructor({ maxStrokes = MAX_STROKES_PER_HOLE } = {}) {
         this.maxStrokes = maxStrokes;
         this.players = [];
+        this.played = []; // { hole, par } of every finished hole, in order
         this.hole = null;
         this.tee = null;
         this.currentId = null;
@@ -95,6 +96,7 @@ export class TurnManager {
     }
 
     finishHole() {
+        this.played.push({ hole: this.hole.hole, par: this.hole.par });
         for (const player of this.players) {
             player.scores.push({
                 hole: this.hole.hole,
@@ -111,6 +113,7 @@ export class TurnManager {
             connected: player.connected,
             mode: player.mode,
             strokes: player.strokes,
+            scores: this.played.map(({ hole }) => player.scores.find(score => score.hole === hole)?.strokes ?? null),
             total: player.scores.reduce((sum, score) => sum + score.strokes, 0),
             toPar: player.scores.reduce((sum, score) => sum + score.strokes - score.par, 0)
         }));

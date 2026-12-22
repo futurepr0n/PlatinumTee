@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="watch.css">
     <link rel="stylesheet" href="wind.css">
     <link rel="stylesheet" href="spin.css">
+    <link rel="stylesheet" href="scorecard.css">
     <script type="importmap">
         {
             "imports": {
@@ -95,7 +96,7 @@
                     <div class="chip-row"><button id="calibration-all" type="button">Calibrate all</button><button id="calibration-back" type="button">Close</button></div>
                 </section>
             </section>
-            <ol id="standings"></ol>
+            <section id="standings" aria-label="Scorecard" hidden></section>
         </section>
         <p id="connection-status"></p>
         <button id="reload-button" type="button" hidden>RELOAD</button>

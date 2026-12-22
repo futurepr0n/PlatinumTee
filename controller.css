@@ -539,5 +539,5 @@ input {
 .chip-row[hidden] { display: none; }
 body { cursor: pointer; } /* Without it, iOS Safari ignores taps on blank areas, which turn motion back on */
 /* Room for the swing and the roll-or-bite ball without scrolling */
-body:not(.trackball-play):has(#play:not([hidden])) #watch-root { height: 23vh; min-height: 130px; }
+body:not(.trackball-play):has(#play:not([hidden])) #watch-root { height: 20vh; min-height: 120px; }
 body:has(#play:not([hidden])) #classic-button { margin-top: 12px; padding: 18px; }
