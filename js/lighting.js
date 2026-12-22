@@ -1,10 +1,10 @@
-const LIGHT_OFFSET = Object.freeze({ x: 10, y: 20, z: 10 });
+const LIGHT_OFFSET = Object.freeze({ x: 52, y: 62, z: 58 });
 
 function followShadowLight(light, position) {
     if (!light) return;
 
-    light.position.set(position.x + LIGHT_OFFSET.x, LIGHT_OFFSET.y, position.z + LIGHT_OFFSET.z);
-    light.target.position.set(position.x, 0, position.z);
+    light.position.set(position.x + LIGHT_OFFSET.x, position.y + LIGHT_OFFSET.y, position.z + LIGHT_OFFSET.z);
+    light.target.position.set(position.x, position.y, position.z);
     light.target.updateMatrixWorld();
 }
 

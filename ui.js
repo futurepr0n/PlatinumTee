@@ -59,7 +59,7 @@ function initUI() {
     controlModeSwitcher = new ControlModeSwitcher('control-mode-switcher');
 
     temporaryMessage = new TemporaryMessage(); // No init() needed for this component
-    trackballControl = new TrackballControl('trackball-control', 'trackball-canvas', 'trackball-power-preview');
+    trackballControl = new TrackballControl('trackball-control');
 }
 
 

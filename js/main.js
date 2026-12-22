@@ -1,12 +1,13 @@
-// main.js - Main entry point for the golf game
+// main.js - Entry point: the start menu, or straight into a round from a direct link
 
-// main.js - Main entry point for the golf game
-
-// Import necessary modules
-import * as THREE from 'three'; // Import Three.js explicitly
+import * as THREE from 'three';
 import { GameManager } from './gameManager.js';
-import { SKY_COLOR, addLights, createBallMesh, createAimArrow } from './sceneSetup.js';
-import { landingMode, showLanding } from './ui/landing.js';
+import * as GameState from './gameState.js';
+import { prefersLowDetail, createCamera, setupRenderer, addLights, createBallMesh, createAimArrow } from './sceneSetup.js';
+import { addSky } from './sky.js';
+import { AdaptiveResolution } from './adaptiveResolution.js';
+import { findCourse, loadHole } from './courses/courseStore.js';
+import { landingMode, roundFrom } from './ui/landing.js';
 
 // Game objects for Three.js setup
 let scene, camera, renderer;
@@ -14,53 +15,70 @@ let ball, directionArrow;
 let shadowLight;
 
 /**
- * Initialize the game
+ * Loads the chosen course, then starts the game; without a course the holes are generated
  */
-function init() {
-    // Create Three.js scene
-    setupScene();
-    
-    // Create game objects
+async function init() {
+    const loading = document.getElementById('loading');
+    loading.hidden = false;
+    let realHoles = null;
+    try {
+        realHoles = await loadRound();
+    } catch (error) {
+        console.error('Could not load the course', error);
+        loading.textContent = 'That course could not be loaded. Reload to try again.';
+        return;
+    }
+
+    try {
+        setupScene();
+    } catch (error) {
+        console.error('Could not start 3D graphics', error);
+        loading.textContent = 'This browser could not start 3D graphics. Try another browser or device.';
+        return;
+    }
     createGameObjects();
-    
-    // Initialize GameManager
-    const gameManager = new GameManager(scene, camera, renderer, ball, directionArrow, shadowLight);
-    gameManager.start();
-    
-    // Setup window resize handler - now part of GameManager
-    // window.addEventListener('resize', onWindowResize); // Moved to GameManager
+    document.body.classList.remove('menu-open');
+    document.body.classList.toggle('hosting', landingMode(window.location.search) === 'host');
+    document.getElementById('game-credit').hidden = !realHoles;
+    loading.hidden = true;
+    new GameManager(scene, camera, renderer, ball, directionArrow, shadowLight, realHoles,
+        new AdaptiveResolution(renderer, Math.min(window.devicePixelRatio || 1, 2))).start();
+}
+
+/**
+ * @returns {Promise<Map|null>} Hole number to HoleModel, or null for generated holes
+ */
+async function loadRound() {
+    const { courseId, holes, firstHole } = roundFrom(window.location.search);
+    if (!courseId) {
+        GameState.setRound({ totalHoles: holes });
+        return null;
+    }
+    const course = await findCourse(courseId);
+    if (!course) throw new Error(`Unknown course ${courseId}`);
+
+    document.getElementById('game-survey').textContent = course.credit;
+    const start = Math.min(firstHole, course.holes.length);
+    const numbers = course.holes.map(hole => hole.number).slice(start - 1, start - 1 + holes);
+    const models = await Promise.all(numbers.map(number => loadHole(courseId, number)));
+    GameState.setRound({ firstHole: start, totalHoles: numbers.length });
+    return new Map(models.map(model => [model.number, model]));
 }
 
 /**
  * Set up the Three.js scene, camera, and renderer
  */
 function setupScene() {
-    // Create scene
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(SKY_COLOR); // Sky blue
-    
-    // Create camera with wider field of view
-    camera = new THREE.PerspectiveCamera(
-        60, // Field of view
-        window.innerWidth / window.innerHeight,
-        0.1,
-        1000
-    );
-    
-    // Initial camera position
+    addSky(scene);
+    camera = createCamera(window.innerWidth / window.innerHeight);
     camera.position.set(0, 8, 12);
     camera.lookAt(0, 0, -5);
-    
-    // Create renderer
-    renderer = new THREE.WebGLRenderer({ antialias: true });
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = true;
-    
-    // Add renderer to the container
-    const container = document.getElementById('container');
-    container.appendChild(renderer.domElement);
-    
-    // Add lights
+    setupRenderer(renderer, { shadows: !prefersLowDetail() });
+    document.getElementById('container').appendChild(renderer.domElement);
     shadowLight = addLights(scene);
 }
 
@@ -68,16 +86,17 @@ function setupScene() {
  * Create game objects (ball, direction arrow)
  */
 function createGameObjects() {
-    // Create golf ball
     ball = createBallMesh();
     ball.position.set(0, 0.1, 0); // Adjusted y position for smaller ball
     scene.add(ball);
-    
-    // Create direction arrow with improved visibility
-    directionArrow = createAimArrow({ guide: landingMode(window.location.search) === 'host' });
+
+    directionArrow = createAimArrow({ guide: true });
     directionArrow.position.set(0, 0.3, 0);
     scene.add(directionArrow);
 }
 
-if (landingMode(window.location.search) === 'landing') showLanding({ onSolo: init });
-else init();
+if (landingMode(window.location.search) === 'landing') {
+    import('./ui/menu.js').then(({ showMenu }) => showMenu());
+} else {
+    init();
+}

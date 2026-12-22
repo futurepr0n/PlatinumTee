@@ -39,20 +39,25 @@ const DEFAULT_BOUNCE_BASE = 0.3;
 const CLUB_HEIGHT_BOUNCE_MULTIPLIER = 0.3;
 const POWER_BOUNCE_MULTIPLIER = 0.1;
 
-const PUTTER_GROUND_FRICTION = 0.94;
+const PUTTER_GROUND_FRICTION = 0.97;
 const SURFACES = Object.freeze({
     fairway: { friction: GROUND_FRICTION, bounce: 1 },
     green: { friction: 0.9, bounce: 0.6 },
-    bunker: { friction: 0.45, bounce: 0.25 }
+    rough: { friction: 0.7, bounce: 0.75 },
+    bunker: { friction: 0.45, bounce: 0.25 },
+    water: { friction: 0, bounce: 0 }
 });
 
-const PUTTER_SPEED_THRESHOLD = 0.002;
+const PUTTER_SPEED_THRESHOLD = 0.006;
 const DEFAULT_SPEED_THRESHOLD = 0.02;
 const MAX_BOUNCE_COUNT = 70;
+const PUTTER_MAX_CONTACTS = 400;
+const PUTTER_SLOPE_PULL = 0.4; // Real greens at full pull send missed putts far past the cup
+const FLAT = Object.freeze({ x: 0, y: 1, z: 0 });
 
-const PUTTER_MIN_POWER = 0.003;
-const PUTTER_POWER_MULTIPLIER = 0.26;
-const PUTTER_DISTANCE_POWER_DIVISOR = 260;
+const PUTTER_MIN_POWER = 0.012;
+const PUTTER_POWER_MULTIPLIER = 0.46; // Full power rolls about 30 yards on a flat green
+const PUTTER_POWER_CURVE = 1.4; // Above 1 leaves more of the range for short putts
 
 // Terrain settings
 let terrainHeightMap = null;
@@ -80,6 +85,7 @@ class BallPhysics {
         this.sidespin = usesSpin ? Math.max(-1, Math.min(1, spin.side ?? 0)) : 0;
         this.backspin = usesSpin ? Math.max(0, Math.min(1, spin.back ?? 0)) : 0;
         this.rollHeading = null;
+        this.treeHit = null; // 'leaves' or 'trunk' once the shot has touched a tree
         this.windVelocity = { x: 0, z: 0 };
     }
 
@@ -104,10 +110,6 @@ class BallPhysics {
         // This makes the relationship between power meter and shot distance direct and intuitive
         let baseHorizontalPower;
         let verticalPower;
-        
-        // Get distance to hole
-        const distanceToHole = this.calculateDistanceToHole();
-        const distanceYards = distanceToHole / YARDS_TO_UNITS;
         
         // CRITICAL FIX: Ensure minimum power is always available
         // This prevents the "can't reach hole" problem at short distances
@@ -139,16 +141,7 @@ class BallPhysics {
         
         // Special case for putter - completely different physics for better short game
         if (this.club.name === 'putter') {
-            // Putter gets very precise power control for short distances
-            // Linear relationship between power and distance
-            // FIXED: Ensure power range is appropriate for putting
-            const putterPower = Math.max(PUTTER_MIN_POWER, this.power * PUTTER_POWER_MULTIPLIER);
-            
-            // Gentle distance assist keeps very long putts possible without overriding touch.
-            const minPowerForDistance = (distanceYards / PUTTER_DISTANCE_POWER_DIVISOR) * this.power;
-            
-            // Use the greater of the two to ensure you can reach the hole
-            const effectivePower = Math.max(putterPower, minPowerForDistance);
+            const effectivePower = PUTTER_MIN_POWER + PUTTER_POWER_MULTIPLIER * this.power ** PUTTER_POWER_CURVE;
             
             return { 
                 horizontal: effectivePower,
@@ -213,9 +206,11 @@ class BallPhysics {
         }
 
         // Update ball position
+        const from = { x: ball.position.x, y: ball.position.y, z: ball.position.z };
         ball.position.x += this.velocity.x;
         ball.position.y += this.velocity.y;
         ball.position.z += this.velocity.z;
+        if (terrain?.trees && !this.inHole) this.hitTrees(from, ball.position, terrain.trees);
 
         // Ball rotation effect for visual feedback
         // Reduced for smoother putting
@@ -239,7 +234,8 @@ class BallPhysics {
             
             // Ball radius is 0.1, hole radius is 0.15
             // If ball is over the hole and slow enough, it should fall in
-            if (distanceToHoleSquared < HOLE_RADIUS_SQUARED && speed < HOLE_ENTRY_SPEED_THRESHOLD && ball.position.y <= this.holePosition.y + HOLE_VERTICAL_TOLERANCE) {
+            // Once caught it stays caught, even if it drifts past the edge while sinking
+            if (this.inHole || (distanceToHoleSquared < HOLE_RADIUS_SQUARED && speed < HOLE_ENTRY_SPEED_THRESHOLD && ball.position.y <= this.holePosition.y + HOLE_VERTICAL_TOLERANCE)) {
                 // Ball is in hole! Slowly lower it
                 this.inHole = true;
                 this.velocity.x *= 0.5;
@@ -273,9 +269,6 @@ class BallPhysics {
                 bounceFactor *= surface.bounce;
             }
             
-            // Bounce effect
-            this.velocity.y = -this.velocity.y * bounceFactor;
-            
             // Apply greater friction based on club and surface
             let frictionFactor;
             if (this.club.name === 'putter') {
@@ -284,13 +277,14 @@ class BallPhysics {
                 frictionFactor = surface.friction;
             }
             
-            this.velocity.x *= frictionFactor;
-            this.velocity.z *= frictionFactor;
+            const slope = this.bounceOff(terrain?.getNormalAt?.(ball.position.x, ball.position.z) ?? FLAT, bounceFactor, frictionFactor);
             if (!this.hasLanded) {
                 this.hasLanded = true;
                 this.applyLandingSpin();
             }
             this.dampSidewaysVelocity();
+            const pull = this.club.name === 'putter' ? PUTTER_SLOPE_PULL : 1;
+            this.applySlope({ x: slope.x * pull, z: slope.z * pull });
             
             // Track bounces to determine when to stop
             this.bounceCount++;
@@ -305,7 +299,7 @@ class BallPhysics {
             );
             
             // Stop if the ball is moving very slowly or has bounced multiple times
-            if (speed < speedThreshold || this.bounceCount > MAX_BOUNCE_COUNT) {
+            if (speed < speedThreshold || this.bounceCount > (this.club.name === 'putter' ? PUTTER_MAX_CONTACTS : MAX_BOUNCE_COUNT)) {
                 this.isInFlight = false;
                 this.velocity = { x: 0, y: 0, z: 0 };
                 return false; // Signal that the ball has stopped
@@ -313,6 +307,42 @@ class BallPhysics {
         }
         
         return true; // Ball is still moving
+    }
+
+    /**
+     * Bounces off the ground, keeping the sideways push of a slope apart from the shot's own line
+     * @returns {Object} {x, z} velocity the slope adds; zero on flat ground
+     */
+    bounceOff(normal, bounce, friction) {
+        const { x, y, z } = this.velocity;
+        const into = Math.min(0, x * normal.x + y * normal.y + z * normal.z);
+        const along = (value, n) => (value - into * n) * friction - into * bounce * n;
+        const bounced = { x: along(x, normal.x), y: along(y, normal.y), z: along(z, normal.z) };
+        this.velocity = { x: x * friction, y: bounced.y, z: z * friction };
+        return { x: bounced.x - this.velocity.x, z: bounced.z - this.velocity.z };
+    }
+
+    hitTrees(from, position, trees) {
+        const hit = trees.collide(from, position, this.velocity, BALL_RADIUS);
+        if (!hit) return;
+
+        if (this.treeHit !== 'trunk') this.treeHit = hit;
+        this.sidespin = 0;
+        if (hit !== 'trunk') return;
+        // The rebound sets a new line; without this, side damping pulls the ball back toward the old one
+        this.windVelocity = { x: 0, z: 0 };
+        const speed = Math.hypot(this.velocity.x, this.velocity.z);
+        if (speed > 1e-6) this.rollHeading = { x: this.velocity.x / speed, z: this.velocity.z / speed };
+    }
+
+    applySlope({ x, z }) {
+        if (Math.abs(x) + Math.abs(z) < 1e-9) return;
+
+        this.velocity.x += x;
+        this.velocity.z += z;
+        const speed = Math.hypot(this.velocity.x, this.velocity.z);
+        // The ball now rolls along its new line, so side damping must not pull it back to the old one
+        if (speed > 1e-6) this.rollHeading = { x: this.velocity.x / speed, z: this.velocity.z / speed };
     }
 
     applyLandingSpin() {

@@ -12,9 +12,9 @@ import { validateHole, validateBall, validateCamera, validateAim, validateUpdate
 import { RoomRegistry } from './RoomRegistry.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// Only what the four pages load: their HTML and CSS, the root ui.js module, js/ and three's build folder
-const STATIC_FILES = new Set(['index.html', 'controller.html', 'watch.html', 'motion-test.html', 'style.css', 'controller.css', 'watch.css', 'ui.js']);
-const STATIC_FOLDERS = [['js'], ['node_modules', 'three', 'build']];
+// Only what the four pages load: their HTML and CSS, the root ui.js module, js/, courses/ and three's build folder
+const STATIC_FILES = new Set(['index.html', 'controller.html', 'watch.html', 'motion-test.html', 'style.css', 'menu.css', 'controller.css', 'trackball.css', 'watch.css', 'ui.js']);
+const STATIC_FOLDERS = [['js'], ['courses'], ['node_modules', 'three', 'build']];
 const SHOT_COOLDOWN_MS = 500;
 const CLUB_COOLDOWN_MS = 50;
 const RESULT_STATUSES = new Set(['accepted', 'rejected']);

@@ -48,21 +48,13 @@ input {
 }
 
 #swipe-pad {
-    height: 55vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: 2px dashed rgba(255, 255, 255, 0.4);
-    border-radius: 16px;
-    touch-action: none;
-    user-select: none;
-    opacity: 0.4;
+    width: min(100%, 40vh);
+    min-width: min(100%, 250px);
+    margin: 0 auto;
+    opacity: 0.45;
 }
 
-#swipe-pad.active {
-    opacity: 1;
-    border-color: var(--accent);
-}
+#swipe-pad.active { opacity: 1; }
 
 #turn-status {
     font-size: 1.3rem;
@@ -506,3 +498,12 @@ input {
     text-align: center;
     font-weight: 700;
 }
+
+/* The dial has to fit on screen with A, B and C in reach, since swiping on it cannot scroll the page */
+.trackball-play #watch-root { height: 24vh; min-height: 130px; margin: 4px 0; }
+.trackball-play #watch-full-link { display: none; }
+.trackball-play #input-picker { margin: 4px 0; }
+.trackball-play #input-picker button { padding: 7px; }
+.trackball-play #turn-status { margin: 4px 0; font-size: 1.05rem; }
+.trackball-play #club-picker { margin: 4px 0; }
+.trackball-play #club-picker button { display: none; } /* The dial has its own */

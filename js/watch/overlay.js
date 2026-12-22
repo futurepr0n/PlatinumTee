@@ -1,5 +1,6 @@
 // overlay.js - Whose turn, club, yards and standings over the watch view
 import { getClub } from '../clubs.js';
+import { creditOf } from '../courses/courseStore.js';
 
 const PHASE_TEXT = {
     lobby: 'Waiting for the round to start',
@@ -64,7 +65,10 @@ function renderOverlay(container, existing, model) {
         item.append(swatch, document.createTextNode(text));
         return item;
     }));
-    overlay.replaceChildren(headingEl, turnEl, list);
+    const credit = document.createElement('div');
+    credit.className = 'watch-credit';
+    credit.textContent = model.hole?.course ? ['© OpenStreetMap contributors', creditOf(model.hole.course)].filter(Boolean).join(' · ') : '';
+    overlay.replaceChildren(headingEl, turnEl, list, credit);
     return overlay;
 }
 

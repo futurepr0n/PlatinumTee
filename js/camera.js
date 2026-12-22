@@ -2,10 +2,11 @@
 
 // Camera reference
 let camera = null;
+let groundHeightAt = () => 0;
 
 const FOLLOW_DISTANCE = 6;
 const FOLLOW_HEIGHT = 2;
-const FOLLOW_MIN_HEIGHT = 1;
+const MIN_CLEARANCE = 1; // Keeps the camera out of hillsides
 const FOLLOW_SMOOTHING = 0.1;
 const FOLLOW_TURN_RATE = 0.08;
 const FOLLOW_MIN_MOVE = 0.0001;
@@ -32,6 +33,19 @@ function initCamera(cameraRef) {
     
     // Set initial camera position
     setOverviewMode();
+}
+
+/**
+ * Tell the camera about the ground
+ * @param {Function} heightAt - (x, z) => height
+ */
+function setGround(heightAt) {
+    groundHeightAt = heightAt;
+}
+
+function stayAboveGround() {
+    const { x, z } = camera.position;
+    camera.position.y = Math.max(camera.position.y, groundHeightAt(x, z) + MIN_CLEARANCE);
 }
 
 /**
@@ -79,6 +93,7 @@ function setAimingMode(ballPosition, direction) {
     
     // Set camera position slightly elevated for better view
     camera.position.set(cameraX, ballPosition.y + 3, cameraZ);
+    stayAboveGround();
     
     // Look at the ball plus a bit ahead in the shot direction
     const lookAtX = ballPosition.x + Math.sin(dirRadians) * 10;
@@ -107,6 +122,7 @@ function setPuttingMode(ballPosition, direction, holePosition) {
     const cameraZ = ballPosition.z + Math.cos(dirRadians) * distFromBall;
 
     camera.position.set(cameraX, ballPosition.y + 1.25, cameraZ);
+    stayAboveGround();
 
     const lookDistance = holePosition ? Math.min(10, Math.max(4, Math.hypot(
         holePosition.x - ballPosition.x,
@@ -142,9 +158,10 @@ function setFollowMode(ballPosition, direction = 0) {
 
     camera.position.set(
         ballPosition.x - cameraState.heading.x * FOLLOW_DISTANCE,
-        Math.max(ballPosition.y + FOLLOW_HEIGHT, FOLLOW_MIN_HEIGHT),
+        ballPosition.y + FOLLOW_HEIGHT,
         ballPosition.z - cameraState.heading.z * FOLLOW_DISTANCE
     );
+    stayAboveGround();
     camera.lookAt(ballPosition.x, ballPosition.y, ballPosition.z);
     cameraState.currentLookAt = { ...ballPosition };
 }
@@ -183,6 +200,7 @@ function setResultMode(ballPosition, holePosition) {
             midPoint.y + 5,
             midPoint.z + 5
         );
+        stayAboveGround();
         
         // Look at midpoint
         camera.lookAt(midPoint.x, midPoint.y, midPoint.z);
@@ -199,6 +217,7 @@ function setResultMode(ballPosition, holePosition) {
             ballPosition.y + 1.5,
             ballPosition.z + Math.cos(normalizedAngle + Math.PI/4) * 3
         );
+        stayAboveGround();
         
         // Look at ball
         camera.lookAt(ballPosition.x, ballPosition.y, ballPosition.z);
@@ -233,11 +252,12 @@ function updateCamera(ballPosition) {
             cameraState.lastBallPosition = { x: ballPosition.x, y: ballPosition.y, z: ballPosition.z };
 
             const targetX = ballPosition.x - cameraState.heading.x * FOLLOW_DISTANCE;
-            const targetY = Math.max(ballPosition.y + FOLLOW_HEIGHT, FOLLOW_MIN_HEIGHT);
+            const targetY = ballPosition.y + FOLLOW_HEIGHT;
             const targetZ = ballPosition.z - cameraState.heading.z * FOLLOW_DISTANCE;
             camera.position.x += (targetX - camera.position.x) * FOLLOW_SMOOTHING;
             camera.position.y += (targetY - camera.position.y) * FOLLOW_SMOOTHING;
             camera.position.z += (targetZ - camera.position.z) * FOLLOW_SMOOTHING;
+            stayAboveGround();
 
             camera.lookAt(ballPosition.x, ballPosition.y, ballPosition.z);
             cameraState.currentLookAt = { ...ballPosition };
@@ -273,6 +293,7 @@ function getCameraState() {
 
 export {
     initCamera,
+    setGround,
     setHolePosition,
     setOverviewMode,
     setAimingMode,

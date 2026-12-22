@@ -1,0 +1,1104 @@
+{
+  "courses": [
+    {
+      "id": "cypress-bluff",
+      "name": "Cypress Bluff",
+      "location": "San Francisco, California",
+      "blurb": "Tight, tree-lined holes tumbling across a coastal hillside.",
+      "theme": "cypress",
+      "credit": "U.S. Geological Survey",
+      "holes": [
+        {
+          "number": 1,
+          "par": 5,
+          "yards": 536
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 449
+        },
+        {
+          "number": 3,
+          "par": 3,
+          "yards": 262
+        },
+        {
+          "number": 4,
+          "par": 4,
+          "yards": 433
+        },
+        {
+          "number": 5,
+          "par": 4,
+          "yards": 508
+        },
+        {
+          "number": 6,
+          "par": 4,
+          "yards": 502
+        },
+        {
+          "number": 7,
+          "par": 4,
+          "yards": 318
+        },
+        {
+          "number": 8,
+          "par": 3,
+          "yards": 213
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 456
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 433
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 444
+        },
+        {
+          "number": 12,
+          "par": 4,
+          "yards": 464
+        },
+        {
+          "number": 13,
+          "par": 3,
+          "yards": 201
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 428
+        },
+        {
+          "number": 15,
+          "par": 3,
+          "yards": 160
+        },
+        {
+          "number": 16,
+          "par": 5,
+          "yards": 625
+        },
+        {
+          "number": 17,
+          "par": 4,
+          "yards": 522
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 345
+        }
+      ]
+    },
+    {
+      "id": "puget-links",
+      "name": "Puget Links",
+      "location": "Puget Sound, Washington",
+      "blurb": "Wide open fescue, huge dunes and long views over the water.",
+      "theme": "links",
+      "credit": "U.S. Geological Survey",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 493
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 401
+        },
+        {
+          "number": 3,
+          "par": 3,
+          "yards": 198
+        },
+        {
+          "number": 4,
+          "par": 5,
+          "yards": 525
+        },
+        {
+          "number": 5,
+          "par": 4,
+          "yards": 484
+        },
+        {
+          "number": 6,
+          "par": 4,
+          "yards": 497
+        },
+        {
+          "number": 7,
+          "par": 4,
+          "yards": 480
+        },
+        {
+          "number": 8,
+          "par": 5,
+          "yards": 607
+        },
+        {
+          "number": 9,
+          "par": 3,
+          "yards": 221
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 390
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 531
+        },
+        {
+          "number": 12,
+          "par": 4,
+          "yards": 292
+        },
+        {
+          "number": 13,
+          "par": 5,
+          "yards": 525
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 541
+        },
+        {
+          "number": 15,
+          "par": 3,
+          "yards": 239
+        },
+        {
+          "number": 16,
+          "par": 4,
+          "yards": 425
+        },
+        {
+          "number": 17,
+          "par": 3,
+          "yards": 207
+        },
+        {
+          "number": 18,
+          "par": 5,
+          "yards": 598
+        }
+      ]
+    },
+    {
+      "id": "palmetto-marsh",
+      "name": "Palmetto Marsh",
+      "location": "Atlantic coast, Florida",
+      "blurb": "Lagoons and palms, with an island green at 17.",
+      "theme": "florida",
+      "credit": "U.S. Geological Survey",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 429
+        },
+        {
+          "number": 2,
+          "par": 5,
+          "yards": 537
+        },
+        {
+          "number": 3,
+          "par": 3,
+          "yards": 182
+        },
+        {
+          "number": 4,
+          "par": 4,
+          "yards": 392
+        },
+        {
+          "number": 5,
+          "par": 4,
+          "yards": 465
+        },
+        {
+          "number": 6,
+          "par": 4,
+          "yards": 390
+        },
+        {
+          "number": 7,
+          "par": 4,
+          "yards": 451
+        },
+        {
+          "number": 8,
+          "par": 3,
+          "yards": 237
+        },
+        {
+          "number": 9,
+          "par": 5,
+          "yards": 581
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 415
+        },
+        {
+          "number": 11,
+          "par": 5,
+          "yards": 585
+        },
+        {
+          "number": 12,
+          "par": 4,
+          "yards": 337
+        },
+        {
+          "number": 13,
+          "par": 3,
+          "yards": 176
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 472
+        },
+        {
+          "number": 15,
+          "par": 4,
+          "yards": 423
+        },
+        {
+          "number": 16,
+          "par": 5,
+          "yards": 527
+        },
+        {
+          "number": 17,
+          "par": 3,
+          "yards": 138
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 451
+        }
+      ]
+    },
+    {
+      "id": "lakeshore-dunes",
+      "name": "Lakeshore Dunes",
+      "location": "Lake Michigan, Wisconsin",
+      "blurb": "Tumbling dunes and a thousand bunkers above the lake.",
+      "theme": "lakeshore",
+      "credit": "U.S. Geological Survey",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 412
+        },
+        {
+          "number": 2,
+          "par": 5,
+          "yards": 591
+        },
+        {
+          "number": 3,
+          "par": 3,
+          "yards": 183
+        },
+        {
+          "number": 4,
+          "par": 4,
+          "yards": 481
+        },
+        {
+          "number": 5,
+          "par": 5,
+          "yards": 590
+        },
+        {
+          "number": 6,
+          "par": 4,
+          "yards": 399
+        },
+        {
+          "number": 7,
+          "par": 3,
+          "yards": 222
+        },
+        {
+          "number": 8,
+          "par": 4,
+          "yards": 492
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 444
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 384
+        },
+        {
+          "number": 11,
+          "par": 5,
+          "yards": 633
+        },
+        {
+          "number": 12,
+          "par": 3,
+          "yards": 134
+        },
+        {
+          "number": 13,
+          "par": 4,
+          "yards": 395
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 391
+        },
+        {
+          "number": 15,
+          "par": 4,
+          "yards": 502
+        },
+        {
+          "number": 16,
+          "par": 5,
+          "yards": 551
+        },
+        {
+          "number": 17,
+          "par": 3,
+          "yards": 245
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 492
+        }
+      ]
+    },
+    {
+      "id": "carmel-cliffs",
+      "name": "Carmel Cliffs",
+      "location": "Monterey Peninsula, California",
+      "blurb": "Small greens on the edge of the Pacific.",
+      "theme": "monterey",
+      "credit": "U.S. Geological Survey",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 383
+        },
+        {
+          "number": 2,
+          "par": 5,
+          "yards": 515
+        },
+        {
+          "number": 3,
+          "par": 4,
+          "yards": 400
+        },
+        {
+          "number": 4,
+          "par": 4,
+          "yards": 340
+        },
+        {
+          "number": 5,
+          "par": 3,
+          "yards": 197
+        },
+        {
+          "number": 6,
+          "par": 5,
+          "yards": 522
+        },
+        {
+          "number": 7,
+          "par": 3,
+          "yards": 107
+        },
+        {
+          "number": 8,
+          "par": 4,
+          "yards": 424
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 525
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 494
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 388
+        },
+        {
+          "number": 12,
+          "par": 3,
+          "yards": 211
+        },
+        {
+          "number": 13,
+          "par": 4,
+          "yards": 445
+        },
+        {
+          "number": 14,
+          "par": 5,
+          "yards": 580
+        },
+        {
+          "number": 15,
+          "par": 4,
+          "yards": 397
+        },
+        {
+          "number": 16,
+          "par": 4,
+          "yards": 403
+        },
+        {
+          "number": 17,
+          "par": 3,
+          "yards": 179
+        },
+        {
+          "number": 18,
+          "par": 5,
+          "yards": 540
+        }
+      ]
+    },
+    {
+      "id": "maui-ridge",
+      "name": "Maui Ridge",
+      "location": "Maui, Hawaii",
+      "blurb": "Huge downhill drives between palms, mountains and ocean.",
+      "theme": "tropical",
+      "credit": "U.S. Geological Survey",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 522
+        },
+        {
+          "number": 2,
+          "par": 3,
+          "yards": 219
+        },
+        {
+          "number": 3,
+          "par": 4,
+          "yards": 423
+        },
+        {
+          "number": 4,
+          "par": 4,
+          "yards": 418
+        },
+        {
+          "number": 5,
+          "par": 5,
+          "yards": 479
+        },
+        {
+          "number": 6,
+          "par": 4,
+          "yards": 427
+        },
+        {
+          "number": 7,
+          "par": 5,
+          "yards": 495
+        },
+        {
+          "number": 8,
+          "par": 3,
+          "yards": 168
+        },
+        {
+          "number": 9,
+          "par": 5,
+          "yards": 546
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 382
+        },
+        {
+          "number": 11,
+          "par": 3,
+          "yards": 161
+        },
+        {
+          "number": 12,
+          "par": 3,
+          "yards": 367
+        },
+        {
+          "number": 13,
+          "par": 4,
+          "yards": 378
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 295
+        },
+        {
+          "number": 15,
+          "par": 5,
+          "yards": 530
+        },
+        {
+          "number": 16,
+          "par": 4,
+          "yards": 347
+        },
+        {
+          "number": 17,
+          "par": 4,
+          "yards": 492
+        },
+        {
+          "number": 18,
+          "par": 5,
+          "yards": 594
+        }
+      ]
+    },
+    {
+      "id": "georgia-pines",
+      "name": "Georgia Pines",
+      "location": "Augusta, Georgia",
+      "blurb": "Rolling fairways between tall pines and beds of pine straw.",
+      "theme": "georgia",
+      "credit": "U.S. Geological Survey",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 448
+        },
+        {
+          "number": 2,
+          "par": 5,
+          "yards": 582
+        },
+        {
+          "number": 3,
+          "par": 4,
+          "yards": 345
+        },
+        {
+          "number": 4,
+          "par": 3,
+          "yards": 245
+        },
+        {
+          "number": 5,
+          "par": 4,
+          "yards": 495
+        },
+        {
+          "number": 6,
+          "par": 3,
+          "yards": 187
+        },
+        {
+          "number": 7,
+          "par": 4,
+          "yards": 449
+        },
+        {
+          "number": 8,
+          "par": 5,
+          "yards": 574
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 467
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 507
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 531
+        },
+        {
+          "number": 12,
+          "par": 3,
+          "yards": 156
+        },
+        {
+          "number": 13,
+          "par": 5,
+          "yards": 536
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 437
+        },
+        {
+          "number": 15,
+          "par": 5,
+          "yards": 554
+        },
+        {
+          "number": 16,
+          "par": 3,
+          "yards": 177
+        },
+        {
+          "number": 17,
+          "par": 4,
+          "yards": 455
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 474
+        }
+      ]
+    },
+    {
+      "id": "cape-breton-cliffs",
+      "name": "Cape Breton Cliffs",
+      "location": "Nova Scotia, Canada",
+      "blurb": "Fescue, spruce and greens hanging over the sea.",
+      "theme": "capeBreton",
+      "credit": "Natural Resources Canada (Open Government Licence – Canada), Copernicus DEM",
+      "holes": [
+        {
+          "number": 1,
+          "par": 5,
+          "yards": 580
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 299
+        },
+        {
+          "number": 3,
+          "par": 4,
+          "yards": 384
+        },
+        {
+          "number": 4,
+          "par": 3,
+          "yards": 213
+        },
+        {
+          "number": 5,
+          "par": 4,
+          "yards": 395
+        },
+        {
+          "number": 6,
+          "par": 3,
+          "yards": 180
+        },
+        {
+          "number": 7,
+          "par": 5,
+          "yards": 595
+        },
+        {
+          "number": 8,
+          "par": 5,
+          "yards": 544
+        },
+        {
+          "number": 9,
+          "par": 3,
+          "yards": 197
+        },
+        {
+          "number": 10,
+          "par": 5,
+          "yards": 533
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 388
+        },
+        {
+          "number": 12,
+          "par": 3,
+          "yards": 247
+        },
+        {
+          "number": 13,
+          "par": 4,
+          "yards": 410
+        },
+        {
+          "number": 14,
+          "par": 3,
+          "yards": 184
+        },
+        {
+          "number": 15,
+          "par": 5,
+          "yards": 562
+        },
+        {
+          "number": 16,
+          "par": 3,
+          "yards": 171
+        },
+        {
+          "number": 17,
+          "par": 4,
+          "yards": 320
+        },
+        {
+          "number": 18,
+          "par": 5,
+          "yards": 529
+        }
+      ]
+    },
+    {
+      "id": "athabasca-pines",
+      "name": "Athabasca Pines",
+      "location": "Rocky Mountains, Canada",
+      "blurb": "Fairways aimed at the peaks, through deep spruce forest.",
+      "theme": "mountain",
+      "credit": "Natural Resources Canada (Open Government Licence – Canada), Copernicus DEM",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 367
+        },
+        {
+          "number": 2,
+          "par": 5,
+          "yards": 462
+        },
+        {
+          "number": 3,
+          "par": 4,
+          "yards": 412
+        },
+        {
+          "number": 4,
+          "par": 3,
+          "yards": 224
+        },
+        {
+          "number": 5,
+          "par": 5,
+          "yards": 444
+        },
+        {
+          "number": 6,
+          "par": 4,
+          "yards": 385
+        },
+        {
+          "number": 7,
+          "par": 3,
+          "yards": 152
+        },
+        {
+          "number": 8,
+          "par": 4,
+          "yards": 422
+        },
+        {
+          "number": 9,
+          "par": 3,
+          "yards": 218
+        },
+        {
+          "number": 10,
+          "par": 5,
+          "yards": 488
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 389
+        },
+        {
+          "number": 12,
+          "par": 3,
+          "yards": 184
+        },
+        {
+          "number": 13,
+          "par": 5,
+          "yards": 606
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 359
+        },
+        {
+          "number": 15,
+          "par": 3,
+          "yards": 122
+        },
+        {
+          "number": 16,
+          "par": 4,
+          "yards": 351
+        },
+        {
+          "number": 17,
+          "par": 4,
+          "yards": 345
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 432
+        }
+      ]
+    },
+    {
+      "id": "fife-old-links",
+      "name": "Fife Old Links",
+      "location": "Fife, Scotland",
+      "blurb": "Shared fairways, double greens, gorse and a burn to cross.",
+      "theme": "oldLinks",
+      "credit": "Scottish Government LiDAR (Open Government Licence v3.0), Copernicus DEM",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 365
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 401
+        },
+        {
+          "number": 3,
+          "par": 4,
+          "yards": 398
+        },
+        {
+          "number": 4,
+          "par": 4,
+          "yards": 467
+        },
+        {
+          "number": 5,
+          "par": 5,
+          "yards": 545
+        },
+        {
+          "number": 6,
+          "par": 4,
+          "yards": 414
+        },
+        {
+          "number": 7,
+          "par": 4,
+          "yards": 376
+        },
+        {
+          "number": 8,
+          "par": 3,
+          "yards": 189
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 349
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 369
+        },
+        {
+          "number": 11,
+          "par": 3,
+          "yards": 176
+        },
+        {
+          "number": 12,
+          "par": 4,
+          "yards": 298
+        },
+        {
+          "number": 13,
+          "par": 4,
+          "yards": 462
+        },
+        {
+          "number": 14,
+          "par": 5,
+          "yards": 543
+        },
+        {
+          "number": 15,
+          "par": 4,
+          "yards": 463
+        },
+        {
+          "number": 16,
+          "par": 4,
+          "yards": 424
+        },
+        {
+          "number": 17,
+          "par": 4,
+          "yards": 440
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 367
+        }
+      ]
+    },
+    {
+      "id": "dublin-strand",
+      "name": "Dublin Strand",
+      "location": "Dublin, Ireland",
+      "blurb": "Low dunes on a narrow spit, with the sea on both sides.",
+      "theme": "irishLinks",
+      "credit": "Geological Survey Ireland & the Office of Public Works (CC BY 4.0), Copernicus DEM",
+      "holes": [
+        {
+          "number": 1,
+          "par": 4,
+          "yards": 419
+        },
+        {
+          "number": 2,
+          "par": 4,
+          "yards": 414
+        },
+        {
+          "number": 3,
+          "par": 4,
+          "yards": 399
+        },
+        {
+          "number": 4,
+          "par": 4,
+          "yards": 472
+        },
+        {
+          "number": 5,
+          "par": 4,
+          "yards": 446
+        },
+        {
+          "number": 6,
+          "par": 5,
+          "yards": 603
+        },
+        {
+          "number": 7,
+          "par": 3,
+          "yards": 192
+        },
+        {
+          "number": 8,
+          "par": 4,
+          "yards": 423
+        },
+        {
+          "number": 9,
+          "par": 4,
+          "yards": 458
+        },
+        {
+          "number": 10,
+          "par": 4,
+          "yards": 371
+        },
+        {
+          "number": 11,
+          "par": 4,
+          "yards": 425
+        },
+        {
+          "number": 12,
+          "par": 3,
+          "yards": 183
+        },
+        {
+          "number": 13,
+          "par": 5,
+          "yards": 564
+        },
+        {
+          "number": 14,
+          "par": 4,
+          "yards": 405
+        },
+        {
+          "number": 15,
+          "par": 3,
+          "yards": 209
+        },
+        {
+          "number": 16,
+          "par": 5,
+          "yards": 577
+        },
+        {
+          "number": 17,
+          "par": 4,
+          "yards": 486
+        },
+        {
+          "number": 18,
+          "par": 4,
+          "yards": 456
+        }
+      ]
+    }
+  ]
+}

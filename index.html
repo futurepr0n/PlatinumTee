@@ -3,23 +3,53 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Golf Game with Realistic Distances</title>
-    <link rel="stylesheet" href="style.css?v=trackball-heft">
+    <title>PlatinumTee</title>
+    <link rel="stylesheet" href="style.css?v=courses">
+    <link rel="stylesheet" href="trackball.css">
+    <link rel="stylesheet" href="menu.css">
 </head>
-<body>
-    <div id="landing" hidden>
-        <h1>PlatinumTee</h1>
-        <div class="landing-options">
-            <button id="landing-solo" class="landing-option" type="button">Play solo</button>
-            <button id="landing-host" class="landing-option" type="button">Host a game on this screen</button>
-            <form id="landing-join" class="landing-option">
-                <label for="landing-code">Join a game</label>
-                <input id="landing-code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="CODE" required>
-                <button type="submit">JOIN</button>
-                <p id="landing-error" role="alert"></p>
-            </form>
-        </div>
-    </div>
+<body class="menu-open">
+    <main id="menu" hidden>
+        <div id="menu-stage" aria-hidden="true"></div>
+        <header class="menu-top">
+            <button id="menu-back" class="menu-back" type="button" hidden>← Back</button>
+            <span class="menu-brand">Platinum<b>Tee</b></span>
+        </header>
+
+        <section id="landing" class="menu-home" aria-labelledby="landing-title">
+            <h1 id="landing-title">Real courses.<br>Your swing.</h1>
+            <p class="menu-lead">Play alone, or put the course on the big screen and swing with your phone.</p>
+            <div class="landing-options">
+                <button id="landing-solo" class="landing-option primary" type="button"><strong>Play solo</strong><span>Mouse, trackpad or keyboard</span></button>
+                <button id="landing-host" class="landing-option" type="button"><strong>Host a game</strong><span>Up to 4 players join by phone</span></button>
+                <form id="landing-join" class="landing-option">
+                    <label for="landing-code"><strong>Join a game</strong><span>Enter the code on the host's screen</span></label>
+                    <div class="landing-code-row">
+                        <input id="landing-code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" required>
+                        <button type="submit">Join</button>
+                    </div>
+                    <p id="landing-error" role="alert"></p>
+                </form>
+            </div>
+        </section>
+
+        <section id="course-select" class="menu-courses" aria-labelledby="course-title" hidden>
+            <h2 id="course-title">Choose a course</h2>
+            <div id="course-list" role="radiogroup" aria-label="Courses"></div>
+            <div class="round-length" role="radiogroup" aria-label="Round length">
+                <button type="button" role="radio" data-holes="9">9 holes</button>
+                <button type="button" role="radio" data-holes="18">18 holes</button>
+            </div>
+            <button id="course-start" class="menu-start" type="button">Start round</button>
+        </section>
+
+        <aside id="hole-browser" hidden>
+            <div class="hole-facts"><button id="hole-previous" type="button" aria-label="Previous hole">‹</button><output id="hole-label"></output><button id="hole-next" type="button" aria-label="Next hole">›</button></div>
+            <p class="hole-hint">Drag to look around, scroll to zoom</p>
+        </aside>
+        <p id="menu-credit" class="map-credit">Course maps <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>. Terrain: <span id="menu-survey"></span>.</p>
+    </main>
+    <div id="loading" role="status" hidden>Loading the course…</div>
     <div id="container"></div>
     <div id="info">Use ← → arrow keys to adjust direction, then press the SWING button to start!</div>
     <div id="club-select">
@@ -53,21 +83,7 @@
             <div id="marker"></div>
             <div id="meter-label">ACCURACY - CLICK WHEN CENTERED!</div>
         </div>
-        <div id="trackball-control">
-            <div id="trackball-stage">
-                <div class="trackball-step trackball-step-back">
-                    <span>1</span>
-                    <b>Pull back</b>
-                </div>
-                <div id="trackball-canvas"></div>
-                <div class="trackball-step trackball-step-forward">
-                    <span>2</span>
-                    <b>Drive forward</b>
-                </div>
-            </div>
-            <div id="trackball-guide">Pull back, then drive forward through the ball</div>
-            <div id="trackball-power-preview">Power 0%</div>
-        </div>
+        <div id="trackball-control"></div>
         <button id="swing-btn">SWING</button>
         <button id="power-btn">SET POWER</button>
         <button id="accuracy-btn">SET ACCURACY</button>
@@ -75,6 +91,7 @@
     <div id="status">Direction: 0°</div>
     <div id="wind-info">Wind: 0 mph</div>
     <div id="hole-info">Hole #1 - Par 3 - 0 yards</div>
+    <p id="game-credit" class="map-credit" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <span id="game-survey"></span></p>
     <div id="results">
         <h3 id="result-text">Shot Complete!</h3>
         <div id="shot-info"></div>
@@ -113,6 +130,6 @@
     </script>
     
     <!-- Load modules using ES modules -->
-    <script type="module" src="js/main.js?v=putting-phase-1"></script>
+    <script type="module" src="js/main.js?v=courses"></script>
 </body>
 </html>

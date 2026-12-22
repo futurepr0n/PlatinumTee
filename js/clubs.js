@@ -82,7 +82,7 @@ const CLUB_TRAVEL_YARDS = {
     iron9: [3.03, 4.89, 7.18, 9.71, 12.19, 15.31, 18.5, 22.26, 26.13, 30.54, 34.95, 38.9, 43.83, 48.83, 53.68, 59.03, 64.31, 69.98, 75, 81.68, 87.13],
     pitchingWedge: [2.38, 3.64, 5.33, 7.03, 9.25, 11.46, 13.94, 16.88, 19.47, 22.45, 25.87, 29.19, 32.38, 36.01, 40.47, 44.09, 47.78, 52.23, 56.14, 61.27, 65.38],
     sandWedge: [1.77, 2.68, 3.73, 5.02, 6.48, 8, 9.73, 11.68, 13.54, 15.78, 18.07, 20.2, 22.44, 25.06, 27.55, 30.53, 33.4, 36.44, 39.28, 42.2, 45.45],
-    putter: [0.03, 0.34, 0.73, 1.13, 1.52, 1.91, 2.31, 2.7, 3.09, 3.49, 3.88, 4.27, 4.67, 5.06, 5.45, 5.85, 6.24, 6.64, 7.03, 7.42, 7.81]
+    putter: [0.34, 0.72, 1.36, 2.13, 3.02, 4.01, 5.07, 6.21, 7.42, 8.69, 10.02, 11.39, 12.82, 14.3, 15.83, 17.41, 19.02, 20.67, 22.36, 24.1, 25.87]
 };
 
 // Shortest reach first, so recommendClub can return the first club that gets there.
@@ -101,11 +101,12 @@ function getClub(clubName) {
  * Recommends the appropriate club based on distance to the hole
  * Picks the shortest club whose measured full-power travel reaches the target.
  * @param {number} distanceToHole - Distance to hole in game units
+ * @param {string} [surface] - What the ball lies on; the putter is only for the green
  * @returns {string} The recommended club name
  */
-function recommendClub(distanceToHole) {
+function recommendClub(distanceToHole, surface = 'green') {
     const distanceYards = toYards(distanceToHole);
-    const club = CLUBS_BY_REACH.find(name => getClubReach(name) >= distanceYards);
+    const club = CLUBS_BY_REACH.find(name => (name !== 'putter' || surface === 'green') && getClubReach(name) >= distanceYards);
     return club || 'driver';
 }
 

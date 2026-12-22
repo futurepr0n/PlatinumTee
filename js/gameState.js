@@ -1,8 +1,8 @@
 // gameState.js - Manages game state, scoring, and progression
 
-import { getTerrainData } from './course.js';
+import { getTerrainData, getSurfaceAt, getAimPoint, isOutOfBounds } from './course.js';
 import { BallPhysics, YARDS_TO_UNITS } from './physics.js';
-import { isOutOfBounds, MAX_STROKES_PER_HOLE } from './rules.js';
+import { MAX_STROKES_PER_HOLE } from './rules.js';
 import { getClub, recommendClub } from './clubs.js';
 import * as Camera from './camera.js';
 import { eventBus } from './events.js'; // Import eventBus
@@ -23,6 +23,7 @@ const GameState = {
     COMPLETE: 'complete'
 };
 
+const ARROW_LIFT = 0.2;
 const TEE_BALL_POSITION = Object.freeze({ x: 0, y: 0.1, z: 0 });
 
 // Centralized game state object
@@ -35,6 +36,7 @@ let state = {
     shotInfo: { power: 0, accuracy: 0, direction: 0, club: '', controlMode: CONTROL_MODES.CLASSIC },
     currentControlMode: CONTROL_MODES.CLASSIC,
     currentHole: 1,
+    firstHole: 1,
     totalHoles: 9,
     strokes: 0,
     scoreCard: [],
@@ -213,8 +215,9 @@ function calculateAngleToHole() {
     if (!state.ball) return 0;
     
     // Calculate vector from ball to hole
-    const dx = state.holeData.position.x - state.ball.position.x;
-    const dz = state.holeData.position.z - state.ball.position.z;
+    const target = getAimPoint(state.ball.position, state.holeData.position);
+    const dx = target.x - state.ball.position.x;
+    const dz = target.z - state.ball.position.z;
     
     // Calculate angle in radians, then convert to degrees
     // atan2 gives angle in the range (-PI, PI)
@@ -389,7 +392,9 @@ function updateBallPhysics() {
     const terrain = getTerrainData();
     
     // Update physics and apply to ball
+    const treeHitBefore = state.ballPhysics.treeHit;
     const isStillMoving = state.ballPhysics.update(state.ball, terrain);
+    if (state.ballPhysics.treeHit !== treeHitBefore) eventBus.emit('treeHit', { part: state.ballPhysics.treeHit });
     
     // If ball has stopped, evaluate the shot
     if (!isStillMoving) {
@@ -428,10 +433,12 @@ function evaluateShot() {
         return;
     }
 
-    if (isOutOfBounds(state.ball.position) && state.shotOrigin) {
+    const { x, z } = state.ball.position;
+    const inWater = getSurfaceAt(x, z) === 'water';
+    if ((inWater || isOutOfBounds(state.ball.position)) && state.shotOrigin) {
         state.strokes++;
         state.ball.position.set(state.shotOrigin.x, state.shotOrigin.y, state.shotOrigin.z);
-        eventBus.emit('outOfBounds', { strokes: state.strokes, fullState: getFullState() });
+        eventBus.emit('outOfBounds', { inWater, strokes: state.strokes, fullState: getFullState() });
     }
 
     if (state.strokes >= MAX_STROKES_PER_HOLE) {
@@ -503,7 +510,7 @@ function setupAimingFromBall() {
     state.direction = 0;
 
     if (state.directionArrow) {
-        state.directionArrow.position.set(state.ball.position.x, 0.3, state.ball.position.z);
+        state.directionArrow.position.set(state.ball.position.x, state.ball.position.y + ARROW_LIFT, state.ball.position.z);
         state.directionArrow.visible = true;
     }
 
@@ -556,7 +563,7 @@ function loadBallSnapshot({ x, y, z, strokes }) {
  */
 function nextHole() {
     // Check if we've finished all holes
-    if (state.currentHole === state.totalHoles) {
+    if (state.currentHole === lastHole()) {
         // Round complete
         return false;
     }
@@ -605,7 +612,7 @@ function autoSelectClub() {
     );
     
     // Get recommended club
-    state.currentClub = recommendClub(distanceToHole);
+    state.currentClub = recommendClub(distanceToHole, getSurfaceAt(state.ball.position.x, state.ball.position.z));
 }
 
 /**
@@ -648,7 +655,7 @@ function getScoreCard() {
  */
 function resetGame() {
     // Reset to first hole
-    state.currentHole = 1;
+    state.currentHole = state.firstHole;
     
     // Clear score card
     state.scoreCard = [];
@@ -712,7 +719,24 @@ function getControlMode() {
 }
 
 function isRoundComplete() {
-    return state.currentHole === state.totalHoles && state.gameState === GameState.COMPLETE;
+    return state.currentHole === lastHole() && state.gameState === GameState.COMPLETE;
+}
+
+/**
+ * Choose which holes make up the round, before it starts
+ */
+function setRound({ firstHole = 1, totalHoles = 9 } = {}) {
+    state.firstHole = firstHole;
+    state.totalHoles = totalHoles;
+    state.currentHole = firstHole;
+}
+
+function lastHole() {
+    return state.firstHole + state.totalHoles - 1;
+}
+
+function getCurrentHole() {
+    return state.currentHole;
 }
 
 function getTotalHoles() {
@@ -728,6 +752,8 @@ export {
     GameState,
     TEE_BALL_POSITION,
     isRoundComplete,
+    setRound,
+    getCurrentHole,
     initGameState,
     setGameState,
     getGameState,

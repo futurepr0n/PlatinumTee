@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { landingMode, joinPathFor, prefersJoinFirst } from '../../js/ui/landing.js';
+import { landingMode, joinPathFor, prefersJoinFirst, roundFrom, roundPath } from '../../js/ui/landing.js';
 
 test('direct links skip the landing view; a bare visit shows it', () => {
     assert.equal(landingMode('?host'), 'host');
@@ -24,12 +24,21 @@ test('touch-first devices see Join first', () => {
     assert.equal(prefersJoinFirst(undefined), false);
 });
 
-test('main.js starts the game immediately for host and solo, and after Play solo otherwise', async () => {
+test('round links carry the course and length; bad values fall back', () => {
+    assert.equal(roundPath('host', { courseId: 'puget-links', holes: 18 }), 'index.html?host&course=puget-links&holes=18');
+    assert.equal(roundPath('solo'), 'index.html?solo&holes=9');
+    assert.deepEqual(roundFrom('?host&course=puget-links&holes=18'), { courseId: 'puget-links', holes: 18, firstHole: 1 });
+    assert.deepEqual(roundFrom('?solo&course=../../etc&holes=5&hole=99'), { courseId: null, holes: 9, firstHole: 1 });
+    assert.equal(roundFrom('?solo&course=puget-links&hole=7').firstHole, 7);
+});
+
+test('a bare visit opens the menu with the game controls hidden', async () => {
     const source = await readFile(new URL('../../js/main.js', import.meta.url), 'utf8');
     assert.match(source, /landingMode\(window\.location\.search\) === 'landing'/);
-    assert.match(source, /showLanding\(\{ onSolo: init \}\)/);
     const html = await readFile(new URL('../../index.html', import.meta.url), 'utf8');
-    for (const id of ['landing', 'landing-solo', 'landing-host', 'landing-join', 'landing-code']) {
+    assert.match(html, /<body class="menu-open">/);
+    assert.match(html, /openstreetmap\.org\/copyright/);
+    for (const id of ['landing', 'landing-solo', 'landing-host', 'landing-join', 'landing-code', 'course-select', 'course-list', 'course-start']) {
         assert.match(html, new RegExp(`id="${id}"`), id);
     }
 });

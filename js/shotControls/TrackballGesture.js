@@ -1,4 +1,5 @@
 import { clamp, clamp01, normalizeShotIntent } from './ShotIntent.js';
+import { BACK_ZONES, FORWARD_ZONES, curveOf, leanOf, zoneOf } from './swingPaths.js';
 
 const MIN_FLICK_DISTANCE = 24;
 const MIN_FORWARD_RATIO = 0.25;
@@ -6,18 +7,9 @@ const MIN_STRIKE_DISTANCE = 28;
 const MAX_POWER_DISTANCE = 170;
 const MAX_POWER_VELOCITY = 1.3;
 const MAX_ROLLBACK_DISTANCE = 95;
-const SIDE_DEADZONE_DEGREES = 8;
-const MAX_SIDE_ANGLE_DEGREES = 30;
+const MIN_PULL_DISTANCE = 20; // A shorter back swing has no readable direction
+const MAX_START_DEGREES = 10;
 const POWER_CALIBRATION_MULTIPLIER = 2.25;
-
-function getSideRatio(dx, forward) {
-    const angle = Math.atan2(dx, Math.max(forward, 1)) * (180 / Math.PI);
-    const magnitude = Math.abs(angle);
-    if (magnitude <= SIDE_DEADZONE_DEGREES) return 0;
-
-    const adjusted = (magnitude - SIDE_DEADZONE_DEGREES) / (MAX_SIDE_ANGLE_DEGREES - SIDE_DEADZONE_DEGREES);
-    return Math.sign(angle) * clamp(adjusted, 0, 1);
-}
 
 function getForwardGestureVector(points) {
     const start = points[0];
@@ -49,7 +41,8 @@ function getStrikeVector(points) {
     const distance = Math.hypot(dx, dy);
     const forward = Math.max(0, -dy);
     const velocity = distance / dt;
-    const sideRatio = getSideRatio(dx, forward);
+    const start = points[0];
+    const pull = Math.hypot(rollbackPoint.x - start.x, rollback);
 
     return {
         dx,
@@ -60,7 +53,9 @@ function getStrikeVector(points) {
         velocity,
         rollback: Math.max(0, rollback),
         rollbackIndex,
-        sideRatio
+        pull,
+        backLean: pull < MIN_PULL_DISTANCE ? 0 : leanOf(rollbackPoint.x - start.x, rollback),
+        forwardLean: leanOf(dx, forward)
     };
 }
 
@@ -70,6 +65,24 @@ function hasFiniteGesturePoints(points) {
         Number.isFinite(y) &&
         Number.isFinite(t)
     ));
+}
+
+function hasStruck(strike) {
+    return strike.distance >= MIN_STRIKE_DISTANCE && strike.forward / Math.max(strike.distance, 1) >= MIN_FORWARD_RATIO;
+}
+
+/**
+ * The zones a swing is in so far, for lighting up the dial
+ * @returns {{back: string|null, forward: string|null}}
+ */
+function readSwingZones(points) {
+    if (!Array.isArray(points) || points.length < 2 || !hasFiniteGesturePoints(points)) return { back: null, forward: null };
+    const strike = getStrikeVector(points);
+    const struck = hasStruck(strike);
+    return {
+        back: struck || strike.pull >= MIN_PULL_DISTANCE ? zoneOf(BACK_ZONES, strike.backLean) : null,
+        forward: struck ? zoneOf(FORWARD_ZONES, strike.forwardLean) : null
+    };
 }
 
 function interpretTrackballGesture(points) {
@@ -83,22 +96,19 @@ function interpretTrackballGesture(points) {
 
     const strike = getStrikeVector(points);
     const fallback = getForwardGestureVector(points);
-    const forwardRatio = strike.forward / Math.max(strike.distance, 1);
 
-    if (fallback.distance < MIN_FLICK_DISTANCE || strike.distance < MIN_STRIKE_DISTANCE || forwardRatio < MIN_FORWARD_RATIO) {
+    if (fallback.distance < MIN_FLICK_DISTANCE && strike.pull < MIN_PULL_DISTANCE || !hasStruck(strike)) {
         return { valid: false, reason: 'gesture-too-small' };
     }
 
-    const distancePower = strike.forward / MAX_POWER_DISTANCE;
+    const distancePower = strike.distance / MAX_POWER_DISTANCE;
     const velocityPower = strike.velocity / MAX_POWER_VELOCITY;
-    const rollbackCharge = clamp01(strike.rollback / MAX_ROLLBACK_DISTANCE);
-    const sideRatio = strike.sideRatio;
-    const directionOffset = clamp(sideRatio * 10, -10, 10);
-    const curve = Math.sign(sideRatio) * Math.abs(sideRatio) ** 1.5;
+    const rollbackCharge = strike.rollback > 0 ? clamp01(strike.pull / MAX_ROLLBACK_DISTANCE) : 0;
+    const directionOffset = strike.forwardLean * MAX_START_DEGREES;
+    const curve = curveOf(strike.backLean, strike.forwardLean);
     const rawPower = distancePower * 0.5 + velocityPower * 0.25 + rollbackCharge * 0.25;
     const power = clamp01(rawPower * POWER_CALIBRATION_MULTIPLIER);
     const accuracy = 0.5;
-    const strikeQuality = clamp01(1 - Math.abs(sideRatio) * 0.7);
 
     return {
         valid: true,
@@ -120,13 +130,13 @@ function interpretTrackballGesture(points) {
             rawPower,
             calibratedPower: power,
             strikeDistance: strike.distance,
-            strikeQuality,
             rollbackIndex: strike.rollbackIndex,
-            sideRatio
+            path: zoneOf(BACK_ZONES, strike.backLean) + zoneOf(FORWARD_ZONES, strike.forwardLean)
         }
     };
 }
 
 export {
-    interpretTrackballGesture
+    interpretTrackballGesture,
+    readSwingZones
 };

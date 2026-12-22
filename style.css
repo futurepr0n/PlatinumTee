@@ -229,88 +229,8 @@ button {
 }
 #trackball-control {
     display: none;
-    width: 255px;
+    width: 300px;
     margin: 8px auto 0;
-    padding: 12px 14px;
-    border-radius: 8px;
-    background: linear-gradient(180deg, rgba(17, 24, 39, 0.9), rgba(10, 15, 28, 0.86));
-    color: white;
-    touch-action: none;
-    user-select: none;
-    cursor: grab;
-    box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.24), 0 10px 28px rgba(0, 0, 0, 0.28);
-}
-#trackball-control:active {
-    cursor: grabbing;
-}
-#trackball-stage {
-    position: relative;
-    width: 180px;
-    height: 226px;
-    margin: 0 auto;
-}
-#trackball-canvas {
-    position: absolute;
-    left: 0;
-    top: 23px;
-    width: 180px;
-    height: 180px;
-    border-radius: 50%;
-    background:
-        radial-gradient(circle at 47% 42%, rgba(255,255,255,0.18), transparent 20%),
-        radial-gradient(circle at 50% 55%, rgba(245,158,11,0.32), rgba(0,0,0,0.34) 68%, rgba(0,0,0,0.58));
-    box-shadow: inset 0 14px 28px rgba(255,255,255,0.08), inset 0 -22px 38px rgba(0,0,0,0.36);
-}
-.trackball-step {
-    position: absolute;
-    left: 50%;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    color: #fbbf24;
-    font-size: 11px;
-    line-height: 1;
-    pointer-events: none;
-    text-transform: uppercase;
-    transform: translateX(-50%);
-    text-shadow: 0 1px 2px rgba(0,0,0,0.75);
-    white-space: nowrap;
-}
-.trackball-step span {
-    display: inline-grid;
-    place-items: center;
-    width: 18px;
-    height: 18px;
-    border-radius: 2px;
-    background: #f59e0b;
-    color: #111827;
-    font-size: 12px;
-}
-.trackball-step::after {
-    content: "";
-    width: 0;
-    height: 0;
-    border-left: 8px solid transparent;
-    border-right: 8px solid transparent;
-}
-.trackball-step-back {
-    bottom: 0;
-}
-.trackball-step-back::after {
-    border-top: 14px solid #f59e0b;
-}
-.trackball-step-forward {
-    top: 0;
-}
-.trackball-step-forward::after {
-    order: -1;
-    border-bottom: 14px solid #f59e0b;
-}
-#trackball-guide,
-#trackball-power-preview {
-    margin-top: 6px;
-    font-size: 12px;
-    font-weight: bold;
 }
 
 #lobby-panel {
@@ -373,62 +293,82 @@ button {
     display: none;
 }
 
-#landing {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    padding: 24px;
-    background: #0e2a1c;
-    color: #fff;
+/* In-round display: one glass style for every readout */
+body {
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
 }
-
-#landing[hidden] {
-    display: none;
+#status, #wind-info, #hole-info, #shot-power-info, #club-select, #info {
+    background: rgba(12, 24, 18, 0.66);
+    color: #f4f6ef;
+    border: 1px solid rgba(244, 246, 239, 0.16);
+    border-radius: 12px;
+    box-shadow: none;
+    backdrop-filter: blur(12px);
+    font-weight: 600;
 }
-
-#landing .landing-options {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    width: min(360px, 100%);
+#info {
+    left: 50%;
+    right: auto;
+    top: 64px;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(560px, calc(100% - 48px));
+    padding: 8px 16px;
+    font-size: 14px;
 }
-
-#landing.join-first #landing-join {
-    order: -1;
+#club-select {
+    padding: 5px;
 }
-
-#landing .landing-option {
-    padding: 14px;
-    font-size: 1.1rem;
+.club-item {
+    border-radius: 8px;
+}
+#club-select .club-item.selected, #club-select .club-item.active, #control-mode-switcher .control-mode-btn.active {
+    background: #d8f26e;
+    color: #17230f;
+}
+#shot-power-info {
+    left: 10px;
+    top: 10px;
+}
+#swing-btn, #power-btn, #accuracy-btn, #next-hole-btn {
+    padding: 13px 28px;
+    border-radius: 12px;
+    background: #d8f26e;
+    color: #17230f;
+}
+#control-mode-switcher {
+    background: rgba(12, 24, 18, 0.66);
+    border: 1px solid rgba(244, 246, 239, 0.16);
+    border-radius: 12px;
+}
+.meter {
+    height: 34px;
     border-radius: 10px;
 }
-
-#landing-join {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    background: rgba(255, 255, 255, 0.08);
+#results {
+    background: rgba(12, 24, 18, 0.9);
+    color: #f4f6ef;
+    border-radius: 18px;
+    border: 1px solid rgba(244, 246, 239, 0.16);
+}
+@media (max-width: 1100px) {
+    #shot-power-info { top: 112px; }
 }
 
-#landing-join label {
-    width: 100%;
-    font-weight: 700;
+/* Players swing from their own devices, so the host screen shows the course and the room only */
+body.hosting #controls, body.hosting #info, body.hosting #club-select, body.hosting #shot-power-info {
+    display: none !important;
 }
-
-#landing-join input {
-    flex: 1;
-    padding: 10px;
-    font-size: 1.1rem;
-    text-transform: uppercase;
+#lobby-panel {
+    top: 60px;
+    background: rgba(12, 24, 18, 0.82);
+    border: 1px solid rgba(244, 246, 239, 0.16);
+    border-radius: 16px;
+    backdrop-filter: blur(12px);
 }
-
-#landing-error {
-    width: 100%;
-    margin: 0;
-    color: #fca5a5;
+#lobby-panel button {
+    margin-top: 10px;
+    background: #d8f26e;
+    color: #17230f;
+    border-radius: 10px;
 }

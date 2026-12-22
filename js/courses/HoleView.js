@@ -1,0 +1,281 @@
+// HoleView.js - Draws a hole: painted ground, surroundings, water, trees, cup and flag
+import * as THREE from 'three';
+import { paintSurfaces } from './surfaceMask.js';
+import { themeOf, skyOf } from './themes.js';
+import { createHorizon } from './horizon.js';
+import { setSky } from '../sky.js';
+import { treeShapes, leafMaterial, barkMaterial } from './trees.js';
+import { treeAt } from './treePlacement.js';
+import { createGrass } from './grass.js';
+import { noiseUniform, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, WATER_FRAGMENT } from './groundShaders.js';
+
+export const CUP_LIFT = 0.012;
+const FAR_DROP = 7;
+const SKIRT_DROP = 12;
+const FLAG_HEIGHT = 4;
+const SHADE_RADIUS = 4.5;
+const WATER_LIFT = 0.05;
+
+/** Rows of a height grid as a mesh; the diagonal matches HeightGrid.at */
+function gridGeometry(xs, zs, heightAt) {
+    const positions = new Float32Array(xs.length * zs.length * 3);
+    let k = 0;
+    for (const z of zs) for (const x of xs) {
+        positions[k++] = x;
+        positions[k++] = heightAt(x, z);
+        positions[k++] = z;
+    }
+    const index = [];
+    for (let r = 0; r < zs.length - 1; r++) {
+        for (let c = 0; c < xs.length - 1; c++) {
+            const i = r * xs.length + c;
+            index.push(i, i + xs.length, i + 1, i + 1, i + xs.length, i + xs.length + 1);
+        }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    return geometry;
+}
+
+function axis(min, max, spacing) {
+    const count = Math.round((max - min) / spacing);
+    return Array.from({ length: count + 1 }, (_, i) => min + i * spacing);
+}
+
+/** Soft ground shade under trees, cheaper and steadier than far-off shadow maps */
+function treeShade(xs, zs, trees) {
+    const shade = new Float32Array(xs.length * zs.length);
+    const step = xs[1] - xs[0], reach = Math.ceil(SHADE_RADIUS / step);
+    for (let t = 0; t < trees.length; t += 3) {
+        const c = Math.round((trees[t] + 1 - xs[0]) / step), r = Math.round((trees[t + 1] - 1 - zs[0]) / step);
+        for (let dr = -reach; dr <= reach; dr++) for (let dc = -reach; dc <= reach; dc++) {
+            if (c + dc < 0 || c + dc >= xs.length || r + dr < 0 || r + dr >= zs.length) continue;
+            const near = Math.max(0, 1 - Math.hypot(dr, dc) * step / SHADE_RADIUS);
+            const at = (r + dr) * xs.length + c + dc;
+            shade[at] = Math.min(0.5, shade[at] + near * 0.35);
+        }
+    }
+    return shade;
+}
+
+export class HoleView {
+    /**
+     * @param {Object} scene - Three.js scene
+     * @param {Object} hole - HoleModel or generated hole
+     * @param {Object} [options] - { low: true } halves detail for phones
+     */
+    constructor(scene, hole, { low = false } = {}) {
+        this.scene = scene;
+        this.hole = hole;
+        this.low = low;
+        this.theme = themeOf(hole.theme);
+        this.group = new THREE.Group();
+        this.group.name = 'hole';
+        this.time = { value: 0 };
+        this.clearing = { value: new THREE.Vector2(0, 0) };
+        setSky(scene, skyOf(this.theme));
+        this.addGround();
+        this.addSurroundings();
+        this.addWater();
+        this.addTrees();
+        if (!low) this.addGrass();
+        this.addPin();
+        scene.add(this.group);
+    }
+
+    add(name, mesh) {
+        mesh.name = name;
+        this.group.add(mesh);
+        return mesh;
+    }
+
+    addGround() {
+        const { hole, theme } = this;
+        const { minX, maxX, minZ, maxZ } = hole.bounds;
+        const spacing = (hole.grid?.spacing ?? 1.5);
+        const xs = axis(minX, maxX, spacing), zs = axis(minZ, maxZ, spacing);
+        // One extra ring drops straight down, hiding the seam with the surroundings
+        const edge = values => [values[0], ...values, values.at(-1)];
+        const outerX = edge(xs), outerZ = edge(zs);
+        const geometry = gridGeometry(outerX, outerZ, (x, z) => hole.heightAt(x, z));
+        const position = geometry.attributes.position;
+        const shade = new Float32Array(position.count);
+        const inner = treeShade(xs, zs, hole.trees);
+        for (let r = 0; r < outerZ.length; r++) for (let c = 0; c < outerX.length; c++) {
+            const i = r * outerX.length + c;
+            const isSkirt = r === 0 || c === 0 || r === outerZ.length - 1 || c === outerX.length - 1;
+            if (isSkirt) position.setY(i, position.getY(i) - SKIRT_DROP);
+            else shade[i] = inner[(r - 1) * xs.length + c - 1];
+        }
+        geometry.setAttribute('shade', new THREE.BufferAttribute(shade, 1));
+
+        const { data, width, height } = paintSurfaces(hole);
+        this.mask = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
+        this.mask.magFilter = THREE.LinearFilter;
+        this.mask.minFilter = THREE.LinearMipmapLinearFilter;
+        this.mask.generateMipmaps = true;
+        this.mask.anisotropy = this.low ? 2 : 8;
+        this.mask.needsUpdate = true;
+
+        const material = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+        const colour = value => ({ value: new THREE.Color(value) });
+        const uniforms = {
+            uMask: { value: this.mask },
+            uNoise: noiseUniform(),
+            uBounds: { value: new THREE.Vector4(minX, minZ, maxX - minX, maxZ - minZ) },
+            uFloor: colour(theme.forestFloor ?? theme.rough),
+            uRough: colour(theme.rough),
+            uRoughDry: colour(theme.roughDry),
+            uFairway: colour(theme.fairway),
+            uFairwayLight: colour(theme.fairwayLight),
+            uGreen: colour(theme.green),
+            uSand: colour(theme.sand)
+        };
+        material.onBeforeCompile = shader => {
+            Object.assign(shader.uniforms, uniforms);
+            shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${GROUND_VERTEX}`)
+                .replace('#include <begin_vertex>', `#include <begin_vertex>
+vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade = shade;`);
+            shader.fragmentShader = shader.fragmentShader
+                .replace('void main() {', `${GROUND_FRAGMENT}\nvoid main() {`)
+                .replace('#include <color_fragment>', 'diffuseColor.rgb = groundColour();')
+                .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = bumpNormal(normal);');
+        };
+        const ground = this.add('ground', new THREE.Mesh(geometry, material));
+        ground.receiveShadow = true;
+        ground.onBeforeRender = () => { this.time.value = performance.now() / 1000 % 3600; };
+    }
+
+    addSurroundings() {
+        const { far, bounds } = this.hole;
+        const inset = far.spacing * 0.5;
+        const inside = (x, z) => x > bounds.minX - inset * 0.2 && x < bounds.maxX + inset * 0.2 && z > bounds.minZ - inset * 0.2 && z < bounds.maxZ + inset * 0.2;
+        const lines = (min, count, low, high) => [...new Set([...Array.from({ length: count }, (_, i) => min + i * far.spacing), low, high])].sort((a, b) => a - b);
+        const xs = lines(far.minX, far.columns, bounds.minX, bounds.maxX), zs = lines(far.minZ, far.rows, bounds.minZ, bounds.maxZ);
+        // Along the hole's edge follow the fine ground, so the two meet
+        const onEdge = (x, z) => (x === bounds.minX || x === bounds.maxX) && z >= bounds.minZ && z <= bounds.maxZ
+            || (z === bounds.minZ || z === bounds.maxZ) && x >= bounds.minX && x <= bounds.maxX;
+        const geometry = gridGeometry(xs, zs, (x, z) => onEdge(x, z) ? this.hole.heightAt(x, z) - 0.15 : far.at(x, z) - (inside(x, z) ? FAR_DROP : 0));
+        const material = new THREE.MeshStandardMaterial({ color: this.theme.far, roughness: 1 });
+        material.onBeforeCompile = shader => {
+            shader.uniforms.uNoise = noiseUniform();
+            shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;');
+            shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec2 vGround;\n${NOISE}\nvoid main() {`)
+                .replace('#include <color_fragment>', 'diffuseColor.rgb *= 0.55 + 0.5 * fbm(vGround * 0.02) + 0.4 * fbm(vGround * 0.16);');
+        };
+        this.add('surroundings', new THREE.Mesh(geometry, material));
+        if (this.hole.horizon) this.add('horizon', createHorizon(this.hole.horizon, this.theme, skyOf(this.theme).horizon));
+        if (Number.isFinite(this.hole.seaLevel)) {
+            const sea = this.add('sea', new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), this.waterMaterial()));
+            sea.rotation.x = -Math.PI / 2;
+            sea.position.set((bounds.minX + bounds.maxX) / 2, this.hole.seaLevel, (bounds.minZ + bounds.maxZ) / 2);
+        }
+    }
+
+    waterMaterial() {
+        if (this.water) return this.water;
+        this.water = new THREE.MeshStandardMaterial({ color: this.theme.water ?? 0x2f6a80, roughness: 0.16, metalness: 0.25 });
+        this.water.onBeforeCompile = shader => {
+            shader.uniforms.uTime = this.time;
+            shader.uniforms.uNoise = noiseUniform();
+            shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xz;');
+            shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${WATER_FRAGMENT}\nvoid main() {`)
+                .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = rippled(normal, length(vViewPosition));');
+        };
+        return this.water;
+    }
+
+    addGrass() {
+        const { grid, bounds } = this.hole;
+        this.grass = createGrass({ grid, bounds, mask: this.mask, theme: this.theme, time: this.time, clearing: this.clearing });
+        this.add('grass', this.grass.mesh);
+    }
+
+    /** Keeps the grass short around the ball */
+    setClearing({ x, z }) {
+        this.clearing.value.set(x, z);
+    }
+
+    addWater() {
+        this.hole.areas.water.forEach((rings, i) => {
+            const toPoints = ring => Array.from({ length: ring.length / 2 }, (_, i) => new THREE.Vector2(ring[i * 2], -ring[i * 2 + 1]));
+            const shape = new THREE.Shape(toPoints(rings[0]));
+            shape.holes = rings.slice(1).map(ring => new THREE.Path(toPoints(ring)));
+            const pond = this.add('water', new THREE.Mesh(new THREE.ShapeGeometry(shape), this.waterMaterial()));
+            pond.rotation.x = -Math.PI / 2;
+            pond.position.y = this.hole.waterLevels?.[i] ?? Math.max(...toPoints(rings[0]).map(p => this.hole.heightAt(p.x, -p.y))) + WATER_LIFT;
+        });
+    }
+
+    addTrees() {
+        const leaves = new Map(), bark = new Map();
+        const remember = (map, key, make) => map.get(key) ?? map.set(key, make()).get(key);
+        const plant = (trees, heightAt, near) => {
+            const shapes = treeShapes(this.theme, this.low || !near);
+            const placed = shapes.map(() => []);
+            for (let i = 0; i < trees.length; i += 3) {
+                const tree = treeAt(trees, i, this.theme);
+                placed[tree.variant].push(tree);
+            }
+            const dummy = new THREE.Object3D(), tint = new THREE.Color();
+            placed.forEach((members, v) => {
+                if (!members.length) return;
+                const shape = shapes[v];
+                const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => leafMaterial(shape.texture, this.time)), members.length));
+                const trunk = this.add('trees', new THREE.InstancedMesh(shape.wood, remember(bark, shape.bark, () => barkMaterial(shape.bark)), members.length));
+                members.forEach(({ x, z, height, spin, wideX, wideZ }, slot) => {
+                    dummy.position.set(x, heightAt(x, z) - 0.1, z);
+                    dummy.rotation.set(Math.sin(spin * 7) * 0.04, spin, Math.cos(spin * 5) * 0.04);
+                    dummy.scale.set(wideX, height, wideZ);
+                    dummy.updateMatrix();
+                    crown.setMatrixAt(slot, dummy.matrix);
+                    trunk.setMatrixAt(slot, dummy.matrix);
+                    const age = Math.abs(Math.sin(spin * 11));
+                    crown.setColorAt(slot, tint.setRGB(0.88 + 0.3 * age, 0.9 + 0.2 * age, 0.86 + 0.12 * age));
+                });
+                crown.castShadow = trunk.castShadow = near && !this.low;
+                crown.frustumCulled = trunk.frustumCulled = false;
+            });
+        };
+        plant(this.hole.trees, (x, z) => this.hole.heightAt(x, z), true);
+        if (!this.low) plant(this.hole.farTrees ?? [], (x, z) => this.hole.far.at(x, z), false);
+    }
+
+    addPin() {
+        const { x, z } = this.hole.pin;
+        const y = this.hole.heightAt(x, z);
+        const cup = this.add('cup', new THREE.Mesh(new THREE.CircleGeometry(this.hole.cupRadius, 32), new THREE.MeshBasicMaterial({ color: 0x0a0a0a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })));
+        cup.position.set(x, y + CUP_LIFT, z);
+        const slope = this.hole.normalAt?.(x, z);
+        if (slope) cup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(slope.x, slope.y, slope.z));
+        else cup.rotation.x = -Math.PI / 2;
+
+        const pole = this.add('pole', new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, FLAG_HEIGHT, 8), new THREE.MeshStandardMaterial({ color: 0xf8f5e6 })));
+        pole.position.set(x, y + FLAG_HEIGHT / 2, z);
+        pole.castShadow = true;
+        const cloth = new THREE.PlaneGeometry(1.5, 0.9, 8, 1);
+        const waves = cloth.attributes.position;
+        for (let i = 0; i < waves.count; i++) waves.setZ(i, Math.sin((waves.getX(i) + 0.75) * 3.2) * 0.09);
+        cloth.computeVertexNormals();
+        const flag = this.add('flag', new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({ color: 0xe5342b, side: THREE.DoubleSide, emissive: 0x5a0f0b })));
+        flag.position.set(x + 0.78, y + FLAG_HEIGHT - 0.5, z);
+        flag.castShadow = true;
+    }
+
+    dispose() {
+        this.scene.remove(this.group);
+        const materials = new Set();
+        this.group.traverse(object => {
+            if (object.name !== 'trees') object.geometry?.dispose(); // Tree shapes are shared between holes
+            if (object.material) materials.add(object.material);
+            object.dispose?.();
+        });
+        materials.forEach(material => material.dispose()); // Foliage textures are shared too
+        this.mask.dispose();
+        this.grass?.dispose();
+    }
+}

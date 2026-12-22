@@ -1,4 +1,6 @@
+// landing.js - What a page address means, and the links the menu builds
 import { normalizeRoomCode } from '../net/protocol.js';
+import { isCourseId } from '../courses/courseId.js';
 
 export function landingMode(search) {
     const params = new URLSearchParams(search);
@@ -16,26 +18,24 @@ export function prefersJoinFirst(matchMedia) {
     return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 }
 
-export function showLanding({ onSolo }) {
-    const landing = document.getElementById('landing');
-    const form = document.getElementById('landing-join');
-    const code = document.getElementById('landing-code');
-    const error = document.getElementById('landing-error');
+const ROUND_LENGTHS = [9, 18];
 
-    landing.hidden = false;
-    landing.classList.toggle('join-first', prefersJoinFirst(window.matchMedia?.bind(window)));
+/**
+ * @param {string} search - Page query string
+ * @returns {Object} {courseId, holes, firstHole}; courseId is null for generated holes
+ */
+export function roundFrom(search) {
+    const params = new URLSearchParams(search);
+    const courseId = params.get('course');
+    const holes = Number(params.get('holes'));
+    const firstHole = Number(params.get('hole'));
+    return {
+        courseId: isCourseId(courseId) ? courseId : null,
+        holes: ROUND_LENGTHS.includes(holes) ? holes : ROUND_LENGTHS[0],
+        firstHole: Number.isInteger(firstHole) && firstHole >= 1 && firstHole <= 18 ? firstHole : 1
+    };
+}
 
-    document.getElementById('landing-solo').addEventListener('click', () => {
-        landing.hidden = true;
-        onSolo();
-    });
-    document.getElementById('landing-host').addEventListener('click', () => {
-        window.location.assign('index.html?host');
-    });
-    form.addEventListener('submit', (event) => {
-        event.preventDefault();
-        const path = joinPathFor(code.value);
-        if (path) window.location.assign(path);
-        else error.textContent = 'Room codes are four letters.';
-    });
+export function roundPath(mode, { courseId = null, holes = 9 } = {}) {
+    return `index.html?${mode === 'host' ? 'host' : 'solo'}${courseId ? `&course=${courseId}` : ''}&holes=${holes}`;
 }

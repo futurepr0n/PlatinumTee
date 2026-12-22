@@ -4,3 +4,4 @@ node_modules/
 .worktrees/
 worktrees/
 .DS_Store
+tools/course-builder/.cache/

@@ -1,0 +1,113 @@
+/* Start menu and course selection; the game's own controls stay hidden until a round begins */
+body.menu-open > :not(#menu):not(#loading) { display: none; }
+
+#menu {
+    --ink: #f4f6ef;
+    --soft: rgba(244, 246, 239, 0.74);
+    --panel: rgba(12, 24, 18, 0.62);
+    --edge: rgba(244, 246, 239, 0.18);
+    --lime: #d8f26e;
+    position: fixed;
+    inset: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    color: var(--ink);
+    background: #16281d;
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    overflow: auto;
+}
+
+#menu [hidden], #menu[hidden], #loading[hidden], .map-credit[hidden] { display: none; }
+#menu-stage { position: fixed; inset: 0; }
+#menu-stage canvas { display: block; cursor: grab; }
+#menu-stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, rgba(8, 18, 13, 0.72) 0%, rgba(8, 18, 13, 0.42) 34%, transparent 64%);
+}
+
+#menu > :not(#menu-stage) { position: relative; z-index: 1; }
+#menu button { margin: 0; font: inherit; color: inherit; cursor: pointer; }
+#menu :focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
+
+.menu-top { display: flex; align-items: center; gap: 20px; padding: 24px clamp(20px, 5vw, 64px); pointer-events: none; }
+.menu-top > * { pointer-events: auto; }
+.menu-brand { font-size: 1.15rem; font-weight: 500; letter-spacing: 0.01em; }
+.menu-brand b { font-weight: 800; }
+#menu .menu-back { padding: 8px 14px; border: 1px solid var(--edge); border-radius: 999px; background: var(--panel); font-size: 0.95rem; }
+
+.menu-home { align-self: safe center; width: min(460px, 100% - 40px); margin-left: clamp(20px, 5vw, 64px); padding-bottom: 72px; }
+.menu-home h1 { margin: 0 0 14px; font-size: clamp(2.5rem, 6vw, 4.4rem); line-height: 1.02; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance; }
+.menu-lead { margin: 0 0 28px; max-width: 36ch; font-size: 1.1rem; line-height: 1.5; color: var(--soft); }
+
+.landing-options { display: grid; gap: 12px; }
+.join-first #landing-join { order: -1; }
+#menu .landing-option {
+    display: grid;
+    gap: 3px;
+    padding: 16px 20px;
+    text-align: left;
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    background: var(--panel);
+    backdrop-filter: blur(14px);
+    transition: background 0.15s, border-color 0.15s;
+}
+#menu button.landing-option:hover { border-color: rgba(244, 246, 239, 0.5); background: rgba(22, 42, 31, 0.78); }
+.landing-option strong { font-size: 1.15rem; font-weight: 650; }
+.landing-option span { font-weight: 400; font-size: 0.93rem; color: var(--soft); }
+#menu .landing-option.primary, #menu .menu-start { border-color: transparent; background: var(--lime); color: #17230f; }
+#menu .landing-option.primary:hover, #menu .menu-start:hover { background: #e5fa8c; }
+.landing-option.primary span { color: rgba(23, 35, 15, 0.78); }
+#landing-join label { display: grid; gap: 3px; }
+.landing-code-row { display: flex; gap: 10px; margin-top: 10px; }
+#landing-code { flex: 1; min-width: 0; padding: 10px 14px; border: 1px solid var(--edge); border-radius: 10px; background: rgba(0, 0, 0, 0.3); color: var(--ink); font: 600 1.15rem/1.2 inherit; font-family: inherit; letter-spacing: 0.2em; text-transform: uppercase; }
+#landing-code::placeholder { color: rgba(244, 246, 239, 0.5); }
+#menu .landing-code-row button { padding: 10px 20px; border-radius: 10px; background: rgba(244, 246, 239, 0.16); font-weight: 650; }
+#landing-error { margin: 0; color: #ffc2b5; font-size: 0.93rem; }
+#landing-error:not(:empty) { margin-top: 8px; }
+
+.menu-courses { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-height: 0; max-height: 100%; width: min(450px, 100% - 40px); padding-bottom: 28px; margin: 4px 0 0 clamp(20px, 5vw, 64px); }
+.menu-courses h2 { margin: 0 0 18px; font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; }
+#course-list { display: grid; align-content: start; gap: 12px; min-height: 0; padding-right: 10px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(244, 246, 239, 0.4) transparent; }
+#menu .course-card { display: grid; grid-template-columns: 116px 1fr; gap: 16px; padding: 12px; text-align: left; border: 1px solid var(--edge); border-radius: 14px; background: var(--panel); backdrop-filter: blur(14px); }
+#menu .course-card:hover { border-color: rgba(244, 246, 239, 0.5); }
+#menu .course-card[aria-checked="true"] { border-color: var(--lime); box-shadow: inset 0 0 0 1px var(--lime); }
+.course-map { display: grid; place-items: center; min-height: 104px; border-radius: 8px; background: #2c4a2c; overflow: hidden; }
+.course-map:empty { background: linear-gradient(#a8cbe6 0 48%, #6fa84a 48% 70%, #578d3a 70%); }
+.course-map svg { width: 100%; height: 116px; }
+.map-fairway, .map-tee { fill: #7fb552; }
+.map-green { fill: #cdeb94; }
+.map-bunker { fill: #efe2bf; }
+.map-water { fill: #5b9dbf; }
+.course-text { display: grid; align-content: center; gap: 2px; }
+.course-text strong { font-size: 1.12rem; }
+.course-text small { font-size: 0.86rem; font-weight: 400; color: var(--soft); }
+.course-text em { margin-top: 5px; font-style: normal; font-weight: 400; font-size: 0.9rem; line-height: 1.4; }
+
+.round-length { display: flex; gap: 6px; margin: 16px 0; padding: 5px; border-radius: 12px; background: var(--panel); border: 1px solid var(--edge); }
+#menu .round-length button { flex: 1; padding: 9px; border-radius: 8px; background: transparent; font-weight: 550; }
+#menu .round-length button[aria-checked="true"] { background: rgba(244, 246, 239, 0.9); color: #17230f; }
+#menu .menu-start { width: 100%; padding: 16px; border-radius: 14px; font-size: 1.12rem; font-weight: 700; }
+
+#menu #hole-browser { position: fixed; right: clamp(20px, 5vw, 64px); bottom: 48px; text-align: center; }
+.hole-facts { display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 999px; background: var(--panel); border: 1px solid var(--edge); backdrop-filter: blur(14px); }
+.hole-facts output { min-width: 190px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#menu .hole-facts button { width: 40px; height: 40px; padding: 0; border-radius: 50%; background: rgba(244, 246, 239, 0.14); font-size: 1.4rem; line-height: 1; }
+.hole-hint { margin: 8px 0 0; font-size: 0.86rem; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
+
+.map-credit { margin: 0; font-size: 12px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+.map-credit a { color: inherit; }
+#menu #menu-credit { position: fixed; right: 16px; bottom: 12px; }
+#game-credit { position: absolute; right: 12px; bottom: 58px; z-index: 90; }
+
+#loading { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: #16281d; color: #f4f6ef; font: 500 1.2rem "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+
+@media (max-width: 760px) {
+    #menu-stage::after { background: linear-gradient(180deg, rgba(8, 18, 13, 0.35), rgba(8, 18, 13, 0.78)); }
+    .menu-courses, .menu-home { margin-inline: 20px; width: auto; }
+    #menu #hole-browser { position: static; margin: 0 20px 64px; }
+    .hole-facts { justify-content: space-between; }
+}

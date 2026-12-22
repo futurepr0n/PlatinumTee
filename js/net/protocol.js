@@ -26,7 +26,7 @@ const MSG = Object.freeze({
     ERROR: 'error'
 });
 
-const PROTOCOL_VERSION = 6;
+const PROTOCOL_VERSION = 7;
 const INPUT_MODE_LABELS = Object.freeze({
     classic: 'Classic',
     trackball: 'Trackball',

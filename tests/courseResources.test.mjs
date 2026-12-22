@@ -18,26 +18,21 @@ function disposedFlag(resource) {
     return state;
 }
 
-test('replacing a hole frees the old hole meshes but keeps shared decor resources', () => {
+test('replacing a hole frees the old hole meshes but keeps shared tree shapes', () => {
     const scene = trackingScene();
     Course.initCourse(scene);
     Course.generateNewHole();
 
-    const first = [...scene.objects];
-    const treeMeshes = first.filter(o => o.geometry?.type === 'ConeGeometry');
-    assert.ok(treeMeshes.length > 1);
-    assert.ok(treeMeshes.every(o => o.geometry === treeMeshes[0].geometry));
-
-    const uniqueGeometries = first
-        .filter(o => (['CylinderGeometry', 'PlaneGeometry'].includes(o.geometry?.type) && o.geometry.parameters?.radiusTop !== 0.2)
-            || (o.geometry?.type === 'CircleGeometry' && o.geometry.parameters?.radius !== 1))
-        .map(o => ({ o, flag: disposedFlag(o.geometry) }));
-    const sharedFlag = disposedFlag(treeMeshes[0].geometry);
-
+    const [first] = scene.objects;
+    const own = [], shared = [];
+    first.traverse(object => {
+        if (object.geometry) (object.name === 'trees' ? shared : own).push(disposedFlag(object.geometry));
+    });
     Course.generateNewHole();
 
-    assert.ok(uniqueGeometries.length >= 4);
-    assert.ok(uniqueGeometries.every(({ flag }) => flag.disposed));
-    assert.equal(sharedFlag.disposed, false);
-    assert.ok(uniqueGeometries.every(({ o }) => !scene.objects.has(o)));
+    assert.ok(own.length >= 5 && shared.length >= 1);
+    assert.ok(own.every(flag => flag.disposed));
+    assert.ok(shared.every(flag => !flag.disposed));
+    assert.equal(scene.objects.has(first), false);
+    assert.equal(scene.objects.size, 1);
 });

@@ -1,5 +1,6 @@
 // watchMessages.js - Validates game:hole, game:ball, game:camera, game:aim and game:update payloads
 import { isValidId } from './shotRequest.js';
+import { isCourseId } from '../courses/courseId.js';
 
 const UINT32_RANGE = 4294967296;
 const MAX_COORDINATE = 10000;
@@ -34,12 +35,13 @@ function cleanBall(ball) {
 }
 
 /**
- * @returns {Object|null} {seed, hole, par, yards, tee, holePosition, balls} or null when invalid
+ * @returns {Object|null} {seed, course, hole, par, yards, tee, holePosition, balls} or null when invalid
  */
 function validateHole(payload) {
     if (!payload || typeof payload !== 'object') return null;
     const { seed, hole, par, yards } = payload;
     if (!isIntegerIn(seed, 0, UINT32_RANGE - 1) || !isIntegerIn(hole, 1, MAX_HOLE)) return null;
+    if (payload.course != null && !isCourseId(payload.course)) return null;
     if (!isIntegerIn(par, 3, 5) || !isIntegerIn(yards, 0, MAX_YARDS)) return null;
 
     const tee = cleanPoint(payload.tee);
@@ -49,7 +51,7 @@ function validateHole(payload) {
 
     const balls = payload.balls.map(cleanBall);
     if (balls.some(ball => !ball)) return null;
-    return { seed, hole, par, yards, tee, holePosition, balls };
+    return { seed, course: payload.course ?? null, hole, par, yards, tee, holePosition, balls };
 }
 
 /**
