@@ -131,7 +131,7 @@ function fitGrip(hits, bias, previous, kind) {
     const twist = unit(minus(ref, axis.map(v => v * dot(ref, axis))));
     const values = hits.map(h => h.raw);
     const tuned = group.length === 3 && values.every((v, i) => v > (values[i - 1] || 0) + 0.04);
-    const points = tuned ? values : untunedPoints(group.map(h => h.raw / (hits.length === 3 ? 1 : k.levels[hits.indexOf(h)])), k);
+    const points = tuned ? values : untunedPoints(hits.map((h, i) => h.raw / (hits.length === 3 ? 1 : k.levels[i])), k);
     return { axis, twist, bias, points, tuned, straight: ref !== shaft, kind: k.name };
 }
 
@@ -206,7 +206,7 @@ function stroke(profile = defaults, scale = 1, kind = profile.kind) {
             const impactSpeed = median(speeds.map(s => s.speed));
             if (impactSpeed > k.minImpactDegPerSec) {
                 const raw = rawPower(peak, impactSpeed, k);
-                result = { ...state, ok: true, impactSpeed, impactT, raw, axis, path, power: power(raw, points, scale, k),
+                result = { ...state, ok: true, impactSpeed, impactT, raw, axis, path, points, power: power(raw, points, scale, k),
                     tempo: impactSpeed / (k.speedDegPerSec / k.backswingDeg * peak) };
                 return result;
             }

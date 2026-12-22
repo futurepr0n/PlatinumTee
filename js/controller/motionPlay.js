@@ -42,8 +42,8 @@ export function shotSummary(intent, kind) {
 }
 
 // What the sensors measured, logged by the server so power can be tuned from real swings.
-function swingReading(result, { kind, profile }) {
-    return { kind, back: result.backswing, speed: result.impactSpeed, raw: result.raw, points: profile.points ?? null };
+function swingReading(result, { kind }) {
+    return { kind, back: result.backswing, speed: result.impactSpeed, raw: result.raw, points: result.points ?? null };
 }
 
 export class MotionPlay {

@@ -276,3 +276,14 @@ test('Pro.fit records the kind and defaults to putt', () => {
     assert.equal(Pro.fit([...directions, ...hits], [0, 0, 0]).kind, 'putt');
     assert.equal(Pro.fit([...directions, ...hits], [0, 0, 0], undefined, 'driver').kind, 'driver');
 });
+
+test('calibration swings along different axes still scale from the strongest one', () => {
+    const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    const hits = [0.4, 0.6, 0.8].map((raw, i) => ({ raw, axis: axes[i] }));
+    assert.deepEqual(Motion.fitGrip(hits, [0, 0, 0], undefined, 'driver').points, [0.5 * 0.8, 0.75 * 0.8, 0.8]);
+});
+
+test('an impact reports the anchors it was scored with', () => {
+    const old = { ...Motion.defaults, points: [0.24, 0.54, 0.9], tuned: false };
+    assert.deepEqual(run(swing(STRENGTHS.driver[1]), 'driver', old).impacts[0].points, [0.375, 0.5625, 0.75]);
+});
