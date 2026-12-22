@@ -5,13 +5,13 @@ import { BACK_ZONES, FORWARD_ZONES, PATH_NAMES, SWING_PATHS } from '../shotContr
 
 const HINT = 'Pull back to A–C, then swing through 1–3';
 const PUTT_HINT = 'Pull back, then stroke through. Longer goes farther';
-const DESIGN_SIZE = 280; // Strokes on a larger dial are measured as if on one this wide, so size adds control
+const DESIGN_SIZE = 280; // Putts on a larger dial are measured as if on one this wide, so size adds control
 const CENTRE = 150;
 const BALL_SIZE = 104; // In dial units, out of 300
 const DIMPLES = 130;
 const SPIN_DAMPING = 0.93;
 const REST_SPIN = 0.002;
-const PAUSE_ENDS_SWING_MS = 180;
+const PAUSE_ENDS_SWING_MS = 180, PAUSE_ENDS_PUTT_MS = 400; // Putts are slower
 const OUTSIDE_MARGIN = 32;
 
 const radians = degrees => degrees * Math.PI / 180;
@@ -133,7 +133,7 @@ export class TrackballPad {
         event.preventDefault();
         this.pointerId = event.pointerId;
         this.root.setPointerCapture(event.pointerId);
-        this.scale = Math.min(1, DESIGN_SIZE / (this.dial.clientWidth || DESIGN_SIZE));
+        this.scale = this.isPutt ? Math.min(1, DESIGN_SIZE / (this.dial.clientWidth || DESIGN_SIZE)) : 1;
         this.points = [this.pointOf(event)];
         this.show({ back: null, forward: null });
         this.showPower(0);
@@ -154,7 +154,7 @@ export class TrackballPad {
         if (this.isOutside(event)) {
             this.finish();
         } else {
-            this.finishTimer = setTimeout(() => this.finish(), PAUSE_ENDS_SWING_MS);
+            this.finishTimer = setTimeout(() => this.finish(), this.isPutt ? PAUSE_ENDS_PUTT_MS : PAUSE_ENDS_SWING_MS);
         }
     }
 

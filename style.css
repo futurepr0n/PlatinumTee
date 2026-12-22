@@ -382,10 +382,11 @@ body.hosting #controls, body.hosting #info, body.hosting #club-select, body.host
 @media (max-width: 600px) {
     :is(#fly-control, #flag-control) { left: auto; right: 10px; top: 256px; transform: none; }
     #flag-control { top: 306px; }
-    body[data-control-mode="trackball"] #fly-control { top: 212px; width: 92px; padding: 6px; }
-    body[data-control-mode="trackball"] #flag-control { top: 262px; width: 92px; padding: 6px; }
+    /* Either side of the mode switch, above the aim bar */
+    body[data-control-mode="trackball"] :is(#fly-control, #flag-control) { top: 192px; min-height: 0; width: 86px; padding: 5px; font-size: 12px; }
+    body[data-control-mode="trackball"] #flag-control { right: auto; left: 10px; }
 }
-@media (max-width: 600px) and (max-height: 760px) { body[data-control-mode="trackball"] #fly-control { top: 146px; min-height: 0; padding: 5px; font-size: 12px; } body[data-control-mode="trackball"] #flag-control { top: 184px; min-height: 0; padding: 5px; font-size: 12px; } }
+@media (max-width: 600px) and (max-height: 760px) { body[data-control-mode="trackball"] :is(#fly-control, #flag-control) { top: 142px; } }
 
 /* The controls span the screen; only what is drawn in them takes presses, so buttons behind the gaps still work */
 #controls { pointer-events: none; }

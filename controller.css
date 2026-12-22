@@ -591,5 +591,6 @@ body:has(#play:not([hidden])):not(.trackball-play) #watch-root .look-switch { in
     body.trackball-play.putting #play #spin-ball small { display: none; }
     body.trackball-play.putting #swipe-pad { width: min(100%, 100vh - 362px); width: min(100%, 100svh - 362px); }
 }
-.putting #turn-status { white-space: nowrap; font-size: 1.05rem; }
+.putting #turn-status { min-width: 0; font-size: 1.05rem; line-height: 1.15; }
+.putting :is(#fly-button, #flag-button) { flex: none; }
 .putting :is(#fly-button, #flag-button) { padding-inline: 11px; margin: 0; }

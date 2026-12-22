@@ -42,3 +42,7 @@
 @media (max-width: 600px) and (max-height: 760px) {
     body[data-control-mode="trackball"] :is(#shot-power-info, .tb-chart) { display: none !important; }
 }
+/* Putting solo on a phone: the dial takes the width the screen allows, for finer strokes */
+@media (max-width: 600px) {
+    body[data-control-mode="trackball"] #trackball-control.putting { width: max(29vh, min(330px, 92vw, 100vh - 464px)); width: max(29vh, min(330px, 92vw, 100svh - 464px)); }
+}

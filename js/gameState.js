@@ -632,6 +632,7 @@ function getBallSnapshot() {
 
 function loadBallSnapshot({ x, y, z, strokes }) {
     if (state.gameState === GameState.IN_FLIGHT) return false;
+    state.flagChoice = null;
 
     state.ball.position.set(x, y, z);
     state.ball.rotation.set(0, 0, 0);
@@ -645,6 +646,7 @@ function loadBallSnapshot({ x, y, z, strokes }) {
  * @returns {boolean} True if there are more holes, false if the round is complete
  */
 function nextHole() {
+    state.flagChoice = null;
     // Check if we've finished all holes
     if (state.currentHole === lastHole()) {
         // Round complete
@@ -737,6 +739,7 @@ function getScoreCard() {
  * Reset the entire game
  */
 function resetGame() {
+    state.flagChoice = null;
     // Reset to first hole
     state.currentHole = state.firstHole;
     

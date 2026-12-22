@@ -45,7 +45,7 @@ const HOLE_VERTICAL_TOLERANCE = 0.2; // Ball Y position tolerance for hole entry
 const IN_HOLE_DEPTH_THRESHOLD = 0.05; // How far below hole.position.y ball is considered "in"
 
 const FLAG_RADIUS = 0.02, FLAG_HEIGHT = 4;
-const FLAG_REBOUND = 0.25, FLAG_GRAZE = 0.85; // The stick gives, soaking up most of a square hit
+const FLAG_REBOUND = 0.45, FLAG_GRAZE = 0.85; // A square hit drops at about twice the pace the bare hole takes; harder ones come back out
 
 const PUTTER_BOUNCE_FACTOR = 0.05;
 const DEFAULT_BOUNCE_BASE = 0.3;

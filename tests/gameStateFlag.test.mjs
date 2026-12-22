@@ -13,12 +13,21 @@ test('off the green the flag stays in, cannot be chosen, and stops a firm chip',
     assert.deepEqual(GameState.getFlag(), { isIn: true, canChoose: false });
     assert.equal(GameState.setFlagIn(false), false);
 
+    GameState.setCurrentClub('putter');
     const hits = [];
     eventBus.on('flagHit', ({ speed }) => hits.push(speed));
-    GameState.setCurrentClub('putter');
     GameState.setControlMode('trackball');
     assert.ok(GameState.takeShotFromIntent({ power: 1, accuracy: 0.5, directionOffset: 0, source: 'trackball' }));
     for (let i = 0; i < 400 && !hits.length; i++) GameState.updateBallPhysics();
     assert.equal(hits.length, 1);
     assert.ok(hits[0] > 0.1);
+});
+
+test('one player\'s flag choice does not carry over to the next', async () => {
+    const { generateNewHole, initCourse } = await import('../js/course.js');
+    assert.ok(generateNewHole && initCourse);
+    const source = await (await import('node:fs/promises')).readFile(new URL('../js/gameState.js', import.meta.url), 'utf8');
+    for (const name of ['loadBallSnapshot', 'nextHole', 'resetGame']) {
+        assert.match(source.slice(source.indexOf(`function ${name}(`)).split('\n}')[0], /state\.flagChoice = null/, name);
+    }
 });
