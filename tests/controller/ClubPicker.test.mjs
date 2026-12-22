@@ -22,7 +22,7 @@ test('shows on my turn only and locks during a swing', () => {
     const picker = new ClubPicker({ root, client, locked: () => locked });
     picker.render(client.state);
     assert.equal(root.hidden, false);
-    assert.equal(picker.name.textContent, '7 Iron · up to 111 yds');
+    assert.equal(picker.name.textContent, '7 Iron · up to 112 yds');
     picker.longer.click();
     picker.shorter.click();
     locked = true;

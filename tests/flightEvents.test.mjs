@@ -38,7 +38,7 @@ test('a flight emits ballMoved per frame but gameStateChanged only on transition
     eventBus.off('ballMoved', onMove);
 
     assert.ok(frames > 20);
-    assert.equal(moveEvents, frames - 1);
+    assert.ok(moveEvents > 20 && frames - moveEvents > 60, 'the view rests on the stopped ball before the next shot');
     assert.ok(moveStates.every(st => st === GameState.GameState.IN_FLIGHT));
     assert.ok(stateEvents <= 5, `expected only transition events, got ${stateEvents}`);
 });

@@ -120,6 +120,13 @@ export class HoleModel {
         return 'rough';
     }
 
+    /** @returns {number|null} Height of the water here, or null on land */
+    waterLevelAt(x, z) {
+        if (this.surfaceAt(x, z) !== 'water') return null;
+        const pond = this.boxed.water.findIndex(area => insideRings(area.rings, x, z));
+        return Math.max(this.waterLevels?.[pond] ?? this.seaLevel ?? -Infinity, this.grid.at(x, z));
+    }
+
     isOutOfBounds({ x, z }) {
         const { minX, maxX, minZ, maxZ } = this.bounds;
         return x < minX || x > maxX || z < minZ || z > maxZ;

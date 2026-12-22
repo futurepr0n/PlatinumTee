@@ -1,6 +1,7 @@
 // sceneSetup.js - Camera, renderer, lights and ball meshes shared by the game and the watch view
 
 import * as THREE from 'three';
+import { ballSkin } from './effects/ballSkin.js';
 import { isTelevision } from './looks/preference.js';
 
 const SHADOW_REACH = 48;
@@ -71,12 +72,8 @@ function addLights(scene, { shadows = true } = {}) {
  * @returns {Object} Three.js mesh
  */
 function createBallMesh(color = 0xffffff) {
-    const ballGeometry = new THREE.SphereGeometry(BALL_RADIUS, 32, 32);
-    const ballMaterial = new THREE.MeshStandardMaterial({ 
-        color,
-        metalness: 0.2,
-        roughness: 0.3
-    });
+    const ballGeometry = new THREE.SphereGeometry(BALL_RADIUS, 48, 32);
+    const ballMaterial = new THREE.MeshPhysicalMaterial({ color, ...ballSkin(), roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.2, emissive: color, emissiveIntensity: 0.22 }); // Stays white when the sun is behind it
     const ball = new THREE.Mesh(ballGeometry, ballMaterial);
     ball.castShadow = true;
     return ball;

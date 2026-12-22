@@ -337,6 +337,7 @@ function getTerrainData() {
         getHeightAt: getTerrainHeightAt,
         getNormalAt: getTerrainNormalAt,
         getSurfaceAt,
+        getWaterLevelAt,
         trees
     };
 }
@@ -353,6 +354,11 @@ function getSurfaceAt(x, z) {
     if (greenZone && inside(greenZone)) return 'green';
     if (!fairway || insideRings(fairway, x, z) || Math.hypot(x, z) < 4) return 'fairway';
     return 'rough';
+}
+
+/** @returns {number|null} Height of the water at x,z, or null on land */
+function getWaterLevelAt(x, z) {
+    return realHole ? realHole.waterLevelAt(x, z) : null;
 }
 
 function getBunkerZones() {
@@ -393,6 +399,7 @@ export {
     hillHeightAt,
     getTerrainData,
     getSurfaceAt,
+    getWaterLevelAt,
     getBunkerZones,
     getAimPoint,
     isOutOfBounds,

@@ -9,6 +9,7 @@ import { Look } from '../looks/Look.js';
 import { LookSwitch } from '../looks/LookSwitch.js';
 import { loadHoleWhile } from '../courses/courseStore.js';
 import { prefersLowDetail, createCamera, setupRenderer, addLights, createBallMesh, createAimArrow, pointAimArrow } from '../sceneSetup.js';
+import { BallEffects } from '../effects/BallEffects.js';
 import { renderOverlay } from './overlay.js';
 
 const TOUCH_PIXEL_RATIO = 1.5;
@@ -65,6 +66,8 @@ export class WatchView {
         this.lookSwitch = new LookSwitch(container, { look: this.look, onChange: Course.redrawHole });
         Course.initCourse(this.scene, { low: touch, look: this.look });
 
+        this.effects = new BallEffects(this.scene, { heightAt: Course.getTerrainHeightAt, waterLevelAt: Course.getWaterLevelAt });
+
         this.resize = this.resize.bind(this);
         this.resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(this.resize) : null;
         if (this.resizeObserver) this.resizeObserver.observe(container);
@@ -105,6 +108,7 @@ export class WatchView {
         this.appliedCamera = null;
         this.followingId = null;
         this.showingResult = false;
+        this.effects.clear();
         for (const mesh of this.balls.values()) this.removeBall(mesh);
         this.balls.clear();
     }
@@ -131,8 +135,11 @@ export class WatchView {
         const positions = this.model.positions(now);
 
         for (const [playerId, position] of positions) {
-            this.ballMesh(playerId).position.set(position.x, position.y, position.z);
+            const mesh = this.ballMesh(playerId);
+            mesh.position.set(position.x, position.y, position.z);
+            if (this.builtHole) this.effects.follow(playerId, mesh, this.camera.position);
         }
+        this.effects.tick(now);
         this.updateCamera(positions, now);
         this.updateAim(positions);
 
@@ -213,6 +220,7 @@ export class WatchView {
         else window.removeEventListener('resize', this.resize);
         for (const mesh of this.balls.values()) this.removeBall(mesh);
         this.balls.clear();
+        this.effects.clear();
         Course.clearCourse();
         this.look.dispose();
         this.lookSwitch.remove();
