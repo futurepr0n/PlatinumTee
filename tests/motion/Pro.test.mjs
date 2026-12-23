@@ -158,3 +158,30 @@ test('a swing scores the same in calibration as in play', () => {
         assert.ok(Math.abs(learnt.raw - strikeOf(samples).raw) < 0.03, `${down}: ${learnt.raw} ${strikeOf(samples).raw}`);
     }
 });
+
+/** Back and through in half-cosine moves, slowing so the ball is met at `share` of the top speed */
+function slowingStroke({ back, ms, share, hz, shift = 0 }) {
+    const samples = [], reach = back * 2 / (1 + Math.sqrt(1 - share ** 2)); // the ball lies late in the forward move
+    const at = t => (t < 200 ? 0 : t < 900 ? back * (1 - Math.cos((t - 200) / 700 * Math.PI)) / 2 : back - reach * (1 - Math.cos(Math.min(1, (t - 900) / ms) * Math.PI)) / 2);
+    for (let t = shift; t < 900 + ms + 200; t += 1000 / hz) samples.push({ t: t + 1, x: (at(t + 0.25) - at(t - 0.25)) * 2000, y: 0, z: 0 });
+    return samples;
+}
+
+test('a stroke that slows into the ball also scores the same in calibration as in play', () => {
+    for (const [kind, back, ms] of [['putt', 25, 500], ['iron', 80, 400]]) {
+        for (const share of [0.9, 0.6, 0.4]) for (const hz of [60, 100]) for (const shift of [0, 5, 9]) {
+            const samples = slowingStroke({ back, ms, share, hz, shift });
+            const learnt = samples.map(Motion.learnSwing([0, 0, 0], kind, 'pro')).find(state => state.through);
+            const hit = samples.map(Motion.stroke({ ...driverProfile, kind }, 1, kind)).find(state => state.ok);
+            const label = `${kind} ${share} ${hz} ${shift}`;
+            assert.ok(learnt && hit, label);
+            assert.ok(Math.abs(learnt.raw - hit.raw) < 0.01, `${label}: ${learnt.raw} ${hit.raw}`);
+        }
+    }
+});
+
+test('a timid Pro calibration does not turn an ordinary drive into a full one', () => {
+    const read = Motion.stroke({ ...driverProfile, points: [0.08, 0.12, 0.16] }, 1, 'driver');
+    const hit = closingSwing({ closing: 0, back: 40, down: 300 }).map(read).find(state => state.ok);
+    assert.ok(hit.impactSpeed < 300 && hit.power < 0.85, `${hit.impactSpeed} ${hit.power}`);
+});

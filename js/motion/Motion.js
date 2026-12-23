@@ -15,6 +15,7 @@ const median = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const clamp = v => Math.max(0, Math.min(1, v));
 const zero = [0, 0, 0];
 const SPEED_LINE_MS = 60;
+const SLOWEST_FULL = 0.5; // share of a typical full swing's speed
 const GENERIC_POINTS = [0.24, 0.54, 0.9];
 const defaults = { bias: zero, twist: [0, 1, 0] };
 
@@ -127,7 +128,8 @@ function learnSwing(bias, kind, scheme = 'arcade') {
         // putt's calibration waits 50 ms after the apex, slightly longer than play.
         const through = peak >= k.minBackswingDeg && returning >= 2 && t - apex >= Math.max(50, k.minDownswingMs) &&
             apex - first >= Math.max(45, k.minTakeawayMs) &&
-            pos <= Math.min(1.5, peak * 0.15) && median(speeds) > k.learnMinDegPerSec;
+            pos <= (scheme === 'pro' ? 0 : Math.min(1.5, peak * 0.15)) && // Pro scores the crossing itself, as play does
+             median(speeds) > k.learnMinDegPerSec;
         return { peak, axis, through, returning: returning >= 2, raw: scheme === 'pro' ? speedAt(timed, at) / k.speedDegPerSec : rawPower(peak, median(speeds), k) };
     };
 }
@@ -158,7 +160,12 @@ function untunedPoints(fulls, kind) {
 
 // Full-swing profiles saved without personal anchors by earlier versions hold GENERIC_POINTS.
 function anchors(profile, k) {
-    const { points, tuned } = profile;
+    const { tuned } = profile;
+    let { points } = profile;
+    if (profile.aim && points && k.typicalFull) { // Pro scores speed alone, so a timid calibration must not make every swing full
+        const lift = Math.max(1, k.typicalFull * SLOWEST_FULL / points[2]);
+        points = points.map(point => point * lift);
+    }
     if (k.typicalFull && (!points || (tuned === false && points.every((v, i) => v === GENERIC_POINTS[i])))) return k.levels.map(level => level * k.typicalFull);
     if (!points) return points;
     const top = points[2];
@@ -225,8 +232,9 @@ function stroke(profile = defaults, scale = 1, kind = profile.kind) {
             const share = clamp(prev.pos / (prev.pos - pos));
             const impactT = prev.t + (t - prev.t) * share;
             const struck = faceFor(prev.twist + (twist - prev.twist) * share);
-            const impactSpeed = isPro ? speedAt(speeds, impactT) : median(speeds.map(s => s.speed));
-            if (impactSpeed > k.minImpactDegPerSec) {
+            const usual = median(speeds.map(s => s.speed));
+            if (usual > k.minImpactDegPerSec) {
+                const impactSpeed = isPro ? Math.max(k.minImpactDegPerSec, speedAt(speeds, impactT)) : usual;
                 const raw = isPro ? impactSpeed / k.speedDegPerSec : rawPower(peak, impactSpeed, k);
                 result = { ...state, ok: true, face: struck, ...faceToShot(struck, k, scheme), impactSpeed, impactT, raw, axis, path, points, power: power(raw, points, scale, k),
                     tempo: impactSpeed / (k.speedDegPerSec / k.backswingDeg * peak) };
