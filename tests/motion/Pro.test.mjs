@@ -209,5 +209,17 @@ test('wild swings cannot put full power out of reach, and a very timid calibrati
     profile = { ...profile, points: Motion.grownPoints(profile, swing(0.75), 'driver') };
     assert.ok(swing(0).points[2] > first * 1.2);
     for (let i = 0; i < 6; i++) profile = { ...profile, points: Motion.grownPoints(profile, swing(1.9), 'driver') ?? profile.points };
-    assert.ok(Math.abs(swing(0).points[2] - 0.75) < 0.001, String(swing(0).points[2]));
+    assert.ok(Math.abs(swing(0).points[2] - 0.9) < 0.001, String(swing(0).points[2]));
+});
+
+test('a hard full swing that is already slowing at the ball keeps its power; a putt is scored at the ball', () => {
+    const read = (kind, share, stray = false) => {
+        const samples = slowingStroke({ back: 90, ms: 330, share, hz: 60 });
+        if (stray) samples.find(sample => sample.x < -300).x -= 250;
+        return samples.map(Motion.stroke({ ...driverProfile, kind }, 1, kind)).find(state => state.ok).impactSpeed;
+    };
+    const top = 476; // deg/s that this stroke reaches
+    assert.ok(read('driver', 0.6) > top * 0.93, String(read('driver', 0.6)));
+    assert.ok(read('putt', 0.6) < top * 0.7, String(read('putt', 0.6)));
+    assert.ok(Math.abs(read('driver', 0.6, true) - read('driver', 0.6)) < 60);
 });
