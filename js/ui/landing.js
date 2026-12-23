@@ -25,7 +25,7 @@ export function prefersJoinFirst(matchMedia) {
     return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 }
 
-const ROUND_LENGTHS = [9, 18];
+const ROUND_LENGTHS = [3, 6, 9, 18], USUAL_LENGTH = 9;
 
 /**
  * @param {string} search - Page query string
@@ -38,7 +38,7 @@ export function roundFrom(search) {
     const firstHole = Number(params.get('hole'));
     return {
         courseId: isCourseId(courseId) ? courseId : null,
-        holes: ROUND_LENGTHS.includes(holes) ? holes : ROUND_LENGTHS[0],
+        holes: ROUND_LENGTHS.includes(holes) ? holes : USUAL_LENGTH,
         firstHole: Number.isInteger(firstHole) && firstHole >= 1 && firstHole <= 18 ? firstHole : 1
     };
 }

@@ -183,14 +183,14 @@ test('non-finite samples are rejected', () => {
 test('face maps to direction and curve within per-kind caps; putting stays direction-only', () => {
     assert.deepEqual(faceToShot(5, 'putt', 'arcade'), { directionOffset: 5, curve: 0 });
     assert.deepEqual(faceToShot(-12, 'putt', 'pro'), { directionOffset: -12, curve: 0 });
-    assert.deepEqual(faceToShot(12, 'iron', 'pro'), { directionOffset: 3, curve: 0.5 });
+    assert.deepEqual(faceToShot(12, 'iron', 'pro'), { directionOffset: 8, curve: 0.8 });
     assert.deepEqual(faceToShot(-12, 'driver', 'arcade'), { directionOffset: -1, curve: -0.3 });
     const small = faceToShot(1.2, 'iron', 'pro');
     assert.equal(small.directionOffset, 1.2);
     assert(Math.abs(small.curve - 0.1) < 1e-12);
     assert.deepEqual(faceToShot(NaN, 'driver', 'pro'), { directionOffset: 0, curve: 0 });
     assert.equal(faceAngle(40, 'putt', 'arcade'), 5);
-    assert.equal(faceAngle(0.9, 'iron', 'pro'), 0);
+    assert.equal(faceAngle(0.4, 'iron', 'pro'), 0);
     for (const kind of ['iron', 'driver']) {
         for (const scheme of ['arcade', 'pro']) {
             for (const face of [-90, -12, -3, 0, 3, 12, 90]) {

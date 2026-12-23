@@ -268,6 +268,12 @@ export class ControllerClient {
         return true;
     }
 
+    /** Records a whole swing in the server's log; payloads come from swingTrace.js */
+    sendTrace(payloads) {
+        if (this.state.status !== 'joined' || this.state.role !== 'player') return;
+        for (const payload of payloads) this.socket.send(encode(MSG.SWING_TRACE, payload));
+    }
+
     sendShot(intent, mode, swing) {
         if (!intent || typeof intent !== 'object' || !this.isMyTurn()) return false;
 

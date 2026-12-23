@@ -53,13 +53,15 @@ function setup({ mode = 'motion-arcade', kind = 'iron', profile = null, practice
         resolveProfile: ({ scheme }) => profile ?? (scheme === 'arcade' ? { ...Motion.defaults } : null),
         angle: () => angle,
         now: () => clock,
-        watch: () => watch
+        watch: () => watch,
+        later: fn => fn()
     });
     play.practice = practice;
     play.sync();
     return {
         client, play, sensors, watch, receive,
         shots: () => sent.filter(m => m.type === MSG.PLAYER_SHOT).map(m => m.payload),
+        traces: () => sent.filter(m => m.type === MSG.SWING_TRACE).map(m => m.payload),
         aims: () => sent.filter(m => m.type === MSG.PLAYER_AIM).map(m => m.payload),
         tick: (ms) => { clock += ms; },
         rotate: () => { angle = 90; },
@@ -382,4 +384,23 @@ test('a live shot carries its sensor readings for the server log', () => {
     const { swing: reading } = shots()[0];
     assert.equal(reading.kind, 'driver');
     assert.ok(Math.abs(reading.back - 80) < 3 && reading.speed > 400 && reading.raw > 0);
+});
+
+test('a Pro swing is recorded whole, hit or miss; an Arcade one is not', () => {
+    const hit = setup({ mode: 'motion-pro', profile: proProfile });
+    hit.play.press();
+    hit.sensors.push(at(ironSwing(), 600));
+    assert.equal(hit.shots().length, 1);
+    const [first] = hit.traces();
+    assert.equal(first.outcome, 'hit');
+    assert.ok(first.profile.axis && first.read.speed > 0);
+    assert.ok(hit.traces().flatMap(part => part.rows).length > 60);
+    const miss = setup({ mode: 'motion-pro', profile: proProfile });
+    miss.play.press();
+    miss.play.release();
+    assert.equal(miss.traces()[0].outcome, 'miss-through');
+    const arcade = setup({ kind: 'iron' });
+    arcade.play.press();
+    arcade.sensors.push(ironSwing());
+    assert.equal(arcade.traces().length, 0);
 });

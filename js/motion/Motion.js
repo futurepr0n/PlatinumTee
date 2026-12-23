@@ -14,6 +14,7 @@ const minus = (a, b) => a.map((v, i) => v - b[i]);
 const median = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const clamp = v => Math.max(0, Math.min(1, v));
 const zero = [0, 0, 0];
+const SPEED_LINE_MS = 60;
 const GENERIC_POINTS = [0.24, 0.54, 0.9];
 const defaults = { bias: zero, twist: [0, 1, 0] };
 
@@ -40,6 +41,14 @@ function angles([w, ...v]) {
 function shaftTip([w, x, y, z], [a, b, c]) {
     const u = 2 * (y * c - z * b), v = 2 * (z * a - x * c), r = 2 * (x * b - y * a);
     return [a + w * u + y * r - z * v, b + w * v + z * u - x * r, c + w * r + x * v - y * u];
+}
+
+/** The speed at one moment: a line through the last readings, so neither noise nor the reading's timing sways it */
+function speedAt(speeds, t) {
+    const recent = speeds.filter(s => s.t >= speeds.at(-1).t - SPEED_LINE_MS);
+    const n = recent.length, mid = recent.reduce((sum, s) => sum + s.t, 0) / n, mean = recent.reduce((sum, s) => sum + s.speed, 0) / n;
+    const spread = recent.reduce((sum, s) => sum + (s.t - mid) ** 2, 0);
+    return spread ? mean + (t - mid) * recent.reduce((sum, s) => sum + (s.t - mid) * (s.speed - mean), 0) / spread : mean;
 }
 
 function validSample(sample) {
@@ -88,11 +97,13 @@ function learnPose(bias, kind, minPeakDeg = 5) {
     };
 }
 
-function learnSwing(bias, kind) {
+/** @param {string} [scheme] - 'pro' scores the speed through the ball alone, 'arcade' mostly the backswing */
+function learnSwing(bias, kind, scheme = 'arcade') {
     const k = swingKind(kind);
     const track = tracker(bias, k);
     let peak = 0, axis = zero, apex, first, returning = 0;
-    const speeds = [];
+    const speeds = [], timed = [];
+    let before = null;
     return sample => {
         const { angle, rate } = track(sample);
         const t = sample.t;
@@ -109,11 +120,15 @@ function learnSwing(bias, kind) {
         else if (pos >= peak * 0.9) returning = 0;
         speeds.push(speed);
         if (speeds.length > 5) speeds.shift();
+        timed.push({ t, speed });
+        if (timed.length > 12) timed.shift();
+        const at = before && pos < 0 && before.pos > 0 ? before.t + (t - before.t) * before.pos / (before.pos - pos) : t; // At the ball
+        before = { t, pos };
         // putt's calibration waits 50 ms after the apex, slightly longer than play.
         const through = peak >= k.minBackswingDeg && returning >= 2 && t - apex >= Math.max(50, k.minDownswingMs) &&
             apex - first >= Math.max(45, k.minTakeawayMs) &&
             pos <= Math.min(1.5, peak * 0.15) && median(speeds) > k.learnMinDegPerSec;
-        return { peak, axis, through, returning: returning >= 2, raw: rawPower(peak, median(speeds), k) };
+        return { peak, axis, through, returning: returning >= 2, raw: scheme === 'pro' ? speedAt(timed, at) / k.speedDegPerSec : rawPower(peak, median(speeds), k) };
     };
 }
 
@@ -164,7 +179,7 @@ function power(raw, points, scale, k) {
 // for a swing that must not strike ('too-hard', 'double-peak'). Both latch.
 function stroke(profile = defaults, scale = 1, kind = profile.kind) {
     const k = swingKind(kind);
-    const scheme = profile.aim ? 'pro' : 'arcade';
+    const isPro = Boolean(profile.aim), scheme = isPro ? 'pro' : 'arcade';
     const track = tracker(profile.bias, k);
     const points = anchors(profile, k);
     const trace = [], speeds = [], path = [];
@@ -183,7 +198,8 @@ function stroke(profile = defaults, scale = 1, kind = profile.kind) {
         trace.push([t - first, pos]);
         path.push(shaftTip(q, profile.twist));
         if (takeawayT === undefined && pos >= 1) takeawayT = t;
-        const face = profile.straight ? 0 : faceAngle(twist, k, scheme);
+        const faceFor = degrees => (profile.straight ? 0 : faceAngle(degrees, k, scheme));
+        const face = faceFor(twist);
         const reject = reason => {
             result = { ok: false, rejected: true, reason, q, face, ...faceToShot(face, k, scheme), trace,
                 backswing: peak, apexT, startT: first, power: 0 };
@@ -198,21 +214,26 @@ function stroke(profile = defaults, scale = 1, kind = profile.kind) {
         returning = speed > 4 ? returning + 1 : 0;
         speeds.push({ t, speed });
         while (speeds.length > 3 && speeds[0].t < t - 55) speeds.shift();
+        // Pro scores speed alone, so its meter shows the speed as it builds
+        const reach = isPro ? Math.max(0, returning ? speed / k.speedDegPerSec : 0) : peak / k.backswingDeg;
         const state = { ok: false, q, face, ...faceToShot(face, k, scheme), trace, backswing: peak, apexT, startT: first,
-            power: power(peak / k.backswingDeg, points, scale, k),
+            power: power(reach, points, scale, k),
             reason: peak < k.minBackswingDeg ? 'Swing farther back' : 'Swing through the ball' };
         if (axis && peak >= k.minBackswingDeg && prev?.pos > 0 && pos <= 1e-6 && returning >= 2 &&
                 t - apexT >= k.minDownswingMs && apexT - first >= 45 && apexT - takeawayT >= k.minTakeawayMs) {
-            const impactT = prev.t + (t - prev.t) * clamp(prev.pos / (prev.pos - pos));
-            const impactSpeed = median(speeds.map(s => s.speed));
+            // The ball sits between two readings: the face and the time are those of the crossing itself
+            const share = clamp(prev.pos / (prev.pos - pos));
+            const impactT = prev.t + (t - prev.t) * share;
+            const struck = faceFor(prev.twist + (twist - prev.twist) * share);
+            const impactSpeed = isPro ? speedAt(speeds, impactT) : median(speeds.map(s => s.speed));
             if (impactSpeed > k.minImpactDegPerSec) {
-                const raw = rawPower(peak, impactSpeed, k);
-                result = { ...state, ok: true, impactSpeed, impactT, raw, axis, path, points, power: power(raw, points, scale, k),
+                const raw = isPro ? impactSpeed / k.speedDegPerSec : rawPower(peak, impactSpeed, k);
+                result = { ...state, ok: true, face: struck, ...faceToShot(struck, k, scheme), impactSpeed, impactT, raw, axis, path, points, power: power(raw, points, scale, k),
                     tempo: impactSpeed / (k.speedDegPerSec / k.backswingDeg * peak) };
                 return result;
             }
         }
-        prev = { t, pos };
+        prev = { t, pos, twist };
         return state;
     };
 }

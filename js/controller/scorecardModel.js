@@ -38,7 +38,7 @@ export function scorecard({ update = null, room = null, course = null, playerId 
     const nines = [holes.filter(hole => hole.number <= FRONT_NINE), holes.filter(hole => hole.number > FRONT_NINE)].filter(nine => nine.length);
     const total = (key, label, of) => ({ key, label, holes: of, par: fullSum(of.map(hole => hole.par)), yards: fullSum(of.map(hole => hole.yards)) });
     const pages = nines.map((nine, i) => ({
-        label: nine[0].number > FRONT_NINE ? 'Back nine' : 'Front nine',
+        label: count < FRONT_NINE ? `Holes ${first}–${first + count - 1}` : nine[0].number > FRONT_NINE ? 'Back nine' : 'Front nine',
         holes: nine,
         sums: [
             ...(nines.length > 1 ? [total(i ? 'in' : 'out', i ? 'In' : 'Out', nine)] : []),

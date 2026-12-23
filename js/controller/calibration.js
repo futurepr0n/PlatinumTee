@@ -114,7 +114,7 @@ export function createProfileStore({ storage = null } = {}) {
     function read(ctx) {
         try {
             const profile = JSON.parse(get(profileKey(ctx)) ?? 'null');
-            if (ctx.scheme === 'pro' && profile && !profile.byFace) return null; // Older ones learned the twist from the screen, the other way round
+            if (ctx.scheme === 'pro' && profile && !(profile.byFace && profile.bySpeed)) return null; // Older ones learned the twist the other way round, or power from the backswing
             if (profile?.kind && profile.kind !== ctx.kind) return null;
             return validProfile(profile, ctx.scheme) ? profile : null;
         } catch {
@@ -252,7 +252,7 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
         const fitBias = bias || shared?.bias || Motion.defaults.bias;
         const profile = scheme === 'pro' ? Pro.fit(hits, fitBias, base, k) : Motion.fitGrip(hits, fitBias, base, k);
         phase = 'done';
-        return { type: 'done', profile: { ...profile, kind, ...(scheme === 'pro' ? { byFace: true } : {}) } };
+        return { type: 'done', profile: { ...profile, kind, ...(scheme === 'pro' ? { byFace: true, bySpeed: true } : {}) } };
     }
 
     function prepare(now) {
@@ -318,7 +318,7 @@ export function createRoutine({ scheme, kind, hand = 'right', shared = null, pre
                 const still = stillBias(samples, sample.t, k);
                 if (!still) return { type: 'hold', message: 'Hold still for half a second' };
                 bias = still;
-                learn = posing() ? Motion.learnPose(bias, k, current().type === 'twist' ? MIN_TWIST_DEG : 5) : Motion.learnSwing(bias, k);
+                learn = posing() ? Motion.learnPose(bias, k, current().type === 'twist' ? MIN_TWIST_DEG : 5) : Motion.learnSwing(bias, k, scheme);
                 samples = [sample];
                 phase = 'swing';
                 startedAt = now;

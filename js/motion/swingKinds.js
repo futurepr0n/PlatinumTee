@@ -10,8 +10,8 @@
 // rather than awarding full power.
 //
 // Fields
-//   backswingDeg        backswing angle that maps to raw power 0.7
-//   speedDegPerSec      impact speed that maps to raw power 0.3
+//   backswingDeg        backswing angle that maps to raw power 0.7 in Arcade
+//   speedDegPerSec      impact speed that maps to raw power 0.3, or to 1 in Pro, which scores speed alone
 //   stillDegPerSec      stillness limit for the rate bias baseline
 //   minBackswingDeg     smallest backswing that can strike
 //   minTakeawayMs       shortest time from takeaway (1 deg) to apex; rejects shakes
@@ -80,8 +80,8 @@ export const SWING_KINDS = Object.freeze({
         slewFloorDegPerSec: 135,
         clipDegPerSec: 1900,
         rebackswing: 0.35,
-        face: { gain: FACE_GAIN, arcade: { deadZone: 3, max: 12 }, pro: { deadZone: 1, max: 12 } },
-        caps: { arcade: { direction: 1.5, curve: 0.25 }, pro: { direction: 3, curve: 0.5 } },
+        face: { gain: FACE_GAIN, arcade: { deadZone: 3, max: 12 }, pro: { deadZone: 0.5, max: 15 } },
+        caps: { arcade: { direction: 1.5, curve: 0.25 }, pro: { direction: 8, curve: 0.8 } },
         curveDeg: 12,
         levels: FULL_SWING_LEVELS,
         spread: FULL_SWING_SPREAD,
@@ -104,8 +104,8 @@ export const SWING_KINDS = Object.freeze({
         slewFloorDegPerSec: 190,
         clipDegPerSec: 1900,
         rebackswing: 0.35,
-        face: { gain: FACE_GAIN, arcade: { deadZone: 3, max: 12 }, pro: { deadZone: 1, max: 12 } },
-        caps: { arcade: { direction: 1, curve: 0.3 }, pro: { direction: 2, curve: 0.6 } },
+        face: { gain: FACE_GAIN, arcade: { deadZone: 3, max: 12 }, pro: { deadZone: 0.5, max: 15 } },
+        caps: { arcade: { direction: 1, curve: 0.3 }, pro: { direction: 6, curve: 0.9 } },
         curveDeg: 12,
         levels: FULL_SWING_LEVELS,
         spread: FULL_SWING_SPREAD,

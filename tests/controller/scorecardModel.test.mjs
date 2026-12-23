@@ -30,3 +30,8 @@ test('the lobby shows who has joined before any score', () => {
 test('scores are ringed under par and boxed over it', () => {
     assert.deepEqual([2, 3, 4, 5, 6].map(strokes => markFor(strokes, 4)), ['eagle', 'birdie', '', 'bogey', 'double']);
 });
+
+test('a short round is one page named after its holes', () => {
+    const { pages } = scorecard({ update: { hole: 2, par: 4, round: { first: 1, count: 3, pars: [4, 4, 3] }, standings: [] } });
+    assert.deepEqual(pages.map(page => [page.label, page.holes.length, page.sums.map(item => item.label).join()]), [['Holes 1–3', 3, 'Total,+/−']]);
+});
