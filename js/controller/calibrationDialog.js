@@ -11,7 +11,11 @@ const MAX_SHOWN_TURN_DEG = 60;
 const SENSOR_STALL_MS = 800;
 const NOUNS = { putt: 'putts', iron: 'iron swings', driver: 'drives' };
 
-export function createCalibrationDialog({ store, sensors, angle = () => 0, onSaved = () => {}, onClosed = () => {}, doc = document }) {
+const MAX_TAPE = 600;
+const RECORDED = new Set(['hit', 'again', 'fail', 'done']);
+
+export function createCalibrationDialog({ store, sensors, angle = () => 0, onSaved = () => {}, onTrace = () => {}, onClosed = () => {}, doc = document }) {
+    let tape = []; // Readings since the last movement was taken or refused
     const byId = id => doc.getElementById(id);
     const dialog = byId('calibration');
     const action = byId('cal-action');
@@ -87,7 +91,7 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
 
     function intro() {
         if (target.scheme === 'arcade') return `Follow the phone for three ${NOUNS[target.kind]}: easy, medium and comfortable. Never swing at full force.`;
-        return `Two backswings, open and close the face, then nine ${NOUNS[target.kind]}. Follow the moving phone.`;
+        return `Two backswings, open and close the face, then nine ${NOUNS[target.kind]}. Follow the moving phone. Pro swings are recorded without your name, to tune the game.`;
     }
 
     function ready(message = '') {
@@ -235,7 +239,15 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
         active: () => dialog.open,
         feed(key, sample) {
             if (!routine || key !== source || keyFor(source) !== token) return;
-            handle(routine.feed(sample, clock()));
+            tape.push(sample);
+            if (tape.length > MAX_TAPE) tape.shift();
+            const step = routine.progress().done + 1;
+            const event = routine.feed(sample, clock());
+            if (RECORDED.has(event?.type)) {
+                if (target.scheme === 'pro') onTrace({ kind: target.kind, outcome: `calibrate-${step}-${event.type}`, samples: tape, profile: event.profile ?? null });
+                tape = [];
+            }
+            handle(event);
             const turn = routine.turn();
             if (turn !== null) showTurn(turn);
         },
@@ -247,6 +259,7 @@ export function createCalibrationDialog({ store, sensors, angle = () => 0, onSav
             byId('cal-close').textContent = where.position ? 'Later' : 'Close';
             target = { scheme, kind };
             hand.value = store.hand();
+            tape = [];
             build();
             ready();
             dialog.showModal();

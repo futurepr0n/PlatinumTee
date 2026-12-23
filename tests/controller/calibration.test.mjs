@@ -31,7 +31,7 @@ function brokenStorage() {
 const profile = (extra = {}) => ({
     axis: [1, 0, 0], bias: [0, 0, 0], twist: [0, 1, 0], points: [0.24, 0.54, 0.9], tuned: false, ...extra
 });
-const proProfile = (extra = {}) => profile({ aim: [0, 0, 1], steering: [0, 0, 1], assisted: false, straight: false, byFace: true, ...extra });
+const proProfile = (extra = {}) => profile({ aim: [0, 0, 1], steering: [0, 0, 1], assisted: false, straight: false, byFace: true, bySpeed: true, ...extra });
 
 function still(ms, startT = 0, hz = 60) {
     return Array.from({ length: Math.round(ms * hz / 1000) }, (_, i) => ({ t: startT + i * 1000 / hz, x: 0.5, y: -0.3, z: 0.2 }));
@@ -373,7 +373,10 @@ test('the drawing can follow the phone during a twist, left positive', () => {
 
 test('a Pro profile that learned the twist from the screen has to be calibrated again', () => {
     const store = createProfileStore({ storage: memoryStorage() });
-    store.save({ scheme: 'pro', kind: 'driver', ...ctx }, proProfile({ byFace: undefined }));
+    for (const old of ['byFace', 'bySpeed']) {
+        store.save({ scheme: 'pro', kind: 'driver', ...ctx }, proProfile({ [old]: undefined }));
+        assert.equal(store.read({ scheme: 'pro', kind: 'driver', ...ctx }), null);
+    }
     assert.equal(store.status({ scheme: 'pro', kind: 'driver', ...ctx }), 'missing');
 });
 

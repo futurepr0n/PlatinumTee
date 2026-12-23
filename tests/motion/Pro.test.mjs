@@ -100,3 +100,88 @@ test('Pro aim-only attempt never reports contact', () => {
     assert.equal(state.phase, 'aim');
     assert.equal(state.power, 0);
 });
+
+/** A driver swing whose face closes through the ball at `closing` deg/s, as body rates; square at the ball when `off` is 0 */
+function closingSwing({ closing = 300, off = 0, back = 110, down = 300, hz = 60, shift = 0 } = {}) {
+    const ease = u => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
+    const impact = 900 + down;
+    const swingAt = t => (t < 200 ? 0 : t < 900 ? back * ease((t - 200) / 700) : back * (1 - (Math.min(t, impact + 0.4 * down) - 900) ** 2 / down ** 2));
+    const faceAt = t => (off - closing * (t - impact) / 1000) * ease((t - 900) / (down * 0.6));
+    const half = Math.PI / 360;
+    const times = ([w, x, y, z], [a, b, c, d]) => [w * a - x * b - y * c - z * d, w * b + x * a + y * d - z * c, w * c - x * d + y * a + z * b, w * d + x * c - y * b + z * a];
+    const turned = t => times([Math.cos(swingAt(t) * half), Math.sin(swingAt(t) * half), 0, 0], [Math.cos(faceAt(t) * half), 0, Math.sin(faceAt(t) * half), 0]);
+    const samples = [];
+    for (let t = shift; t < impact + 0.3 * down; t += 1000 / hz) {
+        const [w, x, y, z] = turned(t - 0.25);
+        const [, ...rate] = times([w, -x, -y, -z], turned(t + 0.25)).map(v => v * 4000 / (half * 2));
+        samples.push({ t: t + 1, x: rate[0], y: rate[1], z: rate[2] });
+    }
+    return samples;
+}
+const driverProfile = { bias: [0, 0, 0], axis: [1, 0, 0], twist: [0, 1, 0], aim: [0, 1, 0], steering: [0, 1, 0], points: [0.4, 0.6, 0.8], tuned: true, kind: 'driver' };
+const strikeOf = (samples) => {
+    const read = Motion.stroke(driverProfile, 1, 'driver');
+    return samples.map(read).find(state => state.ok);
+};
+
+test('Pro reads the same swing the same way whenever the readings happen to fall', () => {
+    for (const closing of [0, 200, 400]) {
+        const hits = Array.from({ length: 12 }, (_, i) => strikeOf(closingSwing({ closing, shift: i * 1000 / 60 / 12 })));
+        const range = key => Math.max(...hits.map(hit => hit[key])) - Math.min(...hits.map(hit => hit[key]));
+        assert.ok(range('face') < 0.3, `closing ${closing}: face varied ${range('face')}`);
+        assert.ok(hits.every(hit => Math.abs(hit.impactSpeed - 733) < 15), `closing ${closing}: ${hits.map(hit => Math.round(hit.impactSpeed))}`);
+    }
+});
+
+test('Pro tells a small face error from a bigger one, both ways', () => {
+    const faces = [-9, -5, -2, 0, 2, 5, 9].map(off => strikeOf(closingSwing({ off })));
+    for (let i = 1; i < faces.length; i++) {
+        assert.ok(faces[i].directionOffset > faces[i - 1].directionOffset || Math.abs(faces[i].directionOffset) === 6, `start ${faces.map(f => f.directionOffset)}`);
+        assert.ok(faces[i].curve > faces[i - 1].curve, `curve ${faces.map(f => f.curve)}`);
+    }
+});
+
+test('Pro power follows the speed through the ball, not the length of the backswing', () => {
+    // Speed at the ball is 2 * back / down
+    const long = strikeOf(closingSwing({ closing: 0, back: 120, down: 400 }));
+    const short = strikeOf(closingSwing({ closing: 0, back: 90, down: 300 }));
+    const quick = strikeOf(closingSwing({ closing: 0, back: 90, down: 220 }));
+    assert.ok(Math.abs(long.power - short.power) < 0.02, `${long.power} ${short.power}`);
+    assert.ok(quick.power > long.power + 0.1);
+});
+
+test('a swing scores the same in calibration as in play', () => {
+    for (const down of [220, 300, 400]) {
+        const samples = closingSwing({ closing: 0, down });
+        const learn = Motion.learnSwing([0, 0, 0], 'driver', 'pro');
+        const learnt = samples.map(learn).find(state => state.through);
+        assert.ok(Math.abs(learnt.raw - strikeOf(samples).raw) < 0.03, `${down}: ${learnt.raw} ${strikeOf(samples).raw}`);
+    }
+});
+
+/** Back and through in half-cosine moves, slowing so the ball is met at `share` of the top speed */
+function slowingStroke({ back, ms, share, hz, shift = 0 }) {
+    const samples = [], reach = back * 2 / (1 + Math.sqrt(1 - share ** 2)); // the ball lies late in the forward move
+    const at = t => (t < 200 ? 0 : t < 900 ? back * (1 - Math.cos((t - 200) / 700 * Math.PI)) / 2 : back - reach * (1 - Math.cos(Math.min(1, (t - 900) / ms) * Math.PI)) / 2);
+    for (let t = shift; t < 900 + ms + 200; t += 1000 / hz) samples.push({ t: t + 1, x: (at(t + 0.25) - at(t - 0.25)) * 2000, y: 0, z: 0 });
+    return samples;
+}
+
+test('a stroke that slows into the ball also scores the same in calibration as in play', () => {
+    for (const [kind, back, ms] of [['putt', 25, 500], ['iron', 80, 400]]) {
+        for (const share of [0.9, 0.6, 0.4]) for (const hz of [60, 100]) for (const shift of [0, 5, 9]) {
+            const samples = slowingStroke({ back, ms, share, hz, shift });
+            const learnt = samples.map(Motion.learnSwing([0, 0, 0], kind, 'pro')).find(state => state.through);
+            const hit = samples.map(Motion.stroke({ ...driverProfile, kind }, 1, kind)).find(state => state.ok);
+            const label = `${kind} ${share} ${hz} ${shift}`;
+            assert.ok(learnt && hit, label);
+            assert.ok(Math.abs(learnt.raw - hit.raw) < 0.01, `${label}: ${learnt.raw} ${hit.raw}`);
+        }
+    }
+});
+
+test('a timid Pro calibration does not turn an ordinary drive into a full one', () => {
+    const read = Motion.stroke({ ...driverProfile, points: [0.08, 0.12, 0.16] }, 1, 'driver');
+    const hit = closingSwing({ closing: 0, back: 40, down: 300 }).map(read).find(state => state.ok);
+    assert.ok(hit.impactSpeed < 300 && hit.power < 0.85, `${hit.impactSpeed} ${hit.power}`);
+});

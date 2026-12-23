@@ -8,6 +8,7 @@ import { WebSocketServer } from 'ws';
 
 import { MSG, PROTOCOL_VERSION, MAX_MESSAGE_BYTES, encode, decode } from '../js/net/protocol.js';
 import { describeSwing, validateShotRequest, isValidId } from '../js/net/shotRequest.js';
+import { describeTrace } from '../js/motion/swingTrace.js';
 import { validateHole, validateBall, validateCamera, validateAim, validateUpdate } from '../js/net/watchMessages.js';
 import { RoomRegistry } from './RoomRegistry.js';
 import { WeatherDesk } from './weather.js';
@@ -23,6 +24,7 @@ const REASON_PATTERN = /^[A-Z_]{1,32}$/;
 const JOIN_FAILURES = new Set(['ROOM_NOT_FOUND', 'INVALID_NAME', 'INVALID_TOKEN']);
 const MAX_BUFFERED_BALL_BYTES = 64 * 1024;
 const MAX_BUFFERED_BYTES = 1024 * 1024;
+const MAX_TRACE_BYTES = 50 * 1024 * 1024; // Of swing recordings in the log, until the next restart
 const CLOSE_POLICY_VIOLATION = 1008;
 export const DEFAULT_PUBLIC_ORIGIN = 'https://platinumtee.futurepr0n.com';
 const MIME_TYPES = {
@@ -115,6 +117,7 @@ export function createServer({
     log = console.log,
     joinConfig = { publicOrigin: DEFAULT_PUBLIC_ORIGIN, lanOnly: false },
     maxBufferedBytes = MAX_BUFFERED_BYTES,
+    maxTraceBytes = process.env.SWING_TRACES === 'off' ? 0 : MAX_TRACE_BYTES,
     rateLimit = { perSecond: 30, burst: 60 },
     // The host streams ball samples at 15 a second and closing it would end the room, so it gets more room
     hostRateLimit = { perSecond: 60, burst: 120 },
@@ -211,6 +214,7 @@ export function createServer({
         if (player?.lastShotResult) send(connId, MSG.SHOT_RESULT, player.lastShotResult);
     };
 
+    let traceBytes = 0;
     const handlers = {
         [MSG.HOST_CREATE]: (connId, payload, context) => {
             if (!versionMatches(connId, payload)) return;
@@ -319,6 +323,13 @@ export function createServer({
             const swing = describeSwing(payload.swing, request);
             if (swing) log(swing);
             send(context.room.hostConnId, MSG.PLAYER_SHOT, { playerId: context.playerId, ...request });
+        },
+        [MSG.SWING_TRACE]: (connId, payload, context) => {
+            if (context?.role !== 'player') return badMessage(connId);
+            const line = traceBytes < maxTraceBytes ? describeTrace(payload) : null;
+            if (!line) return;
+            traceBytes += line.length;
+            log(line);
         },
         [MSG.SHOT_RESULT]: (connId, payload, context) => {
             if (context?.role !== 'host') return badMessage(connId);

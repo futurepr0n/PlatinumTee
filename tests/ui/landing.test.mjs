@@ -28,6 +28,7 @@ test('round links carry the course and length; bad values fall back', () => {
     assert.equal(roundPath('host', { courseId: 'puget-links', holes: 18 }), 'index.html?host&course=puget-links&holes=18');
     assert.equal(roundPath('solo'), 'index.html?solo&holes=9');
     assert.deepEqual(roundFrom('?host&course=puget-links&holes=18'), { courseId: 'puget-links', holes: 18, firstHole: 1 });
+    for (const holes of [3, 6, 9, 18]) assert.equal(roundFrom(`?solo&holes=${holes}`).holes, holes);
     assert.deepEqual(roundFrom('?solo&course=../../etc&holes=5&hole=99'), { courseId: null, holes: 9, firstHole: 1 });
     assert.equal(roundFrom('?solo&course=puget-links&hole=7').firstHole, 7);
 });

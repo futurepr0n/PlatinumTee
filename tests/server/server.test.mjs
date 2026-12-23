@@ -845,3 +845,23 @@ test('the flag choice reaches the host only from the current shooter', async () 
         assert.deepEqual(await host.next(MSG.PLAYER_FLAG), { playerId: annId, turnId: 't1', isIn: true });
     });
 });
+
+test('swing recordings from players reach the log until it is full, and nobody else sees them', async () => {
+    const lines = [];
+    const trace = (id, extra = {}) => ({ id, part: 1, parts: 1, kind: 'iron', outcome: 'hit', rows: [[0, 1, 2, 3, 4, 5, 6]], ...extra });
+    await withServer(async (port) => {
+        const { host, phones: [phone] } = await roomWithPlayers(port, ['Ann']);
+        phone.send(MSG.SWING_TRACE, trace('a'));
+        phone.send(MSG.SWING_TRACE, trace('b', { rows: 'x' }));
+        phone.send(MSG.SWING_TRACE, trace('c'));
+        phone.send(MSG.SWING_TRACE, trace('d'));
+        phone.send(MSG.PLAYER_SHOT, shotPayload('s'));
+        await host.next(MSG.PLAYER_SHOT);
+        host.send(MSG.SWING_TRACE, trace('e'));
+        assert.equal((await host.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        assert.equal(host.queued(MSG.SWING_TRACE), 0);
+        [host, phone].forEach(client => client.close());
+    }, { log: line => lines.push(line), maxTraceBytes: 120 });
+    const traces = lines.filter(line => line.startsWith('Trace'));
+    assert.deepEqual(traces.map(line => JSON.parse(line.slice(6)).id), ['a', 'c']);
+});

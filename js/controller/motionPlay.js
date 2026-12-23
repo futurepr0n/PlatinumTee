@@ -12,6 +12,7 @@
 import Motion from '../motion/Motion.js';
 import Pro from '../motion/Pro.js';
 import { swingKind } from '../motion/swingKinds.js';
+import { tracePayloads } from '../motion/swingTrace.js';
 import { stillBias, KIND_LABELS } from './calibration.js';
 
 const MAX_DIRECTION_DEG = 45;
@@ -19,6 +20,7 @@ const AIM_STEP_DEG = 0.5;
 const AIM_SEND_MS = 80;
 const ATTEMPT_TIMEOUT_MS = 8000;
 const TAP_SETTLE_MS = 400;
+const FOLLOW_THROUGH_MS = 420; // recorded after a swing; the sensors keep half a second
 const SCHEMES = { 'motion-arcade': 'arcade', 'motion-pro': 'pro' };
 const REJECT_CUES = { 'too-hard': 'Smaller swing — sensor maxed', 'double-peak': 'Swing once, smoothly' };
 export const CUES = Object.freeze({
@@ -58,8 +60,10 @@ export class MotionPlay {
         finish = intent => intent,
         watch = () => null,
         vibrate = pattern => globalThis.navigator?.vibrate?.(pattern),
-        onChange = () => {}
+        onChange = () => {},
+        later = (fn, ms) => globalThis.setTimeout(fn, ms)
     }) {
+        this.later = later;
         this.client = client;
         this.sensors = sensors;
         this.mode = mode;
@@ -187,7 +191,7 @@ export class MotionPlay {
             scheme, kind, k, profile, practice: !live,
             turnId: live ? this.client.state.update.turnId : null,
             waiting: this.tap && scheme === 'arcade',
-            read: null, result: null, lastT: null, samples: [],
+            read: null, result: null, lastT: null, samples: [], source, tape: [...this.sensors.samples(source)],
             start: this.now(), angle: this.angle()
         };
         attempt.read = this.reader(attempt, profile);
@@ -258,6 +262,7 @@ export class MotionPlay {
             return;
         }
         a.lastT = sample.t;
+        a.tape.push(sample);
         if (a.waiting) {
             a.samples.push(sample);
             const bias = this.now() - a.start >= TAP_SETTLE_MS || sample.t - a.samples[0].t >= TAP_SETTLE_MS
@@ -336,12 +341,15 @@ export class MotionPlay {
             this.message = 'Not sent: your turn ended.';
             this.resumeWatch();
         }
+        this.record(a, a.practice ? 'practice' : 'hit', { ...result, power: intent.power });
         this.vibrate(30);
         this.onChange();
     }
 
     miss(cue) {
         if (!this.attempt) return;
+        const { result } = this.attempt;
+        this.record(this.attempt, `miss-${result?.rejected ? result.reason : Object.keys(CUES).find(key => CUES[key] === cue) ?? 'other'}`, result);
         if (this.attempt.scheme === 'pro') this.showAim(0, true);
         this.end();
         this.power = 0;
@@ -349,6 +357,18 @@ export class MotionPlay {
         this.message = cue;
         this.resumeWatch();
         this.onChange();
+    }
+
+    /** Sends the whole Pro swing, follow-through included, to the server's log */
+    record({ scheme, kind, source, tape, profile }, outcome, result) {
+        if (scheme !== 'pro') return;
+        const read = result && {
+            aimDeg: result.aimDeg, face: result.face, speed: result.impactSpeed, back: result.backswing,
+            power: result.power, direction: result.directionOffset, curve: result.curve
+        };
+        this.later(() => this.client.sendTrace(tracePayloads({
+            id: this.client.createId(), kind, outcome, profile, read, samples: [...tape, ...this.sensors.samples(source)]
+        })), FOLLOW_THROUGH_MS);
     }
 
     // Stops without sending and without a cue; returns whether anything was armed.

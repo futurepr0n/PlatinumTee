@@ -6,6 +6,7 @@ import Motion from '../motion/Motion.js';
 import { createSensors } from '../motion/sensors.js';
 import { createHold } from '../motion/hold.js';
 import { createProfileStore, profilePrompt, KIND_LABELS, SCHEME_LABELS } from './calibration.js';
+import { tracePayloads } from '../motion/swingTrace.js';
 import { createCalibrationDialog } from './calibrationDialog.js';
 import { MotionPlay, directionText } from './motionPlay.js';
 import { MotionSetup } from './MotionSetup.js';
@@ -62,6 +63,7 @@ export function createMotionUi({ storage, client, picker, rerender, finish, watc
         sensors,
         angle: screenAngle,
         onSaved: () => rerender(),
+        onTrace: swing => client.sendTrace(tracePayloads({ id: client.createId(), ...swing })),
         onClosed: (isDone) => {
             setup.calibrated(isDone);
             rerender();
