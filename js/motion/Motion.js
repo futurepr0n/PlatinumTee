@@ -15,7 +15,9 @@ const median = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const clamp = v => Math.max(0, Math.min(1, v));
 const zero = [0, 0, 0];
 const SPEED_LINE_MS = 60;
+const FASTEST_MS = 100; // How long before the ball a full swing's top speed still counts
 const MOST_GROWTH = 1.5;
+const HARDEST_FULL = 1.2; // share of a typical full swing's speed that the scale can grow to
 const SLOWEST_FULL = 0.5; // share of a typical full swing's speed
 const PLAY_IS_FASTER = 1.3; // Players swing harder on the course than while calibrating
 const GENERIC_POINTS = [0.24, 0.54, 0.9];
@@ -52,6 +54,18 @@ function speedAt(speeds, t) {
     const n = recent.length, mid = recent.reduce((sum, s) => sum + s.t, 0) / n, mean = recent.reduce((sum, s) => sum + s.speed, 0) / n;
     const spread = recent.reduce((sum, s) => sum + (s.t - mid) ** 2, 0);
     return spread ? mean + (t - mid) * recent.reduce((sum, s) => sum + (s.t - mid) * (s.speed - mean), 0) / spread : mean;
+}
+
+/**
+ * Speed that a Pro iron or driver swing is scored on. No real ball marks the spot, so a swing that
+ * peaks just before its starting angle keeps that peak. Putts are scored at the ball, by speedAt.
+ * @param {Object[]} speeds - {t, speed} readings, the last one at or just after the ball
+ */
+function fullSwingSpeed(speeds, t) {
+    const atBall = speedAt(speeds, t);
+    const recent = speeds.filter(s => s.t >= t - FASTEST_MS).map(s => s.speed);
+    const steady = recent.slice(2).map((speed, i) => median([recent[i], recent[i + 1], speed])); // One stray reading is no peak
+    return Math.max(atBall, ...steady);
 }
 
 function validSample(sample) {
@@ -100,7 +114,7 @@ function learnPose(bias, kind, minPeakDeg = 5) {
     };
 }
 
-/** @param {string} [scheme] - 'pro' scores the speed through the ball alone, 'arcade' mostly the backswing */
+/** @param {string} [scheme] - 'pro' scores speed alone, see fullSwingSpeed, 'arcade' mostly the backswing */
 function learnSwing(bias, kind, scheme = 'arcade') {
     const k = swingKind(kind);
     const track = tracker(bias, k);
@@ -124,7 +138,7 @@ function learnSwing(bias, kind, scheme = 'arcade') {
         speeds.push(speed);
         if (speeds.length > 5) speeds.shift();
         timed.push({ t, speed });
-        if (timed.length > 12) timed.shift();
+        while (timed.length > 12 && (!k.typicalFull || timed[0].t < t - 2 * FASTEST_MS)) timed.shift();
         const at = before && pos < 0 && before.pos > 0 ? before.t + (t - before.t) * before.pos / (before.pos - pos) : t; // At the ball
         before = { t, pos };
         // putt's calibration waits 50 ms after the apex, slightly longer than play.
@@ -132,7 +146,7 @@ function learnSwing(bias, kind, scheme = 'arcade') {
             apex - first >= Math.max(45, k.minTakeawayMs) &&
             pos <= (scheme === 'pro' ? 0 : Math.min(1.5, peak * 0.15)) && // Pro scores the crossing itself, as play does
              median(speeds) > k.learnMinDegPerSec;
-        return { peak, axis, through, returning: returning >= 2, raw: scheme === 'pro' ? speedAt(timed, at) / k.speedDegPerSec : rawPower(peak, median(speeds), k) };
+        return { peak, axis, through, returning: returning >= 2, raw: scheme === 'pro' ? (k.typicalFull ? fullSwingSpeed : speedAt)(timed, at) / k.speedDegPerSec : rawPower(peak, median(speeds), k) };
     };
 }
 
@@ -177,14 +191,15 @@ function anchors(profile, k) {
 /**
  * A Pro swing faster than the scale's top raises it halfway there, so full power stays the player's own best
  * @param {Object} result - A struck swing
- * It stops at a typical full swing, so a few wild ones cannot put full power out of reach
+ * It stops a little above a typical full swing, so a few wild ones cannot put full power out of reach
  * @returns {number[]|null} New points for the profile, or null when the scale already reaches
  */
 function grownPoints(profile, { raw, points }, kind) {
     const top = points?.[2];
     const { typicalFull } = swingKind(kind);
-    if (!profile.aim || !typicalFull || !(raw > top) || top >= typicalFull) return null;
-    const grown = Math.min(typicalFull, top * Math.min(MOST_GROWTH, (1 + raw / top) / 2));
+    const most = typicalFull * HARDEST_FULL;
+    if (!profile.aim || !typicalFull || !(raw > top) || top >= most) return null;
+    const grown = Math.min(most, top * Math.min(MOST_GROWTH, (1 + raw / top) / 2));
     const share = grown / PLAY_IS_FASTER / profile.points[2]; // anchors() adds the headroom again
     return profile.points.map(point => point * share);
 }
@@ -206,7 +221,7 @@ function stroke(profile = defaults, scale = 1, kind = profile.kind) {
     const isPro = Boolean(profile.aim), scheme = isPro ? 'pro' : 'arcade';
     const track = tracker(profile.bias, k);
     const points = anchors(profile, k);
-    const trace = [], speeds = [], path = [];
+    const trace = [], speeds = [], timed = [], path = [];
     let axis = profile.axis, peak = 0, apexT, first, prev, result, takeawayT, dip = null;
     let returning = 0;
     return sample => {
@@ -238,6 +253,8 @@ function stroke(profile = defaults, scale = 1, kind = profile.kind) {
         returning = speed > 4 ? returning + 1 : 0;
         speeds.push({ t, speed });
         while (speeds.length > 3 && speeds[0].t < t - 55) speeds.shift();
+        timed.push({ t, speed });
+        while (timed.length > 12 && timed[0].t < t - 2 * FASTEST_MS) timed.shift();
         // Pro scores speed alone, so its meter shows the speed as it builds
         const reach = isPro ? Math.max(0, returning ? speed / k.speedDegPerSec : 0) : peak / k.backswingDeg;
         const state = { ok: false, q, face, ...faceToShot(face, k, scheme), trace, backswing: peak, apexT, startT: first,
@@ -251,7 +268,7 @@ function stroke(profile = defaults, scale = 1, kind = profile.kind) {
             const struck = faceFor(prev.twist + (twist - prev.twist) * share);
             const usual = median(speeds.map(s => s.speed));
             if (usual > k.minImpactDegPerSec) {
-                const impactSpeed = isPro ? Math.max(k.minImpactDegPerSec, speedAt(speeds, impactT)) : usual;
+                const impactSpeed = isPro ? Math.max(k.minImpactDegPerSec, k.typicalFull ? fullSwingSpeed(timed, impactT) : speedAt(speeds, impactT)) : usual;
                 const raw = isPro ? impactSpeed / k.speedDegPerSec : rawPower(peak, impactSpeed, k);
                 result = { ...state, ok: true, face: struck, ...faceToShot(struck, k, scheme), impactSpeed, impactT, raw, axis, path, points, power: power(raw, points, scale, k),
                     tempo: impactSpeed / (k.speedDegPerSec / k.backswingDeg * peak) };
