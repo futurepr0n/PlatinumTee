@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="wind.css">
     <link rel="stylesheet" href="spin.css">
     <link rel="stylesheet" href="scorecard.css">
+    <link rel="stylesheet" href="roundend.css">
     <script type="importmap">
         {
             "imports": {
@@ -36,8 +37,10 @@
             </header>
             <p id="lobby-status" aria-live="polite"></p>
             <button id="start-button" type="button" hidden>START ROUND</button>
+            <div id="round-end"></div>
             <section id="watch">
                 <p id="watch-notice"></p>
+                <button id="take-seat" type="button" hidden>JOIN THIS ROUND</button>
                 <div id="watch-root"></div>
                 <a id="watch-full-link" hidden>Full-screen view</a>
             </section>

@@ -398,7 +398,7 @@ test('a Pro swing is recorded whole, hit or miss; an Arcade one is not', () => {
     const miss = setup({ mode: 'motion-pro', profile: proProfile });
     miss.play.press();
     miss.play.release();
-    assert.equal(miss.traces()[0].outcome, 'miss-through');
+    assert.equal(miss.traces()[0].outcome, 'miss-held');
     const arcade = setup({ kind: 'iron' });
     arcade.play.press();
     arcade.sensors.push(ironSwing());

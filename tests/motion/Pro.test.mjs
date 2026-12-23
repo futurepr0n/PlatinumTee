@@ -185,3 +185,29 @@ test('a timid Pro calibration does not turn an ordinary drive into a full one', 
     const hit = closingSwing({ closing: 0, back: 40, down: 300 }).map(read).find(state => state.ok);
     assert.ok(hit.impactSpeed < 300 && hit.power < 0.85, `${hit.impactSpeed} ${hit.power}`);
 });
+
+test('drives faster than the calibrated full swing leave room for control, and the scale grows to fit them', () => {
+    // Points and ball speeds from a real calibration and the round played after it
+    let profile = { ...driverProfile, points: [0.2119, 0.3179, 0.4239], tuned: false };
+    const drive = speed => closingSwing({ closing: 0, back: 110, down: 220000 / speed }).map(Motion.stroke(profile, 1, 'driver')).find(state => state.ok);
+    assert.ok(drive(458).power < 0.95, String(drive(458).power));
+    for (const speed of [645, 796]) {
+        const points = Motion.grownPoints(profile, drive(speed), 'driver');
+        assert.ok(points[2] > profile.points[2]);
+        profile = { ...profile, points };
+    }
+    assert.ok(drive(529).power < 0.85 && drive(458).power < drive(529).power);
+    assert.ok(drive(796).power > 0.98);
+    assert.equal(Motion.grownPoints(profile, drive(458), 'driver'), null);
+    assert.equal(Motion.grownPoints({ ...profile, kind: 'putt' }, { raw: 9, points: [0.2, 0.5, 0.9] }, 'putt'), null);
+});
+
+test('wild swings cannot put full power out of reach, and a very timid calibration grows at once', () => {
+    let profile = { ...driverProfile, points: [0.05, 0.08, 0.1], tuned: false };
+    const swing = raw => ({ raw, points: closingSwing({ closing: 0, back: 110, down: 400 }).map(Motion.stroke(profile, 1, 'driver')).find(state => state.ok).points });
+    const first = swing(0.75).points[2];
+    profile = { ...profile, points: Motion.grownPoints(profile, swing(0.75), 'driver') };
+    assert.ok(swing(0).points[2] > first * 1.2);
+    for (let i = 0; i < 6; i++) profile = { ...profile, points: Motion.grownPoints(profile, swing(1.9), 'driver') ?? profile.points };
+    assert.ok(Math.abs(swing(0).points[2] - 0.75) < 0.001, String(swing(0).points[2]));
+});

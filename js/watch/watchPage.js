@@ -4,6 +4,7 @@ import { buildJoinUrl, siteOf } from '../net/joinUrl.js';
 import { drawQr } from '../ui/LobbyPanel.js';
 import { isTelevision } from '../looks/preference.js';
 import { readTvLayout, wantsTvLayout } from '../ui/tvMenu.js';
+import { showResults } from '../ui/RoundEnd.js';
 import { WatchMount } from './WatchMount.js';
 
 const RECONNECT_DELAY_MS = 1500;
@@ -19,6 +20,7 @@ const els = {
     form: document.getElementById('watch-join'),
     code: document.getElementById('watch-code'),
     status: document.getElementById('watch-status'),
+    results: document.getElementById('watch-results'),
     invite: document.getElementById('watch-invite')
 };
 
@@ -69,6 +71,9 @@ function connect() {
         if (message.type === MSG.ROOM_STATE) showInvite(message.payload.phase === 'lobby');
         if (message.type === MSG.ROOM_CLOSED) showInvite(false);
         watch.handle(message.type, message.payload);
+        const { update, room } = watch.model;
+        els.results.hidden = true;
+        if (!stopped && update?.phase === 'round-complete') showResults(els.results, update.standings, room?.captainName);
     });
     socket.addEventListener('close', () => {
         if (stopped) return;

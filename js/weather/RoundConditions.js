@@ -40,6 +40,6 @@ export class RoundConditions {
     }
 
     get failed() {
-        return this.isLive && !this.reading;
+        return this.isLive && Boolean(this.course) && !this.reading; // Generated holes have no weather to wait for
     }
 }

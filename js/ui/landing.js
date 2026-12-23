@@ -1,6 +1,7 @@
 // landing.js - What a page address means, and the links the menu builds
 import { normalizeRoomCode } from '../net/protocol.js';
 import { isCourseId } from '../courses/courseId.js';
+import { ROUND_LENGTHS } from '../courses/roundOptions.js';
 import { conditionsQuery } from '../weather/conditions.js';
 
 export function landingMode(search) {
@@ -25,7 +26,7 @@ export function prefersJoinFirst(matchMedia) {
     return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 }
 
-const ROUND_LENGTHS = [3, 6, 9, 18], USUAL_LENGTH = 9;
+const USUAL_LENGTH = 9;
 
 /**
  * @param {string} search - Page query string

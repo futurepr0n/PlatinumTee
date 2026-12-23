@@ -11,6 +11,7 @@ import { SpinPicker } from './SpinPicker.js';
 import { Scorecard } from './Scorecard.js';
 import { SignaturePad } from './SignaturePad.js';
 import { FlyButton } from './FlyButton.js';
+import { RoundEnd } from '../ui/RoundEnd.js';
 import { flagLabel } from '../ui/FlagControl.js';
 
 const RECONNECT_DELAY_MS = 1500;
@@ -45,7 +46,7 @@ const PHASE_TEXT = {
     lobby: 'Waiting for the round to start…',
     waiting: 'Waiting for players to reconnect…',
     'hole-complete': 'Hole complete!',
-    'round-complete': 'Round complete!'
+    'round-complete': 'Round complete! The captain or the host picks what comes next.'
 };
 
 const els = {
@@ -59,6 +60,7 @@ const els = {
     captainBadge: document.getElementById('captain-badge'),
     lobbyStatus: document.getElementById('lobby-status'),
     startButton: document.getElementById('start-button'),
+    takeSeat: document.getElementById('take-seat'),
     watchNotice: document.getElementById('watch-notice'),
     play: document.getElementById('play'),
     turn: document.getElementById('turn-status'),
@@ -89,8 +91,28 @@ function safeStorage() {
     }
 }
 
+const NEXT_WAIT_MS = 12000;
+let nextTimer = null;
+const roundEnd = new RoundEnd(document.getElementById('round-end'), {
+    onChoose: (choice) => {
+        client.chooseNext(choice);
+        clearTimeout(nextTimer);
+        nextTimer = setTimeout(() => roundEnd.setBusy(false, 'That did not work. Try again.'), NEXT_WAIT_MS);
+    }
+});
+
+function renderRoundEnd({ status, update }) {
+    if (status === 'joined' && update?.phase === 'round-complete' && update.round && client.isCaptain()) {
+        roundEnd.show({ ...update.round, courseId: watchView.model.hole?.course ?? null, lines: [] }); // The card below has the scores
+    } else {
+        clearTimeout(nextTimer);
+        roundEnd.hide();
+    }
+}
+
 const card = new Scorecard(document.getElementById('standings'));
 let typedToJoin = false;
+let isTakingSeat = false; // A watcher opened the join form
 const storage = safeStorage();
 const classicMeter = new ClassicMeter({ onShot: intent => client.sendShot(spinPicker.apply(aimPicker.apply(intent)), 'classic') });
 const trackball = new TrackballPad(els.pad, {
@@ -149,6 +171,7 @@ function turnText(state) {
     if (!update) return PHASE_TEXT.lobby;
     if (update.phase === 'in-flight') return `${update.turnPlayerName ?? 'Ball'} in flight…`;
     if (update.phase === 'aiming') return `Waiting for ${update.turnPlayerName}`;
+    if (update.phase === 'round-complete' && client.isCaptain()) return 'Round complete! Pick what comes next above.';
     return PHASE_TEXT[update.phase] ?? '';
 }
 
@@ -171,14 +194,18 @@ function render(state) {
     dropTypingHistory(state);
     const joined = state.status === 'joined';
     const isPlayer = joined && state.role === 'player';
-    els.form.hidden = state.status !== 'joining';
+    isTakingSeat &&= client.canTakeSeat();
+    els.form.hidden = !(state.status === 'joining' || isTakingSeat);
+    els.room.readOnly = isTakingSeat;
+    els.watchButton.hidden = isTakingSeat;
+    els.takeSeat.hidden = !client.canTakeSeat() || isTakingSeat;
     els.session.hidden = !joined;
     els.play.hidden = !isPlayer;
     els.roomLabel.textContent = state.code ? `Room ${state.code}${isPlayer ? ` · ${state.name}` : ' · Watching'}` : '';
     els.captainBadge.hidden = !client.isCaptain();
     els.lobbyStatus.textContent = lobbyText(state);
     els.startButton.hidden = !(client.isCaptain() && state.room?.phase === 'lobby');
-    els.watchNotice.textContent = state.role === 'spectator' ? SPECTATOR_TEXT[state.spectatorReason] ?? 'You are watching.' : '';
+    els.watchNotice.textContent = state.role !== 'spectator' ? '' : (!client.canTakeSeat() && SPECTATOR_TEXT[state.spectatorReason]) || 'You are watching.';
     els.error.textContent = state.error ? ERROR_TEXT[state.error] ?? 'Could not join.' : '';
     els.connection.textContent = {
         connecting: 'Connecting…',
@@ -209,6 +236,7 @@ function render(state) {
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());
     document.body.classList.toggle('trackball-play', swipeActive() && !els.play.hidden);
+    renderRoundEnd(state);
     if (joined) card.render(state, watchView.model.hole?.course);
 }
 
@@ -263,6 +291,12 @@ els.form.addEventListener('submit', (event) => {
     typedToJoin = true;
     signaturePad.save();
     client.join(els.room.value, els.name.value, signaturePad.value());
+});
+els.takeSeat.addEventListener('click', () => {
+    isTakingSeat = true;
+    els.room.value = client.state.code;
+    render(client.state);
+    els.form.scrollIntoView();
 });
 els.watchButton.addEventListener('click', () => client.watch(els.room.value));
 els.flag.addEventListener('click', () => client.sendFlag(!client.state.update?.flag?.isIn));

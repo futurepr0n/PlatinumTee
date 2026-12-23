@@ -8,6 +8,7 @@ import { WebSocketServer } from 'ws';
 
 import { MSG, PROTOCOL_VERSION, MAX_MESSAGE_BYTES, encode, decode } from '../js/net/protocol.js';
 import { describeSwing, validateShotRequest, isValidId } from '../js/net/shotRequest.js';
+import { validateNext } from '../js/courses/roundOptions.js';
 import { describeTrace } from '../js/motion/swingTrace.js';
 import { validateHole, validateBall, validateCamera, validateAim, validateUpdate } from '../js/net/watchMessages.js';
 import { RoomRegistry } from './RoomRegistry.js';
@@ -15,7 +16,7 @@ import { WeatherDesk } from './weather.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Only what the four pages load: their HTML and CSS, the root ui.js module, js/, courses/ and three's build folder
-const STATIC_FILES = new Set(['index.html', 'controller.html', 'watch.html', 'motion-test.html', 'style.css', 'menu.css', 'controller.css', 'trackball.css', 'watch.css', 'wind.css', 'tv.css', 'spin.css', 'scorecard.css', 'ui.js']);
+const STATIC_FILES = new Set(['index.html', 'controller.html', 'watch.html', 'motion-test.html', 'style.css', 'menu.css', 'controller.css', 'trackball.css', 'watch.css', 'wind.css', 'tv.css', 'spin.css', 'scorecard.css', 'roundend.css', 'ui.js']);
 const STATIC_FOLDERS = [['js'], ['courses'], ['node_modules', 'three', 'build']];
 const SHOT_COOLDOWN_MS = 500;
 const CLUB_COOLDOWN_MS = 50;
@@ -259,6 +260,18 @@ export function createServer({
             const result = registry.failStart(connId);
             if (result.error) return badMessage(connId);
             send(result.requester, MSG.ERROR, { code: 'START_FAILED' });
+        },
+        [MSG.ROOM_NEXT]: (connId, payload, context) => {
+            const next = context?.role === 'player' && validateNext(payload);
+            if (!next) return badMessage(connId);
+            const { room } = context;
+            if (context.playerId !== room.captainId || room.lastUpdate?.phase !== 'round-complete') return;
+            send(room.hostConnId, MSG.ROOM_NEXT, next);
+        },
+        [MSG.ROOM_REOPENED]: (connId) => {
+            const room = registry.reopen(connId);
+            if (!room) return badMessage(connId);
+            sendRoster(room);
         },
         [MSG.PLAYER_MODE]: (connId, payload) => {
             const room = registry.setMode(connId, payload.mode);

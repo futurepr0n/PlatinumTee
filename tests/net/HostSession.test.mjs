@@ -493,3 +493,50 @@ test('the shooter chooses the flag, and every screen is told', () => {
     ask('a');
     assert.equal(lastUpdate().flag.isIn, true);
 });
+
+async function finishedRound() {
+    const all = setup();
+    all.roster([A, B]);
+    all.session.startRound();
+    for (const id of ['a', 'b']) {
+        all.shot(id, { power: 1 });
+        await all.finishShot('holeComplete', { x: 0, z: -100, strokes: id === 'a' ? 3 : 5, holed: true });
+    }
+    all.game.nextHole = () => false;
+    all.session.nextHole();
+    assert.equal(all.lastUpdate().phase, 'round-complete');
+    return all;
+}
+
+test('a finished round goes on with the same card once the game has more holes', async () => {
+    const { session, game, lastUpdate } = await finishedRound();
+    assert.equal(session.keepPlaying(), false);
+    game.nextHole = () => true;
+    assert.equal(session.keepPlaying(), true);
+    assert.equal(lastUpdate().phase, 'aiming');
+    assert.deepEqual(lastUpdate().standings.map(({ total }) => total), [3, 5]);
+    assert.equal(session.keepPlaying(), false);
+});
+
+test('a new round puts the room back in its lobby with the same players and clean cards', async () => {
+    const { session, sent, lastUpdate } = await finishedRound();
+    assert.equal(session.reopen(), true);
+    assert.ok(sent.some(message => message.type === MSG.ROOM_REOPENED));
+    assert.equal(lastUpdate().phase, 'lobby');
+    assert.deepEqual(lastUpdate().standings.map(({ name, total, scores }) => [name, total, scores]), [['Ann', 0, []], ['Bob', 0, []]]);
+    assert.equal(session.reopen(), false);
+    assert.equal(session.startRound(), true);
+    assert.equal(lastUpdate().turnPlayerId, 'a');
+});
+
+test('the captain\'s choice counts only after a round, and only if it makes sense', async () => {
+    const { session } = await finishedRound();
+    const chosen = [];
+    session.onNext = next => chosen.push(next);
+    const choose = payload => session.handleMessage(encode(MSG.ROOM_NEXT, payload));
+    choose({ action: 'more', holes: 99 });
+    choose({ action: 'more', holes: 3 });
+    session.reopen();
+    choose({ action: 'more', holes: 3 });
+    assert.deepEqual(chosen, [{ action: 'more', holes: 3 }]);
+});

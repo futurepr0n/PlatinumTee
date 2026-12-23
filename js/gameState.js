@@ -817,6 +817,11 @@ function setRound({ firstHole = 1, totalHoles = 9 } = {}) {
     state.currentHole = firstHole;
 }
 
+/** Adds holes to a finished round, on the same card */
+function extendRound(more) {
+    state.totalHoles += more;
+}
+
 function getHolePosition() {
     return { ...state.holeData.position };
 }
@@ -868,6 +873,7 @@ export {
     // registerCallbacks removed
     getScoreCard,
     resetGame,
+    extendRound,
     takeShotFromIntent,
     setControlMode,
     getControlMode,

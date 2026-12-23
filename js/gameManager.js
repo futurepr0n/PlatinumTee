@@ -16,7 +16,10 @@ import { eventBus } from './events.js';
 import { HostSession } from './net/HostSession.js';
 import { LobbyPanel } from './ui/LobbyPanel.js';
 import { BallEffects } from './effects/BallEffects.js';
-import { RoundConditions } from './weather/RoundConditions.js';
+import { RoundEnd, finalLines } from './ui/RoundEnd.js';
+import { roundPath } from './ui/landing.js';
+import { FULL_ROUND } from './courses/roundOptions.js';
+import { loadHoles, loadRound } from './roundLoader.js';
 import { conditionsFrom } from './weather/conditions.js';
 import { GameSound } from './audio/GameSound.js';
 import logger from './utils/logger.js'; // Import logger
@@ -39,12 +42,11 @@ function safeStorage() {
 
 export class GameManager {
     /**
-     * @param {Map} [realHoles] - Hole number to HoleModel; generated holes are used when omitted
-     * @param {RoundConditions} [conditions] - Weather and time of day; the course's own when omitted
+     * @param {Object} round - From loadRound
      */
-    constructor(scene, camera, renderer, ball, directionArrow, shadowLight = null, realHoles = null, resolution = null, look = null, lookSwitch = null, conditions = new RoundConditions(conditionsFrom(''))) {
-        Object.assign(this, { resolution, look, lookSwitch, conditions });
-        this.realHoles = realHoles;
+    constructor(scene, camera, renderer, ball, directionArrow, shadowLight, round, resolution = null, look = null, lookSwitch = null) {
+        Object.assign(this, { resolution, look, lookSwitch });
+        this.useRound(round);
         this.scene = scene;
         this.camera = camera;
         this.renderer = renderer;
@@ -64,8 +66,81 @@ export class GameManager {
         const toPar = scoreCard.reduce((sum, hole) => sum + hole.toPar, 0);
         const toParText = toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : String(toPar);
 
-        UI.resultsPanel.displayRoundSummary(`Round complete! ${strokes} strokes (${toParText})`);
+        UI.resultsPanel.hide();
+        this.showRoundEnd([`${strokes} strokes (${toParText})`]);
         this.roundSummaryShown = true;
+    }
+
+    /** Takes over a loaded round; the first hole is drawn separately */
+    useRound({ course, realHoles, conditions, firstHole, totalHoles }) {
+        Object.assign(this, { course, realHoles, conditions });
+        GameState.setRound({ firstHole, totalHoles });
+        document.getElementById('game-credit').hidden = !course;
+        document.getElementById('game-survey').textContent = course?.credit ?? '';
+    }
+
+    showRoundEnd(lines) {
+        document.body.classList.add('round-over');
+        this.roundEnd ??= new RoundEnd(document.body, {
+            onChoose: next => this.playNext(next),
+            onMenu: () => window.location.assign('index.html'),
+            menuLabel: this.hostSession ? 'Main menu (closes this room)' : 'Main menu',
+            takesFocus: true
+        });
+        this.roundEnd.show({ ...GameState.getRound(), courseId: this.course?.id ?? null, lines });
+    }
+
+    hideRoundEnd() {
+        document.body.classList.remove('round-over');
+        this.roundEnd?.hide();
+        this.roundSummaryShown = false;
+    }
+
+    /**
+     * More holes on this card, or a new round here or on another course
+     * @param {Object} next - From validateNext
+     */
+    async playNext(next) {
+        if (this.isLoadingRound) return;
+        this.isLoadingRound = true;
+        this.roundEnd?.setBusy(true, 'Getting the course ready…');
+        try {
+            await (next.action === 'more' ? this.addHoles(next.holes) : this.changeRound(next));
+            this.hideRoundEnd();
+        } catch (error) {
+            console.error('Could not set up the next round', error);
+            this.roundEnd?.setBusy(false, 'That course could not be loaded. Try again.');
+        } finally {
+            this.isLoadingRound = false;
+        }
+    }
+
+    async addHoles(wanted) {
+        const { first, count } = GameState.getRound();
+        const left = (this.course?.holes.length ?? FULL_ROUND) - (first + count - 1);
+        const more = Math.min(wanted, left);
+        if (more < 1) throw new Error('No holes left on this course');
+        if (this.course) {
+            const added = await loadHoles(this.course, first + count, more);
+            this.realHoles = new Map([...this.realHoles, ...added]);
+        }
+        GameState.extendRound(more);
+        if (this.hostSession) this.hostSession.keepPlaying();
+        else if (GameState.nextHole()) this.generateNewHole();
+    }
+
+    async changeRound({ courseId, holes }) {
+        this.wantedConditions ??= this.conditions.choice; // Kept while a course without live weather is played
+        const choice = this.wantedConditions;
+        const isLiveWithoutPlace = choice.mode === 'live' && !courseId;
+        const round = await loadRound({ courseId, holes, conditions: isLiveWithoutPlace ? conditionsFrom('') : choice });
+        this.useRound(round);
+        GameState.resetGame();
+        this.generateNewHole();
+        UI.scorecard.updateScoreCard(GameState.getScoreCard(), GameState.getTotalHoles());
+        window.history.replaceState(null, '', roundPath(this.hostSession ? 'host' : 'solo', { courseId, holes, conditions: choice })); // So a reload stays here
+        this.hideRoundEnd(); // First, or the lobby's start button cannot take the focus
+        if (!this.isRoomLost) this.hostSession?.reopen();
     }
 
     start() {
@@ -189,14 +264,7 @@ export class GameManager {
         eventBus.on('nextHoleButtonClicked', () => {
             if (!acceptsLocalInput()) return;
             this.autoAdvance.cancel();
-            if (this.roundSummaryShown) {
-                this.roundSummaryShown = false;
-                UI.resultsPanel.hide();
-                GameState.resetGame();
-                this.generateNewHole();
-                UI.scorecard.updateScoreCard(GameState.getScoreCard(), GameState.getTotalHoles());
-                return;
-            }
+            if (this.roundSummaryShown) return; // The panel for the next round is up
             if (GameState.isRoundComplete()) {
                 this.showRoundSummary();
                 return;
@@ -287,12 +355,21 @@ export class GameManager {
             game: GameState,
             bus: eventBus,
             requestNewHole: () => this.generateNewHole(),
-            onChange: view => lobby.render(view)
+            onNext: next => this.playNext(next),
+            onChange: (view) => {
+                lobby.render(view);
+                if (view.phase !== 'round-complete') return;
+                this.showRoundEnd(finalLines(view.players));
+            }
         });
 
         socket.addEventListener('open', () => this.hostSession.open());
         socket.addEventListener('message', event => this.hostSession.handleMessage(event.data));
-        socket.addEventListener('close', () => lobby.render({ ...this.hostSession.view(), phase: 'disconnected' }));
+        socket.addEventListener('close', () => {
+            this.isRoomLost = true;
+            this.hideRoundEnd();
+            lobby.render({ ...this.hostSession.view(), phase: 'disconnected' });
+        });
         lobby.render(this.hostSession.view());
     }
 

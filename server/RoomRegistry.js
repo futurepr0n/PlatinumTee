@@ -165,6 +165,17 @@ export class RoomRegistry {
         return this.answerStart(hostConnId, false);
     }
 
+    /** The host set up another round, so the room waits in its lobby again */
+    reopen(hostConnId) {
+        const connection = this.connections.get(hostConnId);
+        const room = connection && this.rooms.get(connection.code);
+        if (connection?.role !== 'host' || !room) return null;
+        room.phase = 'lobby';
+        room.pendingStart = null;
+        room.restBalls.clear();
+        return room;
+    }
+
     setMode(connId, mode) {
         const connection = this.connections.get(connId);
         if (connection?.role !== 'player' || !INPUT_MODE_IDS.includes(mode)) return null;
