@@ -87,7 +87,7 @@ input {
     font-size: 0.85rem;
 }
 
-#start-button {
+#start-button, #take-seat {
     width: 100%;
     padding: 14px;
     font-size: 1.2rem;

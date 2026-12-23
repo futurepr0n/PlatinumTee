@@ -140,7 +140,7 @@ export class GameManager {
         UI.scorecard.updateScoreCard(GameState.getScoreCard(), GameState.getTotalHoles());
         window.history.replaceState(null, '', roundPath(this.hostSession ? 'host' : 'solo', { courseId, holes, conditions: choice })); // So a reload stays here
         this.hideRoundEnd(); // First, or the lobby's start button cannot take the focus
-        this.hostSession?.reopen();
+        if (!this.isRoomLost) this.hostSession?.reopen();
     }
 
     start() {
@@ -366,6 +366,7 @@ export class GameManager {
         socket.addEventListener('open', () => this.hostSession.open());
         socket.addEventListener('message', event => this.hostSession.handleMessage(event.data));
         socket.addEventListener('close', () => {
+            this.isRoomLost = true;
             this.hideRoundEnd();
             lobby.render({ ...this.hostSession.view(), phase: 'disconnected' });
         });
