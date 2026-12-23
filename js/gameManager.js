@@ -130,14 +130,16 @@ export class GameManager {
     }
 
     async changeRound({ courseId, holes }) {
-        const { choice } = this.conditions;
+        this.wantedConditions ??= this.conditions.choice; // Kept while a course without live weather is played
+        const choice = this.wantedConditions;
         const isLiveWithoutPlace = choice.mode === 'live' && !courseId;
         const round = await loadRound({ courseId, holes, conditions: isLiveWithoutPlace ? conditionsFrom('') : choice });
         this.useRound(round);
         GameState.resetGame();
         this.generateNewHole();
         UI.scorecard.updateScoreCard(GameState.getScoreCard(), GameState.getTotalHoles());
-        window.history.replaceState(null, '', roundPath(this.hostSession ? 'host' : 'solo', { courseId, holes, conditions: this.conditions.choice })); // So a reload stays here
+        window.history.replaceState(null, '', roundPath(this.hostSession ? 'host' : 'solo', { courseId, holes, conditions: choice })); // So a reload stays here
+        this.hideRoundEnd(); // First, or the lobby's start button cannot take the focus
         this.hostSession?.reopen();
     }
 

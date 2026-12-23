@@ -125,6 +125,12 @@ export class ControllerClient {
         return true;
     }
 
+    /** A watcher may take a seat while the room waits in its lobby */
+    canTakeSeat() {
+        const { status, role, room } = this.state;
+        return status === 'joined' && role === 'spectator' && room?.phase === 'lobby';
+    }
+
     /** After a round, the captain picks what comes next; see validateNext */
     chooseNext(choice) {
         if (!this.isCaptain() || this.state.update?.phase !== 'round-complete') return false;
@@ -168,6 +174,7 @@ export class ControllerClient {
             this.set({ status: 'outdated', update: null, shot: null });
         } else if (message.type === MSG.ERROR && this.state.status === 'joined') {
             if (JOINED_NOTICES.has(payload.code)) this.set({ notice: payload.code });
+            else if (this.state.role === 'spectator') this.set({ error: payload.code ?? 'UNKNOWN' }); // No seat after all
         } else if (message.type === MSG.ERROR) {
             this.writeSession(null);
             this.set({ status: 'joining', error: payload.code ?? 'UNKNOWN' });

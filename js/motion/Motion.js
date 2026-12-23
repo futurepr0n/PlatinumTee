@@ -177,13 +177,16 @@ function anchors(profile, k) {
 /**
  * A Pro swing faster than the scale's top raises it halfway there, so full power stays the player's own best
  * @param {Object} result - A struck swing
+ * It stops at a typical full swing, so a few wild ones cannot put full power out of reach
  * @returns {number[]|null} New points for the profile, or null when the scale already reaches
  */
 function grownPoints(profile, { raw, points }, kind) {
     const top = points?.[2];
-    if (!profile.aim || !swingKind(kind).typicalFull || !(raw > top)) return null;
-    const growth = Math.min(MOST_GROWTH, 1 + (raw / top - 1) / 2);
-    return profile.points.map(point => point * growth);
+    const { typicalFull } = swingKind(kind);
+    if (!profile.aim || !typicalFull || !(raw > top) || top >= typicalFull) return null;
+    const grown = Math.min(typicalFull, top * Math.min(MOST_GROWTH, (1 + raw / top) / 2));
+    const share = grown / PLAY_IS_FASTER / profile.points[2]; // anchors() adds the headroom again
+    return profile.points.map(point => point * share);
 }
 
 function power(raw, points, scale, k) {

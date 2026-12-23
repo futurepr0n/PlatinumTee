@@ -54,11 +54,11 @@ export class RoundEnd {
         this.round = round;
         if (isSame) return this.lines?.replaceChildren(...round.lines.map(text => make('li', '', text)));
         this.isOpen = true;
-        this.isBusy = false;
         this.openedAt = performance.now();
         this.isPicked = false;
         this.el.hidden = false;
         this.build();
+        this.setBusy(false); // The last choice left it waiting
         this.find();
         if (this.takesFocus) this.stops()[0]?.focus();
         loadCourses().then((courses) => {

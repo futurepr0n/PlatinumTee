@@ -201,3 +201,13 @@ test('drives faster than the calibrated full swing leave room for control, and t
     assert.equal(Motion.grownPoints(profile, drive(458), 'driver'), null);
     assert.equal(Motion.grownPoints({ ...profile, kind: 'putt' }, { raw: 9, points: [0.2, 0.5, 0.9] }, 'putt'), null);
 });
+
+test('wild swings cannot put full power out of reach, and a very timid calibration grows at once', () => {
+    let profile = { ...driverProfile, points: [0.05, 0.08, 0.1], tuned: false };
+    const swing = raw => ({ raw, points: closingSwing({ closing: 0, back: 110, down: 400 }).map(Motion.stroke(profile, 1, 'driver')).find(state => state.ok).points });
+    const first = swing(0.75).points[2];
+    profile = { ...profile, points: Motion.grownPoints(profile, swing(0.75), 'driver') };
+    assert.ok(swing(0).points[2] > first * 1.2);
+    for (let i = 0; i < 6; i++) profile = { ...profile, points: Motion.grownPoints(profile, swing(1.9), 'driver') ?? profile.points };
+    assert.ok(Math.abs(swing(0).points[2] - 0.75) < 0.001, String(swing(0).points[2]));
+});

@@ -60,6 +60,7 @@ const els = {
     captainBadge: document.getElementById('captain-badge'),
     lobbyStatus: document.getElementById('lobby-status'),
     startButton: document.getElementById('start-button'),
+    takeSeat: document.getElementById('take-seat'),
     watchNotice: document.getElementById('watch-notice'),
     play: document.getElementById('play'),
     turn: document.getElementById('turn-status'),
@@ -111,6 +112,7 @@ function renderRoundEnd({ status, update }) {
 
 const card = new Scorecard(document.getElementById('standings'));
 let typedToJoin = false;
+let isTakingSeat = false; // A watcher opened the join form
 const storage = safeStorage();
 const classicMeter = new ClassicMeter({ onShot: intent => client.sendShot(spinPicker.apply(aimPicker.apply(intent)), 'classic') });
 const trackball = new TrackballPad(els.pad, {
@@ -192,14 +194,18 @@ function render(state) {
     dropTypingHistory(state);
     const joined = state.status === 'joined';
     const isPlayer = joined && state.role === 'player';
-    els.form.hidden = state.status !== 'joining';
+    isTakingSeat &&= client.canTakeSeat();
+    els.form.hidden = !(state.status === 'joining' || isTakingSeat);
+    els.room.readOnly = isTakingSeat;
+    els.watchButton.hidden = isTakingSeat;
+    els.takeSeat.hidden = !client.canTakeSeat() || isTakingSeat;
     els.session.hidden = !joined;
     els.play.hidden = !isPlayer;
     els.roomLabel.textContent = state.code ? `Room ${state.code}${isPlayer ? ` · ${state.name}` : ' · Watching'}` : '';
     els.captainBadge.hidden = !client.isCaptain();
     els.lobbyStatus.textContent = lobbyText(state);
     els.startButton.hidden = !(client.isCaptain() && state.room?.phase === 'lobby');
-    els.watchNotice.textContent = state.role === 'spectator' ? SPECTATOR_TEXT[state.spectatorReason] ?? 'You are watching.' : '';
+    els.watchNotice.textContent = state.role !== 'spectator' ? '' : (!client.canTakeSeat() && SPECTATOR_TEXT[state.spectatorReason]) || 'You are watching.';
     els.error.textContent = state.error ? ERROR_TEXT[state.error] ?? 'Could not join.' : '';
     els.connection.textContent = {
         connecting: 'Connecting…',
@@ -285,6 +291,12 @@ els.form.addEventListener('submit', (event) => {
     typedToJoin = true;
     signaturePad.save();
     client.join(els.room.value, els.name.value, signaturePad.value());
+});
+els.takeSeat.addEventListener('click', () => {
+    isTakingSeat = true;
+    els.room.value = client.state.code;
+    render(client.state);
+    els.form.scrollIntoView();
 });
 els.watchButton.addEventListener('click', () => client.watch(els.room.value));
 els.flag.addEventListener('click', () => client.sendFlag(!client.state.update?.flag?.isIn));
