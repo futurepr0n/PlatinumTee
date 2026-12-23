@@ -11,6 +11,8 @@ const MSG = Object.freeze({
     ROOM_START: 'room:start',
     ROOM_STARTED: 'room:started',
     ROOM_START_FAILED: 'room:start-failed',
+    ROOM_NEXT: 'room:next',
+    ROOM_REOPENED: 'room:reopened',
     PLAYER_MODE: 'player:mode',
     PLAYER_CLUB: 'player:club',
     PLAYER_AIM: 'player:aim',

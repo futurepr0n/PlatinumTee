@@ -1,5 +1,6 @@
 // menu.js - Start screen and course selection, over a live view of the course
 import { loadCourses, loadCourseMap, loadHole } from '../courses/courseStore.js';
+import { GENERATED } from '../courses/roundOptions.js';
 import { drawCourseMap } from './courseMap.js';
 import { conditionsFrom, conditionsOnHole, describeReading } from '../weather/conditions.js';
 import { loadWeather } from '../weather/liveWeather.js';
@@ -9,13 +10,6 @@ import { LayoutSwitch } from './LayoutSwitch.js';
 import { TvMenu, readTvLayout, saveTvLayout, wantsTvLayout } from './tvMenu.js';
 import { joinPathFor, prefersJoinFirst, roundPath, watchPathFor } from './landing.js';
 
-const GENERATED = Object.freeze({
-    id: null,
-    name: 'Open Country',
-    location: 'New holes every round',
-    blurb: 'Freshly generated parkland. No two rounds are the same.',
-    holes: []
-});
 const byId = id => document.getElementById(id);
 
 export async function showMenu() {

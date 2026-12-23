@@ -101,6 +101,7 @@ export function createMotionUi({ storage, client, picker, rerender, finish, watc
         resolveProfile,
         blocked: () => dialog.active() || Boolean(prompt),
         angle: screenAngle,
+        onGrown: (target, profile) => store.save({ ...ctx(), ...target }, profile),
         finish,
         watch,
         onChange: () => rerender()

@@ -15,7 +15,9 @@ const median = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const clamp = v => Math.max(0, Math.min(1, v));
 const zero = [0, 0, 0];
 const SPEED_LINE_MS = 60;
+const MOST_GROWTH = 1.5;
 const SLOWEST_FULL = 0.5; // share of a typical full swing's speed
+const PLAY_IS_FASTER = 1.3; // Players swing harder on the course than while calibrating
 const GENERIC_POINTS = [0.24, 0.54, 0.9];
 const defaults = { bias: zero, twist: [0, 1, 0] };
 
@@ -163,13 +165,25 @@ function anchors(profile, k) {
     const { tuned } = profile;
     let { points } = profile;
     if (profile.aim && points && k.typicalFull) { // Pro scores speed alone, so a timid calibration must not make every swing full
-        const lift = Math.max(1, k.typicalFull * SLOWEST_FULL / points[2]);
+        const lift = Math.max(PLAY_IS_FASTER, k.typicalFull * SLOWEST_FULL / points[2]);
         points = points.map(point => point * lift);
     }
     if (k.typicalFull && (!points || (tuned === false && points.every((v, i) => v === GENERIC_POINTS[i])))) return k.levels.map(level => level * k.typicalFull);
     if (!points) return points;
     const top = points[2];
     return [Math.min(points[0], top * k.spread[0]), Math.min(points[1], top * k.spread[1]), top];
+}
+
+/**
+ * A Pro swing faster than the scale's top raises it halfway there, so full power stays the player's own best
+ * @param {Object} result - A struck swing
+ * @returns {number[]|null} New points for the profile, or null when the scale already reaches
+ */
+function grownPoints(profile, { raw, points }, kind) {
+    const top = points?.[2];
+    if (!profile.aim || !swingKind(kind).typicalFull || !(raw > top)) return null;
+    const growth = Math.min(MOST_GROWTH, 1 + (raw / top - 1) / 2);
+    return profile.points.map(point => point * growth);
 }
 
 function power(raw, points, scale, k) {
@@ -246,7 +260,7 @@ function stroke(profile = defaults, scale = 1, kind = profile.kind) {
     };
 }
 
-const Motion = { stroke, learnPose, learnSwing, fitGrip, untunedPoints, baseline, defaults, dot, shaftTip };
+const Motion = { stroke, grownPoints, learnPose, learnSwing, fitGrip, untunedPoints, baseline, defaults, dot, shaftTip };
 
-export { stroke, learnPose, learnSwing, fitGrip, untunedPoints, baseline, defaults, dot, shaftTip };
+export { stroke, grownPoints, learnPose, learnSwing, fitGrip, untunedPoints, baseline, defaults, dot, shaftTip };
 export default Motion;

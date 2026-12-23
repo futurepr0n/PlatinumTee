@@ -2,26 +2,23 @@
 
 import * as THREE from 'three';
 import { GameManager } from './gameManager.js';
-import * as GameState from './gameState.js';
 import { prefersLowDetail, createCamera, setupRenderer, addLights, createBallMesh, createAimArrow } from './sceneSetup.js';
 import { addSky } from './sky.js';
 import * as Course from './course.js';
 import { Look } from './looks/Look.js';
 import { LookSwitch } from './looks/LookSwitch.js';
 import { AdaptiveResolution } from './adaptiveResolution.js';
-import { findCourse, loadHole } from './courses/courseStore.js';
+import { loadRound } from './roundLoader.js';
 import { landingMode, roundFrom } from './ui/landing.js';
 import { readTvLayout, wantsTvLayout } from './ui/tvMenu.js';
 import { isTelevision } from './looks/preference.js';
 import { conditionsFrom } from './weather/conditions.js';
-import { RoundConditions } from './weather/RoundConditions.js';
 
 // Game objects for Three.js setup
 let scene, camera, renderer;
 let ball, directionArrow;
 let shadowLight;
 let look;
-let conditions;
 
 /**
  * Loads the chosen course, then starts the game; without a course the holes are generated
@@ -29,9 +26,9 @@ let conditions;
 async function init() {
     const loading = document.getElementById('loading');
     loading.hidden = false;
-    let realHoles = null;
+    let round;
     try {
-        realHoles = await loadRound();
+        round = await loadRound({ ...roundFrom(window.location.search), conditions: conditionsFrom(window.location.search) });
     } catch (error) {
         console.error('Could not load the course', error);
         loading.textContent = 'That course could not be loaded. Reload to try again.';
@@ -49,34 +46,10 @@ async function init() {
     document.body.classList.remove('menu-open');
     document.body.classList.toggle('tv', wantsTvLayout(window.location.search, readTvLayout(), isTelevision()));
     document.body.classList.toggle('hosting', landingMode(window.location.search) === 'host');
-    document.getElementById('game-credit').hidden = !realHoles;
     loading.hidden = true;
     const lookSwitch = new LookSwitch(document.body, { look, onChange: Course.redrawHole });
-    new GameManager(scene, camera, renderer, ball, directionArrow, shadowLight, realHoles,
-        new AdaptiveResolution(renderer, Math.min(window.devicePixelRatio || 1, 2), () => lookSwitch.tooSlow(), () => !look.rich), look, lookSwitch, conditions).start();
-}
-
-/**
- * @returns {Promise<Map|null>} Hole number to HoleModel, or null for generated holes
- */
-async function loadRound() {
-    const { courseId, holes, firstHole } = roundFrom(window.location.search);
-    const choice = conditionsFrom(window.location.search);
-    if (!courseId) {
-        conditions = new RoundConditions(choice);
-        GameState.setRound({ totalHoles: holes });
-        return null;
-    }
-    const course = await findCourse(courseId);
-    if (!course) throw new Error(`Unknown course ${courseId}`);
-
-    document.getElementById('game-survey').textContent = course.credit;
-    const start = Math.min(firstHole, course.holes.length);
-    const numbers = course.holes.map(hole => hole.number).slice(start - 1, start - 1 + holes);
-    conditions = new RoundConditions(choice, course);
-    const [models] = await Promise.all([Promise.all(numbers.map(number => loadHole(courseId, number))), conditions.refresh()]);
-    GameState.setRound({ firstHole: start, totalHoles: numbers.length });
-    return new Map(models.map(model => [model.number, model]));
+    new GameManager(scene, camera, renderer, ball, directionArrow, shadowLight, round,
+        new AdaptiveResolution(renderer, Math.min(window.devicePixelRatio || 1, 2), () => lookSwitch.tooSlow(), () => !look.rich), look, lookSwitch).start();
 }
 
 /**

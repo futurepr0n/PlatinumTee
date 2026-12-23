@@ -125,6 +125,13 @@ export class ControllerClient {
         return true;
     }
 
+    /** After a round, the captain picks what comes next; see validateNext */
+    chooseNext(choice) {
+        if (!this.isCaptain() || this.state.update?.phase !== 'round-complete') return false;
+        this.socket.send(encode(MSG.ROOM_NEXT, choice));
+        return true;
+    }
+
     handleMessage(raw) {
         const message = decode(raw);
         if (!message) return;

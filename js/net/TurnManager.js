@@ -106,6 +106,14 @@ export class TurnManager {
         }
     }
 
+    /** Everyone back to the first tee with a clean card */
+    reset() {
+        this.played = [];
+        this.hole = null;
+        this.currentId = null;
+        for (const player of this.players) Object.assign(player, { ball: this.tee ? { ...this.tee } : null, strokes: 0, holed: false, scores: [] });
+    }
+
     standings() {
         return this.players.map(player => ({
             id: player.id,

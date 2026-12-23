@@ -27,7 +27,8 @@ export const CUES = Object.freeze({
     still: 'Hold still before starting',
     through: 'Finish through the ball',
     gap: 'Motion readings paused. Try again.',
-    back: 'Swing farther back'
+    back: 'Swing farther back',
+    held: 'Keep holding until you have swung'
 });
 
 const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
@@ -61,9 +62,11 @@ export class MotionPlay {
         watch = () => null,
         vibrate = pattern => globalThis.navigator?.vibrate?.(pattern),
         onChange = () => {},
+        onGrown = () => {},
         later = (fn, ms) => globalThis.setTimeout(fn, ms)
     }) {
         this.later = later;
+        this.onGrown = onGrown; // A Pro swing beat the calibrated full one
         this.client = client;
         this.sensors = sensors;
         this.mode = mode;
@@ -188,7 +191,7 @@ export class MotionPlay {
         const bias = Motion.baseline(this.sensors.samples(source), k) || saved.bias || Motion.defaults.bias;
         const profile = { ...saved, bias };
         const attempt = {
-            scheme, kind, k, profile, practice: !live,
+            scheme, kind, k, profile, saved, practice: !live,
             turnId: live ? this.client.state.update.turnId : null,
             waiting: this.tap && scheme === 'arcade',
             read: null, result: null, lastT: null, samples: [], source, tape: [...this.sensors.samples(source)],
@@ -215,12 +218,17 @@ export class MotionPlay {
     release() {
         const a = this.attempt;
         if (!a || (this.tap && a.scheme === 'arcade')) return;
-        this.miss(a.waiting ? CUES.still : CUES.through);
+        this.miss(this.missedCue(a));
+    }
+
+    missedCue({ waiting, scheme, result }) {
+        if (waiting) return CUES.still;
+        return scheme === 'pro' && !(result?.backswing > 0) ? CUES.held : CUES.through;
     }
 
     tick(now = this.now()) {
         const a = this.attempt;
-        if (a && now - a.start > ATTEMPT_TIMEOUT_MS) this.miss(a.waiting ? CUES.still : CUES.through);
+        if (a && now - a.start > ATTEMPT_TIMEOUT_MS) this.miss(this.missedCue(a));
     }
 
     // The turn changed, the player disconnected, or the shot was answered.
@@ -341,6 +349,8 @@ export class MotionPlay {
             this.message = 'Not sent: your turn ended.';
             this.resumeWatch();
         }
+        const grown = Motion.grownPoints(a.saved, result, a.k);
+        if (grown) this.onGrown({ scheme: a.scheme, kind: a.kind, source: a.source }, { ...a.saved, points: grown });
         this.record(a, a.practice ? 'practice' : 'hit', { ...result, power: intent.power });
         this.vibrate(30);
         this.onChange();

@@ -11,6 +11,7 @@ import { SpinPicker } from './SpinPicker.js';
 import { Scorecard } from './Scorecard.js';
 import { SignaturePad } from './SignaturePad.js';
 import { FlyButton } from './FlyButton.js';
+import { RoundEnd } from '../ui/RoundEnd.js';
 import { flagLabel } from '../ui/FlagControl.js';
 
 const RECONNECT_DELAY_MS = 1500;
@@ -45,7 +46,7 @@ const PHASE_TEXT = {
     lobby: 'Waiting for the round to start…',
     waiting: 'Waiting for players to reconnect…',
     'hole-complete': 'Hole complete!',
-    'round-complete': 'Round complete!'
+    'round-complete': 'Round complete! The captain or the host picks what comes next.'
 };
 
 const els = {
@@ -86,6 +87,25 @@ function safeStorage() {
         return window.localStorage;
     } catch {
         return null;
+    }
+}
+
+const NEXT_WAIT_MS = 12000;
+let nextTimer = null;
+const roundEnd = new RoundEnd(document.getElementById('round-end'), {
+    onChoose: (choice) => {
+        client.chooseNext(choice);
+        clearTimeout(nextTimer);
+        nextTimer = setTimeout(() => roundEnd.setBusy(false, 'That did not work. Try again.'), NEXT_WAIT_MS);
+    }
+});
+
+function renderRoundEnd({ status, update }) {
+    if (status === 'joined' && update?.phase === 'round-complete' && update.round && client.isCaptain()) {
+        roundEnd.show({ ...update.round, courseId: watchView.model.hole?.course ?? null, lines: [] }); // The card below has the scores
+    } else {
+        clearTimeout(nextTimer);
+        roundEnd.hide();
     }
 }
 
@@ -149,6 +169,7 @@ function turnText(state) {
     if (!update) return PHASE_TEXT.lobby;
     if (update.phase === 'in-flight') return `${update.turnPlayerName ?? 'Ball'} in flight…`;
     if (update.phase === 'aiming') return `Waiting for ${update.turnPlayerName}`;
+    if (update.phase === 'round-complete' && client.isCaptain()) return 'Round complete! Pick what comes next above.';
     return PHASE_TEXT[update.phase] ?? '';
 }
 
@@ -209,6 +230,7 @@ function render(state) {
     els.turn.textContent = turnText(state);
     els.pad.classList.toggle('active', client.isMyTurn());
     document.body.classList.toggle('trackball-play', swipeActive() && !els.play.hidden);
+    renderRoundEnd(state);
     if (joined) card.render(state, watchView.model.hole?.course);
 }
 

@@ -18,7 +18,7 @@ test('keyboard handler compares against GameState.GameState enum', () => {
 });
 
 test('new round redraws scorecard with total holes', () => {
-    const m = src.match(/if \(this\.roundSummaryShown\) \{[\s\S]*?return;/);
+    const m = src.match(/async changeRound\([\s\S]*?\n    \}/);
     assert.match(m[0], /updateScoreCard\(GameState\.getScoreCard\(\), GameState\.getTotalHoles\(\)\)/);
     assert.match(src, /updateScoreCard\(scoreCard, GameState\.getTotalHoles\(\)\)/);
 });

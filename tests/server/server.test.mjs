@@ -865,3 +865,35 @@ test('swing recordings from players reach the log until it is full, and nobody e
     const traces = lines.filter(line => line.startsWith('Trace'));
     assert.deepEqual(traces.map(line => JSON.parse(line.slice(6)).id), ['a', 'c']);
 });
+
+test('after a round only the captain can choose what is next, and a reopened room takes new players', async () => {
+    await withServer(async (port) => {
+        const { host, phones: [ann, bob], code } = await roomWithPlayers(port, ['Ann', 'Bob']);
+        ann.send(MSG.ROOM_START);
+        await host.next(MSG.ROOM_START);
+        host.send(MSG.ROOM_STARTED);
+        const next = { action: 'course', courseId: 'old-cape', holes: 3 };
+        ann.send(MSG.ROOM_NEXT, next); // Too early
+        const update = phase => ({ phase, hole: 1, par: 4, turnId: null, turnPlayerId: null, turnPlayerName: null, club: null, swingKind: null, yardsRemaining: null, standings: [] });
+        host.send(MSG.GAME_UPDATE, update('round-complete'));
+        await ann.next(MSG.GAME_UPDATE);
+        await bob.next(MSG.GAME_UPDATE);
+        bob.send(MSG.ROOM_NEXT, { action: 'more', holes: 3 });
+        bob.send(MSG.PLAYER_MODE, { mode: 'classic' });
+        await host.next(MSG.ROOM_PLAYERS);
+        ann.send(MSG.ROOM_NEXT, next);
+        assert.deepEqual(await host.next(MSG.ROOM_NEXT), next);
+        assert.equal(host.queued(MSG.ROOM_NEXT), 0);
+        ann.send(MSG.ROOM_REOPENED);
+        assert.equal((await ann.next(MSG.ERROR)).code, 'BAD_MESSAGE');
+        host.send(MSG.ROOM_REOPENED);
+        host.send(MSG.GAME_UPDATE, update('lobby'));
+        await ann.next(MSG.GAME_UPDATE);
+        const late = await connect(port);
+        late.send(MSG.PLAYER_JOIN, { ...V, code, name: 'Cat' });
+        assert.equal((await late.next(MSG.PLAYER_WELCOME)).name, 'Cat');
+        ann.send(MSG.ROOM_START);
+        await host.next(MSG.ROOM_START);
+        [host, ann, bob, late].forEach(client => client.close());
+    });
+});

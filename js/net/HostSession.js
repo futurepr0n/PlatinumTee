@@ -7,6 +7,7 @@ import { normalizeShotIntent } from '../shotControls/ShotIntent.js';
 import { CONTROL_MODES } from '../shotControls/controlModes.js';
 import { YARDS_TO_UNITS } from '../physics.js';
 import { getAllClubs } from '../clubs.js';
+import { validateNext } from '../courses/roundOptions.js';
 import { validateHole, validateAim } from './watchMessages.js';
 
 const TEE_POSITION = Object.freeze({ x: 0, y: 0.1, z: 0 });
@@ -19,6 +20,7 @@ export class HostSession {
         game,
         bus,
         requestNewHole,
+        onNext = () => {},
         onChange = () => {},
         turns = new TurnManager(),
         setTimer,
@@ -28,6 +30,7 @@ export class HostSession {
         this.socket = socket;
         this.game = game;
         this.requestNewHole = requestNewHole;
+        this.onNext = onNext; // The captain chose what follows the round
         this.onChange = onChange;
         this.turns = turns;
         this.code = null;
@@ -79,6 +82,11 @@ export class HostSession {
             this.spectators = Number.isInteger(payload.spectators) ? payload.spectators : 0;
         }
         if (message.type === MSG.ROOM_START) this.answerStart();
+        if (message.type === MSG.ROOM_NEXT) {
+            const next = this.phase === 'round-complete' && validateNext(payload);
+            if (next) this.onNext(next);
+            return;
+        }
         if (message.type === MSG.ROOM_PLAYERS) this.handleRoster(message.payload.players);
         if (message.type === MSG.PLAYER_AIM) {
             this.handleAim(payload);
@@ -332,6 +340,23 @@ export class HostSession {
         this.startHole();
     }
 
+    /** Carries on after a finished round that the game has just made longer */
+    keepPlaying() {
+        if (this.phase !== 'round-complete' || !this.game.nextHole()) return false;
+        this.requestNewHole();
+        return this.startHole();
+    }
+
+    /** Back to the lobby for a round the game has just set up; the same players stay, and others may join */
+    reopen() {
+        if (this.phase !== 'round-complete') return false;
+        this.turns.reset();
+        this.socket.send(encode(MSG.ROOM_REOPENED));
+        this.sendHole();
+        this.setPhase('lobby');
+        return true;
+    }
+
     setPhase(phase) {
         this.phase = phase;
         if (phase !== 'aiming' && phase !== 'in-flight') this.turnId = null;
@@ -377,6 +402,7 @@ export class HostSession {
             captainName: this.captainName,
             spectators: this.spectators,
             phase: this.phase,
+            round: this.round(),
             players: this.turns.standings(),
             currentId: this.turns.currentId
         };
