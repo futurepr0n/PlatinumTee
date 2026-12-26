@@ -28,7 +28,7 @@ float noise(vec2 p) {
 }
 float fbm(vec2 p) {
     float sum = 0.0, size = 0.5;
-    for (int i = 0; i < 5; i++) { sum += noise(p) * size; p = p * 2.03 + 11.7; size *= 0.5; }
+    for (int i = 0; i < OCTAVES; i++) { sum += noise(p) * size; p = p * 2.03 + 11.7; size *= 0.5; }
     return sum;
 }
 void main() {
@@ -37,10 +37,14 @@ void main() {
     vec3 colour = mix(uHorizon, uZenith, pow(up, 0.55));
     float sun = max(dot(d, uSun), 0.0);
     colour += uSunColour * uDisc * (pow(sun, 900.0) * 3.0 + pow(sun, 12.0) * 0.16);
-    colour += vec3(0.8, 0.87, 1.0) * starlight(d) * uStars;
+    if (uStars > 0.0) colour += vec3(0.8, 0.87, 1.0) * starlight(d) * uStars;
     vec2 p = d.xz / (up + 0.16) * 1.5;
     float cover = smoothstep(0.5 - uCover, 0.78 - uCover, fbm(p)) * smoothstep(0.02, 0.2, d.y);
+#ifdef SIMPLE
+    vec3 cloud = vec3(0.95);
+#else
     vec3 cloud = mix(vec3(0.74, 0.79, 0.85), vec3(1.0), smoothstep(0.45, 0.8, fbm(p + 0.18)));
+#endif
     colour = mix(colour, cloud * uCloud, cover * 0.85);
     gl_FragColor = vec4(colour, 1.0);
     #include <tonemapping_fragment>
@@ -75,8 +79,17 @@ export function setSky(scene, tint) {
     scene.fog.far = haze === null ? HAZE_FAR : Math.min(HAZE_FAR, haze * 2.6);
 }
 
+/** Fewer, flatter clouds for the light look */
+export function simplifySky(sky, isSimple) {
+    const { material } = sky;
+    if ('SIMPLE' in material.defines === isSimple) return;
+    material.defines = isSimple ? { OCTAVES: 3, SIMPLE: '' } : { OCTAVES: 5 };
+    material.needsUpdate = true;
+}
+
 export function addSky(scene) {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 32, 20), new THREE.ShaderMaterial({
+        defines: { OCTAVES: 5 },
         vertexShader: VERTEX,
         fragmentShader: FRAGMENT,
         side: THREE.BackSide,

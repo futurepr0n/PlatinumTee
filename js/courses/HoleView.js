@@ -13,7 +13,7 @@ import { treeShapes, leafMaterial, barkMaterial } from './trees.js';
 import { treeAt } from './treePlacement.js';
 import { createGrass } from './grass.js';
 import { waterMaterial } from '../looks/water.js';
-import { noiseUniform, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, WATER_FRAGMENT } from './groundShaders.js';
+import { noiseUniform, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, SIMPLE_GROUND_FRAGMENT, WATER_FRAGMENT } from './groundShaders.js';
 
 export const CUP_LIFT = 0.012;
 const FAR_DROP = 7;
@@ -24,6 +24,7 @@ const SWAY_SECONDS = 1.6, MAX_SWAY = 0.16;
 const BREEZE_MPH = 9; // Trees and water were drawn for this wind
 const SHADE_RADIUS = 4.5;
 const WATER_LIFT = 0.05;
+const STAND_LENGTH = 60;
 
 /** Rows of a height grid as a mesh; the diagonal matches HeightGrid.at */
 function gridGeometry(xs, zs, heightAt) {
@@ -79,7 +80,8 @@ export class HoleView {
     constructor(scene, hole, { low = false, look = null, sky = null, wind = null } = {}) {
         this.scene = scene;
         this.hole = hole;
-        this.low = low;
+        this.simple = Boolean(look?.simple);
+        this.low = low || this.simple;
         this.look = look?.rich ? look : null;
         this.sky = sky;
         this.theme = weatheredTheme(look?.themeFor(themeOf(hole.theme)) ?? themeOf(hole.theme), sky);
@@ -102,7 +104,7 @@ export class HoleView {
         this.addWater();
         this.addLandmarks();
         this.addTrees();
-        if (!low) this.addGrass();
+        if (!this.low) this.addGrass();
         this.addPin();
         this.addWeather();
         scene.add(this.group);
@@ -142,7 +144,8 @@ export class HoleView {
         this.mask.anisotropy = this.low ? 2 : 8;
         this.mask.needsUpdate = true;
 
-        const material = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+        const { simple } = this;
+        const material = this.dull();
         const colour = value => ({ value: new THREE.Color(value) });
         const uniforms = {
             uMask: { value: this.mask },
@@ -164,15 +167,20 @@ export class HoleView {
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
 vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade = shade; vSteep = 1.0 - normal.y;`);
             shader.fragmentShader = shader.fragmentShader
-                .replace('void main() {', `${GROUND_FRAGMENT}\nvoid main() {`)
-                .replace('#include <color_fragment>', 'diffuseColor.rgb = groundColour();')
-                .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = bumpNormal(normal);');
+                .replace('void main() {', `${simple ? SIMPLE_GROUND_FRAGMENT : GROUND_FRAGMENT}\nvoid main() {`)
+                .replace('#include <color_fragment>', 'diffuseColor.rgb = groundColour();');
+            if (!simple) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = bumpNormal(normal);');
         };
         this.look?.finish(material, 'ground', { through: 0.55 });
         const ground = this.add('ground', new THREE.Mesh(geometry, material));
         ground.receiveShadow = true;
         ground.onBeforeRender = () => { this.time.value = performance.now() / 1000 % 3600; };
         ground.frustumCulled = false; // It keeps the clock
+    }
+
+    /** An unpolished surface, lit the cheap way in the light look */
+    dull(colour = 0xffffff) {
+        return this.simple ? new THREE.MeshLambertMaterial({ color: colour }) : new THREE.MeshStandardMaterial({ color: colour, roughness: 0.95, metalness: 0 });
     }
 
     addSurroundings() {
@@ -185,8 +193,9 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         const onEdge = (x, z) => (x === bounds.minX || x === bounds.maxX) && z >= bounds.minZ && z <= bounds.maxZ
             || (z === bounds.minZ || z === bounds.maxZ) && x >= bounds.minX && x <= bounds.maxX;
         const geometry = gridGeometry(xs, zs, (x, z) => onEdge(x, z) ? this.hole.heightAt(x, z) - 0.15 : far.at(x, z) - (inside(x, z) ? FAR_DROP : 0));
-        const material = new THREE.MeshStandardMaterial({ color: this.theme.far, roughness: 1 });
-        material.onBeforeCompile = shader => {
+        const material = this.dull(this.theme.far);
+        material.roughness = 1;
+        if (!this.simple) material.onBeforeCompile = shader => {
             shader.uniforms.uNoise = noiseUniform();
             shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
                 .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;');
@@ -195,7 +204,7 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         };
         this.look?.finish(material, 'surroundings', { through: 0.35 });
         this.add('surroundings', new THREE.Mesh(geometry, material));
-        if (this.hole.horizon) this.add('horizon', createHorizon(this.hole.horizon, this.theme, this.place?.horizon ?? skyOf(this.theme).horizon, this.look, this.place?.murk));
+        if (this.hole.horizon) this.add('horizon', createHorizon(this.hole.horizon, this.theme, this.place?.horizon ?? skyOf(this.theme).horizon, this.look, this.place?.murk, this.simple));
         if (Number.isFinite(this.hole.seaLevel)) {
             const sea = this.add('sea', new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), this.look ? this.richWater(this.hole) : this.waterMaterial()));
             sea.rotation.x = -Math.PI / 2;
@@ -211,6 +220,7 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
     waterMaterial() {
         if (this.look) return this.water ??= this.richWater();
         if (this.water) return this.water;
+        if (this.simple) return this.water = new THREE.MeshLambertMaterial({ color: new THREE.Color(this.theme.water ?? 0x2f6a80).lerp(new THREE.Color(this.place?.horizon ?? skyOf(this.theme).horizon), 0.3) });
         this.water = new THREE.MeshStandardMaterial({ color: this.theme.water ?? 0x2f6a80, roughness: 0.16 + 0.5 * (1 - (this.place?.disc ?? 1)), metalness: 0.25 });
         this.water.onBeforeCompile = shader => {
             shader.uniforms.uTime = this.time;
@@ -299,18 +309,17 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         const leaves = new Map(), bark = new Map();
         const remember = (map, key, make) => map.get(key) ?? map.set(key, make()).get(key);
         const plant = (trees, heightAt, near) => {
-            const shapes = treeShapes(this.theme, this.low || !near);
+            const shapes = treeShapes(this.theme, this.simple ? 'light' : this.low || !near);
             const placed = shapes.map(() => []);
             for (let i = 0; i < trees.length; i += 3) {
                 const tree = treeAt(trees, i, this.theme);
                 placed[tree.variant].push(tree);
             }
             const dummy = new THREE.Object3D(), tint = new THREE.Color();
-            placed.forEach((members, v) => {
-                if (!members.length) return;
+            placed.flatMap((members, v) => this.stands(members).map(stand => [stand, v])).forEach(([members, v]) => {
                 const shape = shapes[v];
-                const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => this.finished(leafMaterial(shape.texture, this.time, this.breeze), 'leaves', { through: 0.75, shade: 0.62 })), members.length));
-                const trunk = this.add('trees', new THREE.InstancedMesh(shape.wood, remember(bark, shape.bark, () => this.finished(barkMaterial(shape.bark), 'bark')), members.length));
+                const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => this.finished(leafMaterial(shape.texture, this.time, this.breeze, this.simple), 'leaves', { through: 0.75, shade: 0.62 })), members.length));
+                const trunk = this.add('trees', new THREE.InstancedMesh(shape.wood, remember(bark, shape.bark, () => this.finished(barkMaterial(shape.bark, this.simple), 'bark')), members.length));
                 members.forEach(({ x, z, height, spin, wideX, wideZ }, slot) => {
                     dummy.position.set(x, heightAt(x, z) - 0.1, z);
                     dummy.rotation.set(Math.sin(spin * 7) * 0.04, spin, Math.cos(spin * 5) * 0.04);
@@ -322,11 +331,22 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
                     crown.setColorAt(slot, tint.setRGB(0.88 + 0.3 * age, 0.9 + 0.2 * age, 0.86 + 0.12 * age));
                 });
                 crown.castShadow = trunk.castShadow = near && !this.low;
-                crown.frustumCulled = trunk.frustumCulled = false;
+                crown.frustumCulled = trunk.frustumCulled = this.simple; // Stands behind the camera cost nothing
             });
         };
         plant(this.hole.trees, (x, z) => this.hole.heightAt(x, z), true);
         if (!this.low) plant(this.hole.farTrees ?? [], (x, z) => this.hole.far.at(x, z), false);
+    }
+
+    /** The light look splits the trees along the hole, so only those in view are drawn */
+    stands(trees) {
+        const stands = new Map();
+        for (const tree of trees) {
+            const key = this.simple ? Math.floor(tree.z / STAND_LENGTH) : 0;
+            if (!stands.has(key)) stands.set(key, []);
+            stands.get(key).push(tree);
+        }
+        return [...stands.values()];
     }
 
     addPin() {

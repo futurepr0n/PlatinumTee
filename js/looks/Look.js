@@ -1,11 +1,12 @@
-// Look.js - Switches one 3D view between the original and the enhanced look
+// Look.js - Switches one 3D view between the light, original and enhanced looks
 import * as THREE from 'three';
 import { bakeSky, SKY_LOOKUP } from './skyBake.js';
 import { Glow } from './glow.js';
 import { placeOf, naturalTheme } from './places.js';
 import { STARS } from './weatherLight.js';
 import { HAZE, APPLY_HAZE, MATTE, sunThrough } from './shaders.js';
-import { automaticLook, chosenLook, isTelevision } from './preference.js';
+import { automaticLook, chosenLook, isTelevision, rememberedAutomatic } from './preference.js';
+import { simplifySky } from '../sky.js';
 import { themeOf } from '../courses/themes.js';
 
 const SKY_WIDTH = 4096, SKY_WIDTH_LOW = 2048;
@@ -54,7 +55,10 @@ export class Look {
         this.supported = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
         const chosen = chosenLook();
         this.isAutomatic = !chosen;
-        this.name = !this.supported ? 'original' : chosen ?? automaticLook({ touch: low, television: isTelevision(), gpu: gpuName(renderer) });
+        this.gpu = gpuName(renderer);
+        const remembered = this.isAutomatic ? rememberedAutomatic(this.gpu) : null;
+        this.isRemembered = Boolean(remembered);
+        this.name = this.allowed(chosen ?? remembered ?? automaticLook({ touch: low, television: isTelevision(), gpu: this.gpu }));
         this.sky = { value: null };
         this.haze = { value: 1500 };
         this.place = null;
@@ -63,6 +67,7 @@ export class Look {
             fog: scene.fog,
             sun: light.color.clone(),
             strength: light.intensity,
+            castShadow: light.castShadow,
             ambient: scene.getObjectByName('ambient')?.intensity ?? 1,
             shadowSize: light.shadow.mapSize.x,
             shadowReach: light.shadow.camera.right,
@@ -77,9 +82,23 @@ export class Look {
         return this.name === 'enhanced';
     }
 
+    /** Simple ground, trees and light, for weak graphics */
+    get simple() {
+        return this.name === 'light';
+    }
+
+    /** For AdaptiveResolution: whether smoothness comes before sharpness */
+    get pace() {
+        return this.rich ? false : this.simple ? 'light' : 'fast';
+    }
+
+    allowed(name) {
+        return name === 'enhanced' && !this.supported ? 'original' : name;
+    }
+
     /** The caller redraws the hole afterwards, since its materials belong to a look */
     set(name) {
-        this.name = this.supported ? name : 'original';
+        this.name = this.allowed(name);
         this.apply();
     }
 
@@ -87,6 +106,9 @@ export class Look {
         const { scene, renderer, light, original, rich } = this;
         const sky = scene.getObjectByName('sky'), ambient = scene.getObjectByName('ambient');
         if (sky) sky.visible = !rich;
+        if (sky) simplifySky(sky, this.simple);
+        light.castShadow = original.castShadow && !this.simple;
+        globalThis.document?.body?.classList.toggle('light-graphics', this.simple);
         if (ambient) ambient.visible = !rich;
         scene.fog = rich ? null : original.fog;
         renderer.toneMappingExposure = rich ? EXPOSURE : ORIGINAL_EXPOSURE;

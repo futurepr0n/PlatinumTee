@@ -391,3 +391,6 @@ body.hosting #controls, body.hosting #info, body.hosting #club-select, body.host
 /* The controls span the screen; only what is drawn in them takes presses, so buttons behind the gaps still work */
 #controls { pointer-events: none; }
 #controls > * { pointer-events: auto; }
+
+/* Blurring what is behind a panel means drawing the screen again */
+body.light-graphics * { backdrop-filter: none !important; }

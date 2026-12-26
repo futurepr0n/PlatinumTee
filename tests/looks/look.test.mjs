@@ -76,7 +76,7 @@ test('shore distance grows from the land out to sea', () => {
     assert.equal(at(60, 0), 25);
 });
 
-test('only an automatic enhanced look gives way when the device struggles', () => {
+test('only an automatic look gives way, one step at a time, when the device struggles', () => {
     let struggles = 0;
     const resolution = new AdaptiveResolution({ setPixelRatio() {} }, 1, () => struggles++);
     for (let i = 0, now = 0; i < 1200; i++) resolution.tick(now += 60);
@@ -87,9 +87,22 @@ test('only an automatic enhanced look gives way when the device struggles', () =
 
     const picks = [];
     const press = look => LookSwitch.prototype.tooSlow.call({ look, pick: (...args) => picks.push(args) });
-    press({ isAutomatic: false, rich: true });
-    press({ isAutomatic: true, rich: false });
+    press({ isAutomatic: false, name: 'enhanced' });
+    press({ isAutomatic: true, name: 'light' });
     assert.equal(picks.length, 0);
-    press({ isAutomatic: true, rich: true });
-    assert.deepEqual(picks, [['original', { remember: false }]]);
+    press({ isAutomatic: true, name: 'enhanced' });
+    press({ isAutomatic: true, name: 'original' });
+    assert.deepEqual(picks.map(([name, options]) => [name, options.remember]), [['original', false], ['light', false]]);
+});
+
+test('the light look drops shadows and cloud detail, and gives them back', () => {
+    const { scene, light, look } = view();
+    look.set('original');
+    const clouds = () => scene.getObjectByName('sky').material.defines.OCTAVES;
+    const before = clouds();
+    look.set('light');
+    assert.deepEqual([look.rich, look.pace, light.castShadow], [false, 'light', false]);
+    assert.ok(clouds() < before);
+    look.set('original');
+    assert.deepEqual([look.pace, light.castShadow, clouds()], ['fast', true, before]);
 });

@@ -11,6 +11,7 @@ import * as Controls from './controls.js';
 import { getClub } from './clubs.js';
 import { MAX_STROKES_PER_HOLE } from './rules.js';
 import { followShadowLight } from './lighting.js';
+import { FlightClock } from './flightClock.js';
 import { createAutoAdvance } from './autoAdvance.js';
 import { eventBus } from './events.js';
 import { HostSession } from './net/HostSession.js';
@@ -45,7 +46,7 @@ export class GameManager {
      * @param {Object} round - From loadRound
      */
     constructor(scene, camera, renderer, ball, directionArrow, shadowLight, round, resolution = null, look = null, lookSwitch = null) {
-        Object.assign(this, { resolution, look, lookSwitch });
+        Object.assign(this, { resolution, look, lookSwitch, flightClock: new FlightClock() });
         this.useRound(round);
         this.scene = scene;
         this.camera = camera;
@@ -173,6 +174,7 @@ export class GameManager {
 
         // Generate the first hole
         this.generateNewHole();
+        this.lookSwitch?.settle(this);
         if (this.conditions.failed) UI.showTemporaryMessage('Live weather is unavailable right now. The round starts in classic conditions and changes on the next hole once it is back.');
         
         // Start animation loop
@@ -407,11 +409,16 @@ export class GameManager {
         this.animationFrame = requestAnimationFrame(this.animate.bind(this));
         
         if (GameState.getGameState() === GameState.GameState.IN_FLIGHT) {
-            GameState.updateBallPhysics();
+            for (let i = this.flightClock.steps(performance.now()); i > 0; i--) {
+                GameState.updateBallPhysics();
+                this.effects.follow('ball', this.ball, this.camera.position); // Each step, so spin, tracer and splash suit any frame rate
+            }
             this.hostSession?.sampleFlight(this.ball.position, performance.now());
+        } else {
+            this.flightClock.stop();
+            this.effects.follow('ball', this.ball, this.camera.position);
         }
         
-        this.effects.follow('ball', this.ball, this.camera.position);
         this.effects.tick(performance.now());
         followShadowLight(this.shadowLight, this.ball.position);
         Course.setClearing(this.ball.position);

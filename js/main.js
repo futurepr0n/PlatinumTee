@@ -11,7 +11,7 @@ import { AdaptiveResolution } from './adaptiveResolution.js';
 import { loadRound } from './roundLoader.js';
 import { landingMode, roundFrom } from './ui/landing.js';
 import { readTvLayout, wantsTvLayout } from './ui/tvMenu.js';
-import { isTelevision } from './looks/preference.js';
+import { isTelevision, startsLight } from './looks/preference.js';
 import { conditionsFrom } from './weather/conditions.js';
 
 // Game objects for Three.js setup
@@ -49,7 +49,7 @@ async function init() {
     loading.hidden = true;
     const lookSwitch = new LookSwitch(document.body, { look, onChange: Course.redrawHole });
     new GameManager(scene, camera, renderer, ball, directionArrow, shadowLight, round,
-        new AdaptiveResolution(renderer, Math.min(window.devicePixelRatio || 1, 2), () => lookSwitch.tooSlow(), () => !look.rich), look, lookSwitch).start();
+        new AdaptiveResolution(renderer, Math.min(window.devicePixelRatio || 1, 2), () => lookSwitch.tooSlow(), () => look.pace), look, lookSwitch).start();
 }
 
 /**
@@ -62,7 +62,7 @@ function setupScene() {
     camera.position.set(0, 8, 12);
     camera.lookAt(0, 0, -5);
 
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ antialias: !startsLight(), powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
     setupRenderer(renderer, { shadows: !prefersLowDetail() });
     document.getElementById('container').appendChild(renderer.domElement);

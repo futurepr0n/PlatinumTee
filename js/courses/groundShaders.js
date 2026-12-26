@@ -131,6 +131,33 @@ vec3 bumpNormal(vec3 flatNormal) {
 }
 `;
 
+/** The same surfaces with a tenth of the work: three looks at a texture and no bumps */
+export const SIMPLE_GROUND_FRAGMENT = `
+varying vec2 vGround;
+varying vec2 vMaskUv;
+varying float vShade;
+varying float vSteep;
+uniform sampler2D uMask, uNoise;
+uniform vec3 uRough, uRoughDry, uFairway, uFairwayLight, uGreen, uSand, uFloor, uRock;
+uniform float uRocky;
+vec3 groundColour() {
+    vec4 mask = texture2D(uMask, vMaskUv);
+    float detail = 1.0 - smoothstep(12.0, 60.0, length(vViewPosition));
+    float broad = texture2D(uNoise, vGround * 0.0006).r;
+    float fine = (texture2D(uNoise, vGround * 0.021).r - 0.5) * detail;
+    vec3 colour = mix(uRough, uRoughDry, smoothstep(0.3, 0.8, broad)) * (0.98 + fine * 0.35);
+    colour = mix(colour, uFloor, smoothstep(0.03, 0.2, vShade));
+    colour = mix(colour, uRock * (0.95 + fine * 0.3), uRocky * smoothstep(0.045, 0.085, vSteep + (broad - 0.5) * 0.1));
+    colour = mix(colour, vec3(0.44, 0.42, 0.39), smoothstep(0.4, 0.6, mask.a));
+    float mow = smoothstep(-0.25, 0.25, sin(dot(vGround, vec2(0.82, 0.57)) * 0.9));
+    colour = mix(colour, mix(uFairway, uFairwayLight, mow * 0.7) * (0.98 + fine * 0.12), smoothstep(0.3, 0.58, mask.r));
+    colour = mix(colour, uFairwayLight * 0.95, smoothstep(0.06, 0.14, mask.g));
+    colour = mix(colour, uGreen * (0.97 + 0.03 * mow), smoothstep(0.46, 0.54, mask.g));
+    colour = mix(colour, uSand * (0.97 + fine * 0.12), smoothstep(0.42, 0.52, mask.b));
+    return colour * (1.0 - vShade);
+}
+`;
+
 export const WATER_FRAGMENT = `
 varying vec2 vGround;
 uniform float uTime;

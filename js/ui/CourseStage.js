@@ -19,7 +19,7 @@ export class CourseStage {
         this.low = prefersLowDetail();
         this.still = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
         this.renderer = new THREE.WebGLRenderer({ antialias: !this.low, powerPreference: 'high-performance' });
-        this.resolution = new AdaptiveResolution(this.renderer, Math.min(window.devicePixelRatio || 1, this.low ? 1.5 : 2), () => this.lookSwitch.tooSlow(), () => !this.look?.rich);
+        this.resolution = new AdaptiveResolution(this.renderer, Math.min(window.devicePixelRatio || 1, this.low ? 1.5 : 2), () => this.lookSwitch.tooSlow(), () => this.look?.pace ?? 'fast');
         setupRenderer(this.renderer, { shadows: !this.low });
         container.appendChild(this.renderer.domElement);
         this.scene = new THREE.Scene();
@@ -49,6 +49,8 @@ export class CourseStage {
         this.line = hole ? hole.line : [[0, 0], [info.position.x, info.position.z]];
         this.travelled = 0;
         this.orbit = null;
+        this.camera.lookAt(this.placeFlight(0, performance.now())); // So the look is measured with the hole in view
+        this.lookSwitch.settle(this);
         return info;
     }
 
@@ -140,7 +142,7 @@ export class CourseStage {
         const sway = Math.sin(now * 0.00012) * 9;
         const height = Math.max(Course.getTerrainHeightAt(behind.x, behind.z), Course.getTerrainHeightAt(ahead.x, ahead.z));
         const target = new THREE.Vector3(behind.x + sway, height + 19, behind.z);
-        if (this.travelled < seconds * FLIGHT_SPEED * 2) this.camera.position.copy(target);
+        if (this.travelled <= seconds * FLIGHT_SPEED * 2) this.camera.position.copy(target);
         else this.camera.position.lerp(target, Math.min(1, seconds * 1.5));
         return new THREE.Vector3(ahead.x, Course.getTerrainHeightAt(ahead.x, ahead.z) + 2, ahead.z);
     }

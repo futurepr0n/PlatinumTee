@@ -1,6 +1,9 @@
 // preference.js - Which look a device gets: the player's choice, else what the device can carry
-export const LOOKS = Object.freeze(['original', 'enhanced']);
-const KEY = 'platinumtee.graphics';
+export const LOOKS = Object.freeze(['light', 'original', 'enhanced']); // Lightest first
+const KEY = 'platinumtee.graphicsChoice';
+const MEASURED_KEY = 'platinumtee.graphicsMeasured';
+const MEASURE_VERSION = 1; // Raise it when a look gets much heavier or lighter
+const MEASURED_FOR_MS = 3 * 24 * 3600_000; // Then measured afresh, in case the device was busy
 const TV = /\bTV\b|SmartTV|SMART-TV|GoogleTV|AppleTV|Tizen|Web0S|webOS|BRAVIA|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i;
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
 
@@ -35,7 +38,35 @@ export function saveLook(name, store = storage()) {
     } catch { /* The choice then lasts until the page closes */ }
 }
 
-/** Phones, TVs and computers without a graphics card start with the original look */
+/** Keeps what a device was measured to carry, or slowed down to, so the next page starts there */
+export function rememberAutomatic(name, gpu, { store = storage(), now = Date.now() } = {}) {
+    try {
+        store?.setItem(MEASURED_KEY, JSON.stringify({ name, gpu, at: now, version: MEASURE_VERSION }));
+    } catch { /* It is then measured again */ }
+}
+
+function measuredLately({ store = storage(), now = Date.now() } = {}) {
+    try {
+        const saved = JSON.parse(store?.getItem(MEASURED_KEY) ?? 'null');
+        const isFresh = saved?.version === MEASURE_VERSION && now - saved.at < MEASURED_FOR_MS;
+        return isFresh && LOOKS.includes(saved.name) ? saved : null;
+    } catch {
+        return null;
+    }
+}
+
+/** @returns {string|null} The look measured lately on this graphics card */
+export function rememberedAutomatic(gpu, options) {
+    const saved = measuredLately(options);
+    return saved?.gpu === gpu ? saved.name : null;
+}
+
+/** Smooth edges cannot be switched off once drawing has begun, so this asks before it does */
+export function startsLight(options = {}) {
+    return (chosenLook(options) ?? measuredLately(options)?.name) === 'light';
+}
+
+/** Phones, TVs and computers without a graphics card start with the original look, until measured */
 export function automaticLook({ touch, television, gpu = '' }) {
     return touch || television || SOFTWARE.test(gpu) ? 'original' : 'enhanced';
 }

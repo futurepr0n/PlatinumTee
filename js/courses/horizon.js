@@ -4,7 +4,7 @@ import { SKY_LOOKUP } from '../looks/skyBake.js';
 
 const NEAREST = 1560, BAND_GAP = 45; // units; inside the sky dome, beyond the modelled land
 const FOOT = -0.06;
-const ROWS = 12;
+const FULL_ROWS = 12, FEW_ROWS = 4;
 const HAZE_METRES = 42000;
 const ROCK_LINE = 2050, SNOW_LINE = 2650; // metres; only real mountains reach these
 
@@ -20,8 +20,10 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.42, air, vHazy);`;
  * @param {number} haze - Colour of the horizon
  * @param {number} [murk] - 0 to 1, how far weather hides the hills
  * @param {Object} [look] - Enhanced look, whose painted sky then supplies the haze
+ * @param {boolean} [simple] - Fewer slopes, for the light look
  */
-export function createHorizon(bands, theme, haze, look = null, murk = 0) {
+export function createHorizon(bands, theme, haze, look = null, murk = 0, simple = false) {
+    const ROWS = simple ? FEW_ROWS : FULL_ROWS;
     const position = [], color = [], hazes = [], index = [];
     const forest = new THREE.Color(theme.far).multiplyScalar(0.8), rock = new THREE.Color(0x77756f), snow = new THREE.Color(0xf2f5f8), air = new THREE.Color(haze);
     bands.forEach(({ distance, angles, tops }, b) => {
