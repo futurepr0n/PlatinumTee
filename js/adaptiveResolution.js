@@ -3,7 +3,10 @@ const SAMPLE_FRAMES = 45;
 const SLOW_MS = 23; // under about 43 frames a second
 const FAST_MS = 17.5;
 // The number of pixels is nearly all the cost, so a look meant to be fast draws fewer and gives them up sooner
-const FAST_BEST = 1.25, FAST_SLOW_MS = 18.5; // aims for 60 frames a second
+const FAST_BEST = 1.25, LIGHT_BEST = 1, FAST_SLOW_MS = 18.5; // aims for 60 frames a second
+const SAMPLE_MS = 1500, FEWEST_FRAMES = 8; // A crawling screen need not wait for all the frames
+const FAR_TOO_SLOW = 1.8; // times the pace wanted; no need to be sure first
+const BIGGEST_STEP = 0.6;
 const RETRY_ROUNDS = 40; // about half a minute
 const STEP = 0.85;
 const FLOOR = 0.6;
@@ -32,7 +35,7 @@ export class AdaptiveResolution {
      * @param {Object} renderer - Three.js renderer
      * @param {number} best - Sharpest pixel ratio to use
      * @param {Function} [onStruggle] - Called when lowering sharpness was not enough
-     * @param {Function} [isFast] - Whether the look on screen puts smoothness first; asked every frame
+     * @param {Function} [isFast] - Whether the look on screen puts smoothness first, or 'light' for the lightest; asked every frame
      */
     constructor(renderer, best, onStruggle = null, isFast = () => false) {
         this.isFast = isFast;
@@ -48,7 +51,7 @@ export class AdaptiveResolution {
     /** Starts again at the sharpest the look allows */
     begin() {
         this.fast = this.isFast();
-        this.ceiling = this.sharpestNow = this.fast ? Math.min(this.sharpest, FAST_BEST) : this.sharpest;
+        this.ceiling = this.sharpestNow = this.fast ? Math.min(this.sharpest, this.fast === 'light' ? LIGHT_BEST : FAST_BEST) : this.sharpest;
         this.floor = this.ceiling * FLOOR;
         this.slow = FAST_SLOW_MS;
         this.before = null; // Frame time when the drops began
@@ -75,7 +78,9 @@ export class AdaptiveResolution {
         this.crawling = 0;
 
         this.gaps.push(gap);
-        if (this.gaps.length < SAMPLE_FRAMES) return;
+        const isEnough = this.gaps.length >= SAMPLE_FRAMES
+            || this.fast && this.gaps.length >= FEWEST_FRAMES && this.gaps.reduce((sum, value) => sum + value, 0) >= SAMPLE_MS;
+        if (!isEnough) return;
         const { typical, isSteady } = this.fast ? paceOf(this.gaps) : { typical: mean(this.gaps) };
         this.gaps = [];
         this.struggling = typical > STRUGGLING_MS && this.ratio <= this.floor ? this.struggling + 1 : 0;
@@ -104,12 +109,12 @@ export class AdaptiveResolution {
             return;
         }
         this.calm = 0;
-        if (++this.slowRounds < 2) return;
+        if (++this.slowRounds < 2 && typical < this.slow * FAR_TOO_SLOW) return;
         if (this.ratio > this.floor) {
             this.before ??= typical;
             if (this.retried) this.patience *= 2; // Each retry that fails is a longer wait for the next
             this.retried = false;
-            this.drop();
+            this.drop(Math.max(BIGGEST_STEP, Math.min(STEP, Math.sqrt(this.slow / typical))));
         } else if (this.before !== null && isSteady && typical < SLOWEST_PACE && typical > this.before * 0.9) {
             // Fewer pixels changed nothing: the screen sets the pace, as a phone saving power does
             this.slow = typical * 1.1;
@@ -119,9 +124,9 @@ export class AdaptiveResolution {
         }
     }
 
-    drop() {
-        this.ceiling = this.ratio * STEP; // Do not climb back to what was just too slow
-        this.apply(Math.max(this.floor, this.ratio * STEP));
+    drop(step = STEP) {
+        this.ceiling = Math.max(this.floor, this.ratio * step); // Do not climb back to what was just too slow
+        this.apply(this.ceiling);
     }
 
     climb() {

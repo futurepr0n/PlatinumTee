@@ -122,3 +122,11 @@ test('a long slow spell does not lower what the fast look asks for afterwards', 
     go(() => Math.max(16.7, 40 * (adaptive.ratio / 1.25) ** 2), 3000);
     assert.ok(adaptive.ratio < 0.9, String(adaptive.ratio));
 });
+
+test('a crawling TV reaches its lowest sharpness within a few seconds, not a minute', () => {
+    const adaptive = new AdaptiveResolution({ setPixelRatio() {} }, 2, null, () => 'light');
+    assert.equal(adaptive.ratio, 1);
+    let clock = 0;
+    while (adaptive.ratio > 0.6 && clock < 60_000) adaptive.tick(clock += 100);
+    assert.ok(clock < 5000, `${clock} ms`);
+});

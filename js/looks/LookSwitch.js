@@ -1,5 +1,6 @@
 // LookSwitch.js - Button that swaps the look while playing; shows frames a second on local test builds
-import { saveLook } from './preference.js';
+import { LOOKS, isTelevision, rememberAutomatic, saveLook } from './preference.js';
+import { settleLook, timeFrame } from './benchmark.js';
 
 const STYLE = 'position:absolute;z-index:30;left:10px;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:rgba(16,28,20,.72);color:#fff;font:600 13px/1.25 system-ui,sans-serif;text-align:left;white-space:pre-line;cursor:pointer;touch-action:manipulation;';
 const MIDDLE = 'top:50%;transform:translateY(-50%)', BOTTOM = 'bottom:14px';
@@ -16,12 +17,41 @@ export class LookSwitch {
         this.button.type = 'button';
         this.button.className = 'look-switch';
         this.button.style.cssText = STYLE + (atBottom ? BOTTOM : MIDDLE);
-        this.button.disabled = !look.supported;
         this.button.addEventListener('click', () => {
-            this.pick(look.rich ? 'original' : 'enhanced');
+            this.next();
             this.button.blur(); // Space and Enter belong to the swing
         });
         container.appendChild(this.button);
+        this.label();
+    }
+
+    /** Automatic, then each look the device can draw, lightest first */
+    next() {
+        const { look } = this;
+        const stops = ['auto', ...LOOKS.filter(name => look.allowed(name) === name)];
+        const name = stops[(stops.indexOf(look.isAutomatic ? 'auto' : look.name) + 1) % stops.length];
+        if (name !== 'auto') return this.pick(name);
+        saveLook(null);
+        look.isAutomatic = true;
+        look.isRemembered = false;
+        this.pick('original', { remember: false });
+        this.settle();
+    }
+
+    /**
+     * Measures the first hole and picks the look that suits the device; needs the hole to be in the scene
+     * @param {Object} [view] - {scene, camera}, kept for the next time
+     */
+    settle(view = this.view) {
+        this.view = view;
+        if (!view) return;
+        const { look } = this;
+        settleLook({
+            look,
+            television: isTelevision(),
+            time: () => timeFrame(look.renderer, () => look.render(view.scene, view.camera)),
+            change: name => this.pick(name, { remember: false })
+        });
         this.label();
     }
 
@@ -37,12 +67,16 @@ export class LookSwitch {
 
     /** An automatic choice gives way when the device turns out too slow for it */
     tooSlow() {
-        if (this.look.isAutomatic && this.look.rich) this.pick('original', { remember: false });
+        const { look } = this;
+        const lighter = LOOKS[LOOKS.indexOf(look.name) - 1];
+        if (!look.isAutomatic || !lighter) return;
+        this.pick(lighter, { remember: false });
+        rememberAutomatic(lighter, look.gpu);
     }
 
     label() {
-        const name = this.look.supported ? (this.look.rich ? 'Enhanced' : 'Original') : 'Original only';
-        this.button.textContent = `Graphics: ${name}${this.showsRate && this.rate !== null ? `\n${this.rate} fps` : ''}`;
+        const name = this.look.name[0].toUpperCase() + this.look.name.slice(1);
+        this.button.textContent = `Graphics: ${name}${this.look.isAutomatic ? ' (auto)' : ''}${this.showsRate && this.rate !== null ? `\n${this.rate} fps` : ''}`;
     }
 
     /** Call once per drawn frame */

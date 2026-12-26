@@ -48,7 +48,7 @@ export class WatchView {
 
         const touch = isTouchDevice() || prefersLowDetail();
         this.renderer = new THREE.WebGLRenderer({ antialias: !touch, powerPreference: 'high-performance' });
-        this.resolution = new AdaptiveResolution(this.renderer, Math.min(globalThis.devicePixelRatio || 1, touch ? TOUCH_PIXEL_RATIO : DESKTOP_PIXEL_RATIO), () => this.lookSwitch.tooSlow(), () => !this.look?.rich);
+        this.resolution = new AdaptiveResolution(this.renderer, Math.min(globalThis.devicePixelRatio || 1, touch ? TOUCH_PIXEL_RATIO : DESKTOP_PIXEL_RATIO), () => this.lookSwitch.tooSlow(), () => this.look?.pace ?? 'fast');
         setupRenderer(this.renderer, { shadows: !touch });
         this.renderer.domElement.className = 'watch-canvas';
         container.appendChild(this.renderer.domElement);
@@ -112,6 +112,7 @@ export class WatchView {
                 if (hole.wind) this.windDial.set(hole.wind, real.bearing);
                 this.builtHole = hole;
                 this.appliedCamera = null;
+                this.lookSwitch.settle(this);
             }).catch(error => console.error('Could not show the hole', error));
         } else {
             Course.generateNewHole(hole.seed);
@@ -125,6 +126,7 @@ export class WatchView {
         this.effects.clear();
         for (const mesh of this.balls.values()) this.removeBall(mesh);
         this.balls.clear();
+        if (this.builtHole) this.lookSwitch.settle(this);
     }
 
     ballMesh(playerId) {

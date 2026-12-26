@@ -594,3 +594,5 @@ body:has(#play:not([hidden])):not(.trackball-play) #watch-root .look-switch { in
 .putting #turn-status { min-width: 0; font-size: 1.05rem; line-height: 1.15; }
 .putting :is(#fly-button, #flag-button) { flex: none; }
 .putting :is(#fly-button, #flag-button) { padding-inline: 11px; margin: 0; }
+
+body.light-graphics * { backdrop-filter: none !important; }
