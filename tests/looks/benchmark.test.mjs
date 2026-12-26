@@ -16,6 +16,7 @@ test('a strong TV is moved up, a weak one down, and an average one stays', () =>
     assert.equal(settle({ original: 6, enhanced: 12 }).name, 'enhanced');
     assert.deepEqual(settle({ original: 9, enhanced: 40 }), { name: 'original', shown: ['enhanced', 'original'] });
     assert.equal(settle({ original: 17, enhanced: 18 }).name, 'enhanced'); // Both held back by the same thing
+    assert.equal(settle({ original: 12, enhanced: 26 }).name, 'enhanced'); // A little less sharpness makes up for it
     assert.deepEqual(settle({ original: 18 }, { supported: false }).shown, []);
     assert.equal(settle({ original: 90 }).name, 'light');
     assert.equal(settle({ original: 5 }, { supported: false }).name, 'original');

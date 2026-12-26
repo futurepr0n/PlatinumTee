@@ -5,7 +5,7 @@ import { rememberAutomatic } from './preference.js';
 const TIMED_FRAMES = 4;
 const HOPELESS_MS = 120;
 export const TOO_SLOW_MS = 24; // Sharpness alone cannot bring this to 60 frames a second
-export const ENHANCED_LIMIT_MS = 20;
+export const ENHANCED_LIMIT_MS = 28; // Timed at full sharpness, which play lowers when it has to
 
 /** Best time in ms to draw a frame, waiting for the graphics card to finish it */
 export function timeFrame(renderer, draw, clock = () => performance.now()) {
