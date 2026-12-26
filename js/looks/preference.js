@@ -45,26 +45,25 @@ export function rememberAutomatic(name, gpu, { store = storage(), now = Date.now
     } catch { /* It is then measured again */ }
 }
 
-/** @returns {string|null} The look measured lately on this graphics card */
-export function rememberedAutomatic(gpu, { store = storage(), now = Date.now() } = {}) {
+function measuredLately({ store = storage(), now = Date.now() } = {}) {
     try {
         const saved = JSON.parse(store?.getItem(MEASURED_KEY) ?? 'null');
-        const isFresh = saved?.version === MEASURE_VERSION && saved.gpu === gpu && now - saved.at < MEASURED_FOR_MS;
-        return isFresh && LOOKS.includes(saved.name) ? saved.name : null;
+        const isFresh = saved?.version === MEASURE_VERSION && now - saved.at < MEASURED_FOR_MS;
+        return isFresh && LOOKS.includes(saved.name) ? saved : null;
     } catch {
         return null;
     }
 }
 
+/** @returns {string|null} The look measured lately on this graphics card */
+export function rememberedAutomatic(gpu, options) {
+    const saved = measuredLately(options);
+    return saved?.gpu === gpu ? saved.name : null;
+}
+
 /** Smooth edges cannot be switched off once drawing has begun, so this asks before it does */
 export function startsLight(options = {}) {
-    const chosen = chosenLook(options);
-    if (chosen) return chosen === 'light';
-    try {
-        return JSON.parse((options.store ?? storage())?.getItem(MEASURED_KEY) ?? 'null')?.name === 'light';
-    } catch {
-        return false;
-    }
+    return (chosenLook(options) ?? measuredLately(options)?.name) === 'light';
 }
 
 /** Phones, TVs and computers without a graphics card start with the original look, until measured */

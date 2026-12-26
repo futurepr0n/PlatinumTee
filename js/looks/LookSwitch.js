@@ -40,7 +40,7 @@ export class LookSwitch {
 
     /**
      * Measures the first hole and picks the look that suits the device; needs the hole to be in the scene
-     * @param {Object} [view] - {scene, camera}, kept for the next time
+     * @param {Object} [view] - {scene, camera, resolution}, kept for the next time
      */
     settle(view = this.view) {
         this.view = view;
@@ -49,7 +49,10 @@ export class LookSwitch {
         settleLook({
             look,
             television: isTelevision(),
-            time: () => timeFrame(look.renderer, () => look.render(view.scene, view.camera)),
+            time: () => {
+                view.resolution?.begin(); // At the sharpness this look would be played in
+                return timeFrame(look.renderer, () => look.render(view.scene, view.camera));
+            },
             change: name => this.pick(name, { remember: false })
         });
         this.label();

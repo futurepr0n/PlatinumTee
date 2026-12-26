@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { BallEffects } from '../js/effects/BallEffects.js';
 import { FlightClock } from '../js/flightClock.js';
 
 const run = (gaps) => {
@@ -27,4 +29,20 @@ test('a long pause is not made up in one leap, and waiting between shots is forg
     clock.steps(0);
     clock.stop();
     assert.equal(clock.steps(60_000), 1);
+});
+
+test('the tracer looks the same from a slow TV to a fast monitor', () => {
+    const drawn = [8, 30, 60, 120, 144].map((hz) => {
+        const effects = new BallEffects(new THREE.Scene(), { heightAt: () => 0, waterLevelAt: () => null });
+        const ball = new THREE.Mesh(), clock = new FlightClock(), eye = new THREE.Vector3(0, 5, 10);
+        for (let frame = 0; frame < hz * 2; frame++) {
+            for (let i = clock.steps(frame * 1000 / hz); i > 0; i--) { // As GameManager.animate does
+                ball.position.add(new THREE.Vector3(0, 0.05, -1.2));
+                effects.follow('ball', ball, eye);
+            }
+        }
+        const { trail } = effects.balls.get('ball');
+        return [trail.mesh.visible, trail.points.length];
+    });
+    assert.ok(drawn.every(([visible, length]) => visible && length === 44), JSON.stringify(drawn));
 });

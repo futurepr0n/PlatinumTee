@@ -5,7 +5,6 @@ import { rememberAutomatic } from './preference.js';
 const TIMED_FRAMES = 4;
 const HOPELESS_MS = 120;
 export const TOO_SLOW_MS = 24; // Sharpness alone cannot bring this to 60 frames a second
-export const ROOM_TO_SPARE_MS = 12; // Worth trying the enhanced look
 export const ENHANCED_LIMIT_MS = 20;
 
 /** Best time in ms to draw a frame, waiting for the graphics card to finish it */
@@ -40,7 +39,7 @@ export function settleLook({ look, television, time, change }) {
     }
     if (look.name === 'original') {
         if (cost > TOO_SLOW_MS) change('light');
-        else if (television && look.supported && cost < ROOM_TO_SPARE_MS) {
+        else if (television && look.supported) { // Timed too, as the original's cost says little about it
             change('enhanced');
             if (time() > ENHANCED_LIMIT_MS) change('original');
         }

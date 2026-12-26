@@ -409,13 +409,16 @@ export class GameManager {
         this.animationFrame = requestAnimationFrame(this.animate.bind(this));
         
         if (GameState.getGameState() === GameState.GameState.IN_FLIGHT) {
-            for (let i = this.flightClock.steps(performance.now()); i > 0; i--) GameState.updateBallPhysics();
+            for (let i = this.flightClock.steps(performance.now()); i > 0; i--) {
+                GameState.updateBallPhysics();
+                this.effects.follow('ball', this.ball, this.camera.position); // Each step, so spin, tracer and splash suit any frame rate
+            }
             this.hostSession?.sampleFlight(this.ball.position, performance.now());
         } else {
             this.flightClock.stop();
+            this.effects.follow('ball', this.ball, this.camera.position);
         }
         
-        this.effects.follow('ball', this.ball, this.camera.position);
         this.effects.tick(performance.now());
         followShadowLight(this.shadowLight, this.ball.position);
         Course.setClearing(this.ball.position);

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { settleLook, timeFrame } from '../../js/looks/benchmark.js';
+import { LookSwitch } from '../../js/looks/LookSwitch.js';
+import { AdaptiveResolution } from '../../js/adaptiveResolution.js';
 import { rememberAutomatic, rememberedAutomatic, saveLook, startsLight } from '../../js/looks/preference.js';
 
 function settle(costs, { name = 'original', television = true, ...rest } = {}) {
@@ -13,7 +15,8 @@ function settle(costs, { name = 'original', television = true, ...rest } = {}) {
 test('a strong TV is moved up, a weak one down, and an average one stays', () => {
     assert.equal(settle({ original: 6, enhanced: 12 }).name, 'enhanced');
     assert.deepEqual(settle({ original: 9, enhanced: 40 }), { name: 'original', shown: ['enhanced', 'original'] });
-    assert.deepEqual(settle({ original: 18 }), { name: 'original', shown: [] });
+    assert.equal(settle({ original: 17, enhanced: 18 }).name, 'enhanced'); // Both held back by the same thing
+    assert.deepEqual(settle({ original: 18 }, { supported: false }).shown, []);
     assert.equal(settle({ original: 90 }).name, 'light');
     assert.equal(settle({ original: 5 }, { supported: false }).name, 'original');
 });
@@ -47,7 +50,26 @@ test('the measured look is kept for a few days, for the same graphics card only'
     assert.equal(rememberedAutomatic('Mali', { store, now: day }), 'light');
     assert.equal(rememberedAutomatic('Tegra', { store, now: day }), null);
     assert.equal(rememberedAutomatic('Mali', { store, now: 10 * day }), null);
-    assert.equal(startsLight({ store, search: '' }), true);
+    assert.equal(startsLight({ store, search: '', now: day }), true);
+    assert.equal(startsLight({ store, search: '', now: 10 * day }), false);
     saveLook('original', store);
-    assert.equal(startsLight({ store, search: '' }), false);
+    assert.equal(startsLight({ store, search: '', now: day }), false);
+});
+
+test('each look is timed at the sharpness it is played in', () => {
+    let ratio = 0;
+    const timed = [];
+    const renderer = { setPixelRatio(value) { ratio = value; }, getContext: () => ({ readPixels() {} }) };
+    const look = {
+        isAutomatic: true, isRemembered: false, supported: true, gpu: 'test', name: 'enhanced', renderer,
+        get pace() { return this.name === 'enhanced' ? false : this.name === 'light' ? 'light' : 'fast'; },
+        render() {
+            timed.push([this.name, ratio]);
+            for (const until = performance.now() + (this.name === 'enhanced' ? 50 : 26); performance.now() < until;);
+        }
+    };
+    const resolution = new AdaptiveResolution(renderer, 2, null, () => look.pace);
+    LookSwitch.prototype.settle.call({ look, label() {}, pick(name) { look.name = name; } }, { resolution });
+    assert.deepEqual([...new Set(timed.map(String))], ['enhanced,2', 'original,1.25']);
+    assert.equal(look.name, 'light');
 });
