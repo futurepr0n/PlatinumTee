@@ -306,7 +306,8 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
 
     addTrees() {
         const rich = Boolean(this.look?.rich), plain = !rich;
-        const line = this.simple ? this.hole.line : null;
+        const { line, pin } = this.hole, direct = [[0, 0], [pin.x, pin.z]]; // Shots may cut a corner, and the fly button does
+        const lines = this.simple ? [direct, line ?? direct] : null;
         this.outer = [];
         const leaves = new Map(), bark = new Map();
         const remember = (map, key, make) => map.get(key) ?? map.set(key, make()).get(key);
@@ -318,7 +319,7 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
                 placed[tree.variant].push(tree);
             }
             const dummy = new THREE.Object3D(), tint = new THREE.Color();
-            placed.flatMap((trees, v) => (rich ? [{ members: trees }] : standsOf(trees, line)).map(stand => [stand, v])).forEach(([stand, v]) => {
+            placed.flatMap((trees, v) => (rich || !near ? [{ members: trees }].filter(() => trees.length) : standsOf(trees, lines)).map(stand => [stand, v])).forEach(([stand, v]) => {
                 const { members } = stand;
                 const shape = shapes[v];
                 const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => this.finished(leafMaterial(shape.texture, this.time, this.breeze, plain), 'leaves', { through: 0.75, shade: 0.62 })), members.length));

@@ -40,8 +40,8 @@ export function treeAt(trees, i, theme) {
 }
 
 const BESIDE_PLAY = 30; // units from the line of play; further trees are hidden in the light look
-const STAND_LENGTH = 60;
-const OUTER_STAND = 40;
+const STAND_LENGTH = 120; // Shorter stands hide more but cost more draw calls
+const OUTER_STAND = 80;
 const REVEAL_WITHIN = 45;
 
 function distanceToLine(line, x, z) {
@@ -57,13 +57,13 @@ function distanceToLine(line, x, z) {
 /**
  * Splits trees into stands along the hole, so only those in view are drawn
  * @param {Array} trees - From treeAt
- * @param {Array} [line] - The line of play; when given, trees far from it go in stands marked outer
+ * @param {Array} [lines] - Lines of play; when given, trees far from them all go in stands marked outer
  * @returns {Array} Stands of {members, outer}
  */
-export function standsOf(trees, line = null) {
+export function standsOf(trees, lines = null) {
     const stands = new Map();
     for (const tree of trees) {
-        const outer = Boolean(line) && distanceToLine(line, tree.x, tree.z) > BESIDE_PLAY;
+        const outer = Boolean(lines) && lines.every(line => distanceToLine(line, tree.x, tree.z) > BESIDE_PLAY);
         const key = outer ? `${Math.floor(tree.x / OUTER_STAND)},${Math.floor(tree.z / OUTER_STAND)}` : Math.floor(tree.z / STAND_LENGTH);
         if (!stands.has(key)) stands.set(key, { members: [], outer });
         stands.get(key).members.push(tree);
