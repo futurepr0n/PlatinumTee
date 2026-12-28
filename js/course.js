@@ -107,9 +107,13 @@ function hitFlag(speed) {
     view?.hitFlag(speed);
 }
 
-/** Moves what the wind moves; call once a frame */
-function tick() {
+/**
+ * Moves what the wind moves; call once a frame
+ * @param {...Object} spots - Where the camera and ball are; the light look draws far trees only near them
+ */
+function tick(...spots) {
     view?.tick();
+    view?.revealTrees(spots);
 }
 
 function show(hole) {

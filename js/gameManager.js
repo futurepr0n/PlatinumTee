@@ -422,7 +422,7 @@ export class GameManager {
         this.effects.tick(performance.now());
         followShadowLight(this.shadowLight, this.ball.position);
         Course.setClearing(this.ball.position);
-        Course.tick();
+        Course.tick(this.camera.position, this.ball.position);
         UI.gameInfo.windDial?.face(this.camera);
         this.resolution?.tick(performance.now());
         this.lookSwitch?.tick(performance.now());

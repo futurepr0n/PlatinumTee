@@ -38,3 +38,40 @@ export function treeAt(trees, i, theme) {
         wideZ: wide * (0.9 + 0.25 * Math.abs(Math.cos(spin * 5)))
     };
 }
+
+const BESIDE_PLAY = 30; // units from the line of play; further trees are hidden in the light look
+const STAND_LENGTH = 60;
+const OUTER_STAND = 40;
+const REVEAL_WITHIN = 45;
+
+function distanceToLine(line, x, z) {
+    let nearest = Infinity;
+    for (let i = 1; i < line.length; i++) {
+        const [ax, az] = line[i - 1], [dx, dz] = [line[i][0] - ax, line[i][1] - az];
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        nearest = Math.min(nearest, Math.hypot(ax + dx * t - x, az + dz * t - z));
+    }
+    return nearest;
+}
+
+/**
+ * Splits trees into stands along the hole, so only those in view are drawn
+ * @param {Array} trees - From treeAt
+ * @param {Array} [line] - The line of play; when given, trees far from it go in stands marked outer
+ * @returns {Array} Stands of {members, outer}
+ */
+export function standsOf(trees, line = null) {
+    const stands = new Map();
+    for (const tree of trees) {
+        const outer = Boolean(line) && distanceToLine(line, tree.x, tree.z) > BESIDE_PLAY;
+        const key = outer ? `${Math.floor(tree.x / OUTER_STAND)},${Math.floor(tree.z / OUTER_STAND)}` : Math.floor(tree.z / STAND_LENGTH);
+        if (!stands.has(key)) stands.set(key, { members: [], outer });
+        stands.get(key).members.push(tree);
+    }
+    return [...stands.values()];
+}
+
+/** The ball can hit outer trees, so they appear before play reaches them */
+export function isRevealed({ members }, { x, z }) {
+    return members.some(tree => Math.hypot(tree.x - x, tree.z - z) < REVEAL_WITHIN);
+}

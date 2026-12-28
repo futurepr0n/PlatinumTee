@@ -196,6 +196,18 @@ function gorse(random, low) {
 const MAKERS = { cypress, pine, broadleaf, tallPine, palm, gorse };
 
 /**
+ * How simple a view's trees are: false for the finest, true for simple, 'light' for the simplest.
+ * Below the enhanced look they are always a step simpler than it would draw on the same device.
+ * @param {Object} view - {rich, simple} from the look, low for phones and TVs, near for the hole's own trees
+ */
+export function treeDetail({ rich, simple, low, near }) {
+    if (simple) return 'light';
+    const plain = low || !near;
+    if (rich) return plain;
+    return plain ? 'light' : true;
+}
+
+/**
  * @returns {Array} Variants of {leaves, wood, texture, bark}; geometry is shared by every hole
  */
 export function treeShapes(theme, low = false) { // low is true for simple trees, 'light' for the simplest

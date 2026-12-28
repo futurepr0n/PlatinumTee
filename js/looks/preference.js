@@ -2,7 +2,7 @@
 export const LOOKS = Object.freeze(['light', 'original', 'enhanced']); // Lightest first
 const KEY = 'platinumtee.graphicsChoice';
 const MEASURED_KEY = 'platinumtee.graphicsMeasured';
-const MEASURE_VERSION = 1; // Raise it when a look gets much heavier or lighter
+const MEASURE_VERSION = 2; // Raise it when a look gets much heavier or lighter
 const MEASURED_FOR_MS = 3 * 24 * 3600_000; // Then measured afresh, in case the device was busy
 const TV = /\bTV\b|SmartTV|SMART-TV|GoogleTV|AppleTV|Tizen|Web0S|webOS|BRAVIA|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i;
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
