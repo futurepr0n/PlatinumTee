@@ -125,7 +125,7 @@ export class CourseStage {
         followShadowLight(this.light, focus);
         this.resolution.tick(now);
         this.lookSwitch.tick(now);
-        Course.tick();
+        Course.tick(this.camera.position);
         this.look.render(this.scene, this.camera);
     }
 

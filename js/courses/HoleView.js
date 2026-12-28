@@ -9,8 +9,8 @@ import { setSky } from '../sky.js';
 import { placeOf } from '../looks/places.js';
 import { weatheredTheme } from '../looks/weatherLight.js';
 import { createPrecipitation } from '../weather/Precipitation.js';
-import { treeShapes, leafMaterial, barkMaterial } from './trees.js';
-import { treeAt } from './treePlacement.js';
+import { treeShapes, treeDetail, leafMaterial, barkMaterial } from './trees.js';
+import { treeAt, standsOf, isRevealed } from './treePlacement.js';
 import { createGrass } from './grass.js';
 import { waterMaterial } from '../looks/water.js';
 import { noiseUniform, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, SIMPLE_GROUND_FRAGMENT, WATER_FRAGMENT } from './groundShaders.js';
@@ -24,7 +24,6 @@ const SWAY_SECONDS = 1.6, MAX_SWAY = 0.16;
 const BREEZE_MPH = 9; // Trees and water were drawn for this wind
 const SHADE_RADIUS = 4.5;
 const WATER_LIFT = 0.05;
-const STAND_LENGTH = 60;
 
 /** Rows of a height grid as a mesh; the diagonal matches HeightGrid.at */
 function gridGeometry(xs, zs, heightAt) {
@@ -306,20 +305,25 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
     }
 
     addTrees() {
+        const rich = Boolean(this.look?.rich), plain = !rich;
+        const { line, pin } = this.hole, direct = [[0, 0], [pin.x, pin.z]]; // Shots may cut a corner, and the fly button does
+        const lines = this.simple ? [direct, line ?? direct] : null;
+        this.outer = [];
         const leaves = new Map(), bark = new Map();
         const remember = (map, key, make) => map.get(key) ?? map.set(key, make()).get(key);
         const plant = (trees, heightAt, near) => {
-            const shapes = treeShapes(this.theme, this.simple ? 'light' : this.low || !near);
+            const shapes = treeShapes(this.theme, treeDetail({ rich, simple: this.simple, low: this.low, near }));
             const placed = shapes.map(() => []);
             for (let i = 0; i < trees.length; i += 3) {
                 const tree = treeAt(trees, i, this.theme);
                 placed[tree.variant].push(tree);
             }
             const dummy = new THREE.Object3D(), tint = new THREE.Color();
-            placed.flatMap((members, v) => this.stands(members).map(stand => [stand, v])).forEach(([members, v]) => {
+            placed.flatMap((trees, v) => (rich || !near ? [{ members: trees }].filter(() => trees.length) : standsOf(trees, lines)).map(stand => [stand, v])).forEach(([stand, v]) => {
+                const { members } = stand;
                 const shape = shapes[v];
-                const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => this.finished(leafMaterial(shape.texture, this.time, this.breeze, this.simple), 'leaves', { through: 0.75, shade: 0.62 })), members.length));
-                const trunk = this.add('trees', new THREE.InstancedMesh(shape.wood, remember(bark, shape.bark, () => this.finished(barkMaterial(shape.bark, this.simple), 'bark')), members.length));
+                const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => this.finished(leafMaterial(shape.texture, this.time, this.breeze, plain), 'leaves', { through: 0.75, shade: 0.62 })), members.length));
+                const trunk = this.add('trees', new THREE.InstancedMesh(shape.wood, remember(bark, shape.bark, () => this.finished(barkMaterial(shape.bark, plain), 'bark')), members.length));
                 members.forEach(({ x, z, height, spin, wideX, wideZ }, slot) => {
                     dummy.position.set(x, heightAt(x, z) - 0.1, z);
                     dummy.rotation.set(Math.sin(spin * 7) * 0.04, spin, Math.cos(spin * 5) * 0.04);
@@ -331,22 +335,23 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
                     crown.setColorAt(slot, tint.setRGB(0.88 + 0.3 * age, 0.9 + 0.2 * age, 0.86 + 0.12 * age));
                 });
                 crown.castShadow = trunk.castShadow = near && !this.low;
-                crown.frustumCulled = trunk.frustumCulled = this.simple; // Stands behind the camera cost nothing
+                crown.frustumCulled = trunk.frustumCulled = plain; // Stands behind the camera cost nothing
+                if (stand.outer) {
+                    crown.visible = trunk.visible = false;
+                    this.outer.push({ stand, meshes: [crown, trunk] });
+                }
             });
         };
         plant(this.hole.trees, (x, z) => this.hole.heightAt(x, z), true);
         if (!this.low) plant(this.hole.farTrees ?? [], (x, z) => this.hole.far.at(x, z), false);
     }
 
-    /** The light look splits the trees along the hole, so only those in view are drawn */
-    stands(trees) {
-        const stands = new Map();
-        for (const tree of trees) {
-            const key = this.simple ? Math.floor(tree.z / STAND_LENGTH) : 0;
-            if (!stands.has(key)) stands.set(key, []);
-            stands.get(key).push(tree);
+    /** Shows the trees far from play only while the camera or ball is close to them */
+    revealTrees(spots) {
+        for (const { stand, meshes } of this.outer) {
+            const isVisible = spots.some(spot => isRevealed(stand, spot));
+            for (const mesh of meshes) mesh.visible = isVisible;
         }
-        return [...stands.values()];
     }
 
     addPin() {
