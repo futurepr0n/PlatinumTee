@@ -1,5 +1,6 @@
 // grass.js - Blades standing in the rough around the camera; placed entirely on the graphics card
 import * as THREE from 'three';
+import { sward, watchClearings, SWARD, BLADE_COLOUR } from '../looks/superGrass.js';
 import { createRandom } from '../random.js';
 import { noiseUniform, NOISE, ROUGH, ROCK } from './groundShaders.js';
 
@@ -31,9 +32,10 @@ function tuftGeometry() {
 }
 
 /**
- * @param {Object} options - {grid, mask, bounds, theme, time, clearing, wind, look}; wind is {value: Vector2} in mph; clearing is the ball's x, z
+ * @param {Object} options - {grid, mask, bounds, theme, time, clearing, wind, pin, look}; wind is {value: Vector2} in mph; clearing is the ball's x, z
  */
-export function createGrass({ grid, mask, bounds, theme, time, clearing, wind, look = null }) {
+export function createGrass({ grid, mask, bounds, theme, time, clearing, wind, pin, look = null }) {
+    const fine = look?.name === 'super';
     const heights = new THREE.DataTexture(Float32Array.from(grid.heights), grid.columns, grid.rows, THREE.RedFormat, THREE.FloatType);
     heights.needsUpdate = true;
     const uniforms = {
@@ -51,6 +53,11 @@ export function createGrass({ grid, mask, bounds, theme, time, clearing, wind, l
         uRough: { value: new THREE.Color(theme.rough) },
         uRoughDry: { value: new THREE.Color(theme.roughDry) }
     };
+    if (fine) {
+        uniforms.uPin = { value: new THREE.Vector2(pin.x, pin.z) };
+        uniforms.uFairway = { value: new THREE.Color(theme.fairway) };
+        uniforms.uGreen = { value: new THREE.Color(theme.green) };
+    }
     const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.95 });
     material.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, uniforms);
@@ -79,7 +86,7 @@ float groundAt(vec2 p) {
     return corner + (below - corner) * (1.0 - f.x) + (right - corner) * (1.0 - f.y);
 }
 ${NOISE}${ROCK}`)
-            .replace('#include <begin_vertex>', `
+            .replace('#include <begin_vertex>', fine ? SWARD : `
 vec2 root = uEye + mod(spot.xy - uEye, ${PATCH}.0) - ${PATCH / 2}.0;
 vec2 maskAt = (root - uBounds.xy) / uBounds.zw;
 vec4 mask = texture2D(uMask, maskAt);
@@ -105,18 +112,25 @@ vec3 transformed = vec3(root.x + across.x, groundAt(root) - 0.015 + position.y *
 transformed.xz += wind * tip * tall;`);
         shader.fragmentShader = shader.fragmentShader
             .replace('void main() {', `varying float vTip;\nvarying vec2 vRoot;\n${NOISE}${ROUGH}\nvoid main() {`)
-            .replace('#include <color_fragment>', 'diffuseColor.rgb = roughColour(vRoot) * mix(0.62, 1.5, vTip) * (0.85 + 0.3 * hash21(floor(vRoot * 9.0)));')
+            .replace('#include <color_fragment>', fine ? BLADE_COLOUR : 'diffuseColor.rgb = roughColour(vRoot) * mix(0.62, 1.5, vTip) * (0.85 + 0.3 * hash21(floor(vRoot * 9.0)));')
             .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+        if (fine) {
+            shader.vertexShader = 'varying vec3 vBlade; uniform vec2 uPin, uBalls[4]; uniform int uBallCount;\n' + shader.vertexShader;
+            shader.fragmentShader = 'varying vec3 vBlade; uniform vec3 uFairway, uGreen;\n' + shader.fragmentShader;
+        }
     };
-    look?.finish(material, 'grass', { through: 1.5 });
-    const mesh = new THREE.Mesh(tuftGeometry(), material);
+    look?.finish(material, 'grass', { through: fine ? 0.72 : 1.5 });
+    const mesh = new THREE.Mesh(fine ? sward() : tuftGeometry(), material);
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     const ahead = new THREE.Vector3();
     mesh.onBeforeRender = (renderer, scene, camera) => {
         // Centre the patch in front of the camera, where it is seen
         camera.getWorldDirection(ahead).setY(0).normalize();
+        if (fine) return uniforms.uEye.value.set(ahead.x, ahead.z);
         uniforms.uEye.value.set(camera.position.x + ahead.x * PATCH * 0.36, camera.position.z + ahead.z * PATCH * 0.36);
     };
-    return { mesh, dispose: () => heights.dispose() };
+    const patch = { mesh, dispose: () => heights.dispose() };
+    if (fine) patch.watchClearings = watchClearings(uniforms);
+    return patch;
 }

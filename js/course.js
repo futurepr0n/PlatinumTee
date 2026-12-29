@@ -416,10 +416,11 @@ function getAimPoint(from, pin) {
 
 /**
  * Keeps long grass from hiding the ball
- * @param {Object} position - {x, z} of the ball in play
+ * @param {Object} position - {x, y, z} of the ball in play
+ * @param {Map} [positions] - All balls visible to a spectator
  */
-function setClearing(position) {
-    view?.setClearing(position);
+function setClearing(position, positions) {
+    view?.setClearing(position, positions);
 }
 
 function isOutOfBounds(position) {

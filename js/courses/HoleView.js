@@ -9,9 +9,11 @@ import { setSky } from '../sky.js';
 import { placeOf } from '../looks/places.js';
 import { weatheredTheme } from '../looks/weatherLight.js';
 import { createPrecipitation } from '../weather/Precipitation.js';
-import { treeShapes, treeDetail, leafMaterial, barkMaterial } from './trees.js';
+import { treeShapes, treeDetail, leafMaterial, leafDepth, barkMaterial } from './trees.js';
 import { treeAt, standsOf, isRevealed } from './treePlacement.js';
 import { createGrass } from './grass.js';
+import { Crowns, treeBlocks, shadeTree } from '../looks/superTrees.js';
+import { finishTurf } from '../looks/superGround.js';
 import { waterMaterial } from '../looks/water.js';
 import { noiseUniform, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, SIMPLE_GROUND_FRAGMENT, WATER_FRAGMENT } from './groundShaders.js';
 
@@ -80,6 +82,7 @@ export class HoleView {
         this.scene = scene;
         this.hole = hole;
         this.simple = Boolean(look?.simple);
+        this.superGfx = look?.name === 'super';
         this.low = low || this.simple;
         this.look = look?.rich ? look : null;
         this.sky = sky;
@@ -98,12 +101,16 @@ export class HoleView {
             setSky(scene, this.place ?? skyOf(this.theme));
             look?.lightOriginal(this.place);
         }
-        this.addGround();
+        const ground = this.addGround();
         this.addSurroundings();
         this.addWater();
         this.addLandmarks();
         this.addTrees();
         if (!this.low) this.addGrass();
+        if (this.superGfx) {
+            this.contact = new THREE.Vector3(0, -10000, 0);
+            finishTurf(ground.material, this.grass?.mesh.material, hole.grid, look.place, this.contact);
+        }
         this.addPin();
         this.addWeather();
         scene.add(this.group);
@@ -173,8 +180,9 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         this.look?.finish(material, 'ground', { through: 0.55 });
         const ground = this.add('ground', new THREE.Mesh(geometry, material));
         ground.receiveShadow = true;
-        ground.onBeforeRender = () => { this.time.value = performance.now() / 1000 % 3600; };
+        if (!this.superGfx) ground.onBeforeRender = () => { this.time.value = performance.now() / 1000 % 3600; };
         ground.frustumCulled = false; // It keeps the clock
+        return ground;
     }
 
     /** An unpolished surface, lit the cheap way in the light look */
@@ -213,7 +221,8 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
 
     /** @param {Object} [hole] - Given for the sea, which breaks on this hole's shore */
     richWater(hole = null) {
-        return waterMaterial({ look: this.look, theme: this.theme, time: this.time, low: this.low, hole, breeze: this.breeze });
+        const banks = this.superGfx && !hole ? this.hole : null;
+        return waterMaterial({ banks, look: this.look, theme: this.theme, time: this.time, low: this.low, hole, breeze: this.breeze });
     }
 
     waterMaterial() {
@@ -234,13 +243,15 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
 
     addGrass() {
         const { grid, bounds } = this.hole;
-        this.grass = createGrass({ grid, bounds, mask: this.mask, theme: this.theme, time: this.time, clearing: this.clearing, wind: this.wind, look: this.look });
+        this.grass = createGrass({ grid, bounds, pin: this.hole.pin, mask: this.mask, theme: this.theme, time: this.time, clearing: this.clearing, wind: this.wind, look: this.look });
         this.add('grass', this.grass.mesh);
     }
 
     /** Keeps the grass short around the ball */
-    setClearing({ x, z }) {
+    setClearing({ x, y, z }, positions) {
         this.clearing.value.set(x, z);
+        this.contact?.set(x, y ?? -10000, z);
+        if (positions) this.grass?.watchClearings?.(positions);
     }
 
     /** @param {Object} wind - {direction, speed}: degrees it blows toward, 0 being down the hole, and mph */
@@ -273,6 +284,8 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
 
     /** Moves the flag; call once a frame */
     tick() {
+        // Wind must advance before the shadow pass as well as the colour pass.
+        if (this.superGfx) this.time.value = performance.now() / 1000 % 3600;
         this.flag.update();
         if (!this.sway) return;
         const seconds = (performance.now() - this.sway.since) / 1000;
@@ -311,6 +324,9 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         this.outer = [];
         const leaves = new Map(), bark = new Map();
         const remember = (map, key, make) => map.get(key) ?? map.set(key, make()).get(key);
+        const fine = this.superGfx;
+        if (fine && !this.low) this.crowns = new Crowns();
+        const depths = fine ? new Map() : null;
         const plant = (trees, heightAt, near) => {
             const shapes = treeShapes(this.theme, treeDetail({ rich, simple: this.simple, low: this.low, near }));
             const placed = shapes.map(() => []);
@@ -319,7 +335,11 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
                 placed[tree.variant].push(tree);
             }
             const dummy = new THREE.Object3D(), tint = new THREE.Color();
-            placed.flatMap((trees, v) => (rich || !near ? [{ members: trees }].filter(() => trees.length) : standsOf(trees, lines)).map(stand => [stand, v])).forEach(([stand, v]) => {
+            const stands = trees => {
+                if (fine) return treeBlocks(trees, near);
+                return rich || !near ? [{ members: trees }].filter(() => trees.length) : standsOf(trees, lines);
+            };
+            placed.flatMap((trees, v) => stands(trees).map(stand => [stand, v])).forEach(([stand, v]) => {
                 const { members } = stand;
                 const shape = shapes[v];
                 const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => this.finished(leafMaterial(shape.texture, this.time, this.breeze, plain), 'leaves', { through: 0.75, shade: 0.62 })), members.length));
@@ -335,7 +355,14 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
                     crown.setColorAt(slot, tint.setRGB(0.88 + 0.3 * age, 0.9 + 0.2 * age, 0.86 + 0.12 * age));
                 });
                 crown.castShadow = trunk.castShadow = near && !this.low;
-                crown.frustumCulled = trunk.frustumCulled = plain; // Stands behind the camera cost nothing
+                crown.frustumCulled = trunk.frustumCulled = plain || fine; // Stands behind the camera cost nothing
+                if (fine) {
+                    crown.computeBoundingSphere();
+                    crown.boundingSphere.radius += 1; // Include the tips blowing outside the still crown.
+                    crown.receiveShadow = trunk.receiveShadow = near && !this.low;
+                    if (shape.texture !== 'frond') this.crowns?.add(crown, members);
+                    if (crown.castShadow) crown.customDepthMaterial = remember(depths, crown.material, () => leafDepth(crown.material, this.time, this.breeze));
+                }
                 if (stand.outer) {
                     crown.visible = trunk.visible = false;
                     this.outer.push({ stand, meshes: [crown, trunk] });
@@ -344,10 +371,15 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         };
         plant(this.hole.trees, (x, z) => this.hole.heightAt(x, z), true);
         if (!this.low) plant(this.hole.farTrees ?? [], (x, z) => this.hole.far.at(x, z), false);
+        if (fine) {
+            leaves.forEach(shadeTree);
+            bark.forEach(shadeTree);
+        }
     }
 
     /** Shows the trees far from play only while the camera or ball is close to them */
     revealTrees(spots) {
+        if (spots[0]) this.crowns?.update(spots[0]);
         for (const { stand, meshes } of this.outer) {
             const isVisible = spots.some(spot => isRevealed(stand, spot));
             for (const mesh of meshes) mesh.visible = isVisible;
@@ -386,5 +418,6 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
         materials.forEach(material => material.dispose()); // Foliage textures are shared too
         this.mask.dispose();
         this.grass?.dispose();
+        this.crowns?.dispose();
     }
 }

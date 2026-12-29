@@ -1,6 +1,7 @@
 // water.js - Sea and ponds that mirror the sky, glitter toward the sun and break on the shore
 import * as THREE from 'three';
 import { NOISE, noiseUniform } from '../courses/groundShaders.js';
+import { REFLECT, reflectBanks } from './pond.js';
 import { HAZE } from './shaders.js';
 
 const SHORE_MARGIN = 45;
@@ -47,7 +48,7 @@ void main() {
     gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
-const fragment = (sea, waves) => `
+const fragment = (sea, waves, banks) => `${banks ? 'uniform sampler2D uBanks; uniform vec4 uBankBox;' : ''}
 varying vec3 vWorld;
 uniform vec3 uSun, uSunColour, uDeep, uBank;
 uniform float uTime, uBreeze, uGlitter;
@@ -88,12 +89,12 @@ void main() {
     float facing = max(dot(normal, eye), 0.0);
     float mirror = 0.02 + 0.98 * pow(1.0 - facing, 5.0) / (1.0 + rough * 9.0);
     vec3 sky = textureLod(uSky, skyUv(bounce), 1.0 + min(5.0, rough * 26.0)).rgb;
-    ${sea ? '' : `// Trees and banks stand around a pond and darken its edge of the mirror
+    ${sea || banks ? '' : `// Trees and banks stand around a pond and darken its edge of the mirror
     float bank = 0.05 + 0.07 * noise2(vec2(atan(bounce.z, bounce.x) * 14.0, 2.0));
     sky = mix(uBank, sky, smoothstep(bank - 0.04, bank + 0.06, bounce.y));`}
 
     vec3 light = uSunColour * uSun.y * 1.6 + textureLod(uSky, vec2(0.5, 0.95), 7.0).rgb;
-    vec3 body = uDeep * light * (0.8 + crest * ${sea ? '0.9' : '0.2'});
+    ${banks ? REFLECT : ''}vec3 body = uDeep * light * (0.8 + crest * ${sea ? '0.9' : '0.2'});
     ${sea ? `vec2 shoreUv = (p - uShoreBox.xy) / uShoreBox.zw;
     vec2 within = step(vec2(0.0), shoreUv) * step(shoreUv, vec2(1.0));
     float off = mix(1.0, texture2D(uShore, shoreUv).r, within.x * within.y) * ${SHORE_REACH}.0;
@@ -106,7 +107,7 @@ void main() {
     float spread = ${sea ? '0.0011' : '0.0004'} + hidden * 0.8;
     float facets = exp(-dot(lean, lean) / (2.0 * spread)) / (6.2832 * spread);
     float shine = 0.02 + 0.98 * pow(1.0 - max(dot(between, eye), 0.0), 5.0);
-    colour += uGlitter * uSunColour * min(facets * shine * 0.17 / max(eye.y, 0.12), 3.0) * (0.35 + 1.1 * noise2(p * vec2(0.9, 1.7) + uTime * 0.5));
+    colour += ${banks ? '(1.0 - bank) * ' : ''}uGlitter * uSunColour * min(facets * shine * 0.17 / max(eye.y, 0.12), 3.0) * (0.35 + 1.1 * noise2(p * vec2(0.9, 1.7) + uTime * 0.5));
 
     ${sea ? `float torn = noise2(p * 1.3 + uTime * 0.12) * 0.6 + noise2(p * 3.7 - uTime * 0.2) * 0.4;
     // Lines of surf run in, thin out and break up
@@ -122,9 +123,9 @@ void main() {
 }`;
 
 /**
- * @param {Object} options - {look, theme, time, low, hole, breeze}; breeze scales the waves, 1 being an ordinary day; hole is given for the sea, which has surf
+ * @param {Object} options - {look, theme, time, low, hole, banks, breeze}; breeze scales the waves, 1 being an ordinary day; hole is given for the sea, which has surf
  */
-export function waterMaterial({ look, theme, time, low, hole = null, breeze = { value: 1 } }) {
+export function waterMaterial({ look, theme, time, low, hole = null, banks = null, breeze = { value: 1 } }) {
     const shore = hole ? shoreDistance(hole) : null;
     let texture = null;
     if (shore) {
@@ -135,7 +136,7 @@ export function waterMaterial({ look, theme, time, low, hole = null, breeze = { 
     }
     const material = new THREE.ShaderMaterial({
         vertexShader: VERTEX,
-        fragmentShader: fragment(Boolean(hole), low ? 7 : 13),
+        fragmentShader: fragment(Boolean(hole), low ? 7 : 13, banks),
         uniforms: {
             uSky: look.sky,
             uHaze: look.haze,
@@ -151,6 +152,7 @@ export function waterMaterial({ look, theme, time, low, hole = null, breeze = { 
             uShoreBox: { value: shore ? new THREE.Vector4(shore.minX - SHORE_STEP / 2, shore.minZ - SHORE_STEP / 2, shore.columns * SHORE_STEP, shore.rows * SHORE_STEP) : new THREE.Vector4(0, 0, 1, 1) }
         }
     });
+    if (banks) reflectBanks(material, banks);
     if (texture) material.addEventListener('dispose', () => texture.dispose());
     return material;
 }

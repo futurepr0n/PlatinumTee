@@ -68,9 +68,10 @@ export class LookSwitch {
         this.label();
     }
 
-    /** An automatic choice gives way when the device turns out too slow for it */
+    /** SuperGFX and automatic choices give way when the device turns out too slow for it */
     tooSlow() {
         const { look } = this;
+        if (look.name === 'super') return this.pick('enhanced');
         const lighter = LOOKS[LOOKS.indexOf(look.name) - 1];
         if (!look.isAutomatic || !lighter) return;
         this.pick(lighter, { remember: false });
@@ -78,12 +79,13 @@ export class LookSwitch {
     }
 
     label() {
-        const name = this.look.name[0].toUpperCase() + this.look.name.slice(1);
+        const name = this.look.name === 'super' ? 'SuperGFX' : this.look.name[0].toUpperCase() + this.look.name.slice(1);
         this.button.textContent = `Graphics: ${name}${this.look.isAutomatic ? ' (auto)' : ''}${this.showsRate && this.rate !== null ? `\n${this.rate} fps` : ''}`;
     }
 
     /** Call once per drawn frame */
     tick(now) {
+        if (this.look.name === 'super' && this.look.shaderFailed) this.tooSlow();
         if (!this.showsRate) return;
         this.since ??= now;
         this.frames++;

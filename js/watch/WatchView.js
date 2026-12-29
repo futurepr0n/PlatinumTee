@@ -161,7 +161,7 @@ export class WatchView {
 
         const focus = positions.get(this.followingId) ?? positions.get(this.model.update?.turnPlayerId) ?? { x: 0, y: 0, z: 0 };
         followShadowLight(this.shadowLight, focus);
-        Course.setClearing(focus);
+        Course.setClearing(focus, positions);
         Course.tick(this.camera.position, focus);
         this.windDial.face(this.camera);
         this.resolution.tick(now);

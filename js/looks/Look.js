@@ -1,6 +1,7 @@
-// Look.js - Switches one 3D view between the light, original and enhanced looks
+// Look.js - Switches one 3D view between graphics looks
 import * as THREE from 'three';
 import { bakeSky, SKY_LOOKUP } from './skyBake.js';
+import { SunGlow } from './sunGlow.js';
 import { Glow } from './glow.js';
 import { placeOf, naturalTheme } from './places.js';
 import { STARS } from './weatherLight.js';
@@ -79,7 +80,7 @@ export class Look {
     }
 
     get rich() {
-        return this.name === 'enhanced';
+        return this.name === 'enhanced' || this.name === 'super';
     }
 
     /** Simple ground, trees and light, for weak graphics */
@@ -93,12 +94,21 @@ export class Look {
     }
 
     allowed(name) {
+        if (name === 'super') {
+            const caps = this.renderer.capabilities;
+            if (!this.supported || this.shaderFailed || caps?.precision !== 'highp' || caps.maxTextureSize < SKY_WIDTH || caps.maxTextures < 8 || caps.maxSamples < 4) name = 'enhanced';
+        }
         return name === 'enhanced' && !this.supported ? 'original' : name;
     }
 
     /** The caller redraws the hole afterwards, since its materials belong to a look */
     set(name) {
-        this.name = this.allowed(name);
+        const next = this.allowed(name);
+        if (this.name !== next && (next === 'super' || this.name === 'super')) {
+            this.glow?.dispose();
+            this.glow = null;
+        }
+        this.name = next;
         this.apply();
     }
 
@@ -113,7 +123,11 @@ export class Look {
         scene.fog = rich ? null : original.fog;
         renderer.toneMappingExposure = rich ? EXPOSURE : ORIGINAL_EXPOSURE;
         this.shadows(rich ? FINE_SHADOWS : original.shadowSize, rich ? SHADOW_REACH : original.shadowReach, rich ? 340 : original.shadowFar);
-        if (rich) return;
+        this.watchShaders();
+        if (rich) {
+            if (this.placeName) this.applySkyLight();
+            return;
+        }
 
         scene.environment = null;
         this.clear();
@@ -145,6 +159,28 @@ export class Look {
         shadow.camera.updateProjectionMatrix();
     }
 
+    // Defer the redraw until the next tick, outside Three's render loop.
+    watchShaders() {
+        this.restoreDebug?.();
+        const { debug } = this.renderer;
+        if (this.name !== 'super' || !debug) return;
+        const previous = debug.onShaderError;
+        debug.onShaderError = (gl, program, vertex, fragment) => {
+            this.shaderFailed = true;
+            if (previous) previous.call(debug, gl, program, vertex, fragment);
+            else console.warn('SuperGFX shader failed', gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment));
+        };
+        this.restoreDebug = () => {
+            debug.onShaderError = previous;
+            this.restoreDebug = null;
+        };
+    }
+
+    applySkyLight() {
+        this.renderer.toneMappingExposure = EXPOSURE * this.place.exposure;
+        this.haze.value = this.name === 'super' ? Math.min(720, this.place.haze) : this.place.haze;
+    }
+
     clear() {
         this.target?.dispose();
         this.lighting?.dispose();
@@ -164,7 +200,6 @@ export class Look {
         if (!this.rich || this.placeName === placeName) return;
         this.placeName = placeName;
         this.place = placeOf(themeOf(themeName), themeName, sky);
-        this.haze.value = this.place.haze;
         const { scene, renderer, light, place } = this;
         this.target?.dispose();
         this.lighting?.dispose();
@@ -178,7 +213,7 @@ export class Look {
 
         light.color.copy(place.lightColour);
         light.intensity = SUN_STRENGTH * place.direct;
-        renderer.toneMappingExposure = EXPOSURE * place.exposure;
+        this.applySkyLight();
         light.userData.offset = place.sun.clone().multiplyScalar(SUN_DISTANCE);
         if (!this.dome) this.addDome();
         this.dome.material.uniforms.uSun.value = place.sun;
@@ -246,11 +281,12 @@ export class Look {
             this.renderer.render(scene, camera);
             return;
         }
-        this.glow ??= new Glow(this.renderer);
-        this.glow.render(scene, camera);
+        this.glow ??= this.name === 'super' ? new SunGlow(this.renderer) : new Glow(this.renderer);
+        this.glow.render(scene, camera, this.place);
     }
 
     dispose() {
+        this.restoreDebug?.();
         this.renderer.domElement?.removeEventListener?.('webglcontextrestored', this.repaint);
         this.clear();
     }

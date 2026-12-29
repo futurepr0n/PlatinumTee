@@ -1,5 +1,6 @@
 // preference.js - Which look a device gets: the player's choice, else what the device can carry
-export const LOOKS = Object.freeze(['light', 'original', 'enhanced']); // Lightest first
+const AUTOMATIC = ['light', 'original', 'enhanced'];
+export const LOOKS = Object.freeze([...AUTOMATIC, 'super']); // Lightest first
 const KEY = 'platinumtee.graphicsChoice';
 const MEASURED_KEY = 'platinumtee.graphicsMeasured';
 const MEASURE_VERSION = 2; // Raise it when a look gets much heavier or lighter
@@ -40,6 +41,7 @@ export function saveLook(name, store = storage()) {
 
 /** Keeps what a device was measured to carry, or slowed down to, so the next page starts there */
 export function rememberAutomatic(name, gpu, { store = storage(), now = Date.now() } = {}) {
+    if (!AUTOMATIC.includes(name)) return;
     try {
         store?.setItem(MEASURED_KEY, JSON.stringify({ name, gpu, at: now, version: MEASURE_VERSION }));
     } catch { /* It is then measured again */ }
@@ -49,7 +51,7 @@ function measuredLately({ store = storage(), now = Date.now() } = {}) {
     try {
         const saved = JSON.parse(store?.getItem(MEASURED_KEY) ?? 'null');
         const isFresh = saved?.version === MEASURE_VERSION && now - saved.at < MEASURED_FOR_MS;
-        return isFresh && LOOKS.includes(saved.name) ? saved : null;
+        return isFresh && AUTOMATIC.includes(saved.name) ? saved : null;
     } catch {
         return null;
     }
