@@ -166,7 +166,10 @@ export class WatchView {
         this.windDial.face(this.camera);
         this.resolution.tick(now);
         this.lookSwitch.tick(now);
-        this.flyover.render(now, () => this.look.render(this.scene, this.camera));
+        this.flyover.render(now, () => {
+            if (this.flyover.progress) Course.seeFrom(this.camera.position, focus);
+            this.look.render(this.scene, this.camera);
+        });
     }
 
     setLook(held) {

@@ -113,6 +113,11 @@ function hitFlag(speed) {
  */
 function tick(...spots) {
     view?.tick();
+    seeFrom(...spots);
+}
+
+/** Picks the trees to draw for a camera there, as while flying to the hole */
+function seeFrom(...spots) {
     view?.revealTrees(spots);
 }
 
@@ -434,6 +439,7 @@ export {
     setSky,
     setWind,
     tick,
+    seeFrom,
     createHole,
     showRealHole,
     generateNewHole,

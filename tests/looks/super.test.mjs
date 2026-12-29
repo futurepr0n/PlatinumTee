@@ -38,7 +38,7 @@ test('the button offers SuperGFX after Enhanced and skips it without enough supp
     control.next();
     assert.equal(look.name, 'super');
     assert.equal(look.rich, true);
-    assert.equal(look.pace, false);
+    assert.equal(look.pace, 0);
     assert.equal(button.textContent, 'Graphics: SuperGFX');
     assert.deepEqual(LOOKS.filter(name => look.allowed(name) === name), ['light', 'original', 'enhanced', 'super']);
     assert.equal(view({ maxTextureSize: 2048 }).look.allowed('super'), 'enhanced');
@@ -50,11 +50,17 @@ test('sustained struggles at the resolution floor step manual SuperGFX down once
     look.set('super');
     let redraws = 0;
     const control = Object.assign(Object.create(LookSwitch.prototype), { look, button: {}, onChange: () => redraws++ });
-    const resolution = new AdaptiveResolution(renderer, 1, () => control.tooSlow(), () => look.pace);
-    for (let frame = 0; frame < 700; frame++) resolution.tick(frame * 55);
+    const resolution = new AdaptiveResolution(renderer, 2, () => control.tooSlow(), () => look.pace);
+    let now = 0;
+    while (look.name === 'super' && now < 60000) resolution.tick(now += 55);
     assert.equal(look.name, 'enhanced');
-    assert.equal(look.isAutomatic, false);
     assert.equal(redraws, 1);
+    resolution.tick(now += 16);
+    assert.equal(resolution.ratio, 2); // Enhanced starts at its own full sharpness
+
+    assert.equal(look.isAutomatic, true); // Still too slow, so it goes on down
+    for (const end = now + 60000; look.name === 'enhanced' && now < end;) resolution.tick(now += 55);
+    assert.equal(look.name, 'original');
 });
 
 test('a driver rejecting a shader falls back outside rendering and restores the debug handler', () => {

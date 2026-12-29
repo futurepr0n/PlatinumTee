@@ -71,7 +71,11 @@ export class LookSwitch {
     /** SuperGFX and automatic choices give way when the device turns out too slow for it */
     tooSlow() {
         const { look } = this;
-        if (look.name === 'super') return this.pick('enhanced');
+        if (look.name === 'super') { // Back to automatic, so a device too slow for enhanced can step down further
+            saveLook(null);
+            look.isAutomatic = true;
+            return this.pick('enhanced', { remember: false });
+        }
         const lighter = LOOKS[LOOKS.indexOf(look.name) - 1];
         if (!look.isAutomatic || !lighter) return;
         this.pick(lighter, { remember: false });

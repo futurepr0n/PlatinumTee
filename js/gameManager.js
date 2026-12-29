@@ -426,7 +426,10 @@ export class GameManager {
         UI.gameInfo.windDial?.face(this.camera);
         this.resolution?.tick(performance.now());
         this.lookSwitch?.tick(performance.now());
-        this.flyover.render(performance.now(), () => (this.look ?? this.renderer).render(this.scene, this.camera));
+        this.flyover.render(performance.now(), () => {
+            if (this.flyover.progress) Course.seeFrom(this.camera.position, this.ball.position);
+            (this.look ?? this.renderer).render(this.scene, this.camera);
+        });
     }
 
     onWindowResize() {

@@ -90,6 +90,7 @@ export class Look {
 
     /** For AdaptiveResolution: whether smoothness comes before sharpness */
     get pace() {
+        if (this.name === 'super') return 0; // Paced like enhanced, but moving between them starts sharpness afresh
         return this.rich ? false : this.simple ? 'light' : 'fast';
     }
 
