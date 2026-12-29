@@ -129,8 +129,8 @@ export function solidMaterial() {
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     material.onBeforeCompile = shader => {
         shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-transformed *= smoothstep(8.0, 12.0, distance(root.xz, cameraPosition.xz));`);
+vec3 middle = (modelMatrix * instanceMatrix * vec4(0.0, 0.5, 0.0, 1.0)).xyz;
+transformed *= smoothstep(8.0, 12.0, distance(middle, cameraPosition));`);
         shader.fragmentShader = shader.fragmentShader // Fronds seen from below are lit as from above
             .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     };

@@ -110,3 +110,14 @@ test('changing between the rich looks releases each glow target once and keeps t
     look.dispose();
     assert.equal(released, 1);
 });
+
+test('Auto in the menu gives what a first visit would: enhanced on a computer that can carry it', () => {
+    for (const from of ['light', 'super']) {
+        const { look } = view();
+        const control = Object.assign(Object.create(LookSwitch.prototype), { look, button: {}, onChange() {}, settle() {} });
+        control.apply(from);
+        control.apply('auto');
+        assert.equal(look.isAutomatic, true);
+        assert.equal(look.name, 'enhanced');
+    }
+});

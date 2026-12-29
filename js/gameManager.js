@@ -82,6 +82,7 @@ export class GameManager {
 
     showRoundEnd(lines) {
         document.body.classList.add('round-over');
+        this.lookSwitch?.close?.(); // It would keep the arrow keys
         this.roundEnd ??= new RoundEnd(document.body, {
             onChoose: next => this.playNext(next),
             onMenu: () => window.location.assign('index.html'),

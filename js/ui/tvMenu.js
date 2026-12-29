@@ -1,9 +1,8 @@
 // tvMenu.js - Course selection for a TV: one course fills the screen, and a remote's arrows do everything.
 // Everything but the course card is the ordinary menu's own controls.
+import { BACK_KEYS, BACK_CODES } from './backKeys.js';
 
 const LAYOUT_KEY = 'platinumtee.tvLayout';
-const BACK_KEYS = new Set(['Escape', 'Backspace', 'GoBack', 'BrowserBack', 'XF86Back']);
-const BACK_CODES = new Set([461, 10009]); // LG and Samsung remotes
 const byId = id => document.getElementById(id);
 
 /** @returns {boolean} ?tv or a saved choice wins, otherwise what the browser says it is */
@@ -111,8 +110,9 @@ export class TvMenu {
 
     /** What the arrows move between on the screen in view */
     stops() {
-        if (this.isChoosing) return [this.layout.current, ...this.rows.filter(row => row.isShown()).map(row => row.element), this.start];
-        return [this.layout.current, byId('landing-solo'), byId('landing-host'), byId('landing-code'), byId('landing-watch')];
+        const graphics = all('.look-switch'); // Missing when the course behind could not be drawn
+        if (this.isChoosing) return [this.layout.current, ...this.rows.filter(row => row.isShown()).map(row => row.element), this.start, ...graphics];
+        return [this.layout.current, byId('landing-solo'), byId('landing-host'), byId('landing-code'), byId('landing-watch'), ...graphics];
     }
 
     focusFirst() {
