@@ -1,8 +1,17 @@
-// LookSwitch.js - Button that swaps the look while playing; shows frames a second on local test builds
+// LookSwitch.js - Button that opens a menu of looks while playing; shows frames a second on local test builds
 import { LOOKS, isTelevision, rememberAutomatic, saveLook } from './preference.js';
 import { settleLook, timeFrame } from './benchmark.js';
 
 const STYLE = 'position:absolute;z-index:30;left:10px;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:rgba(16,28,20,.72);color:#fff;font:600 13px/1.25 system-ui,sans-serif;text-align:left;white-space:pre-line;cursor:pointer;touch-action:manipulation;';
+const MENU = 'position:fixed;z-index:60;display:flex;flex-direction:column;gap:4px;padding:8px;border-radius:14px;background:rgba(16,28,20,.95);width:min(270px,calc(100vw - 20px));box-sizing:border-box;';
+const CHOICE = 'min-height:48px;padding:7px 12px;border:0;border-radius:9px;color:#fff;font:600 14px/1.3 system-ui,sans-serif;text-align:left;white-space:pre-line;cursor:pointer;touch-action:manipulation;';
+const CHOICES = [
+    ['auto', 'Auto', 'Picks what suits this device'],
+    ['light', 'Light', 'Fastest: few, simple trees'],
+    ['original', 'Original', 'Simple trees with shadows'],
+    ['enhanced', 'Enhanced', 'Leafy trees, grass and real sky'],
+    ['super', 'SuperGFX', 'Finest detail, for strong graphics cards']
+];
 const MIDDLE = 'top:50%;transform:translateY(-50%)', BOTTOM = 'bottom:14px';
 
 export class LookSwitch {
@@ -18,19 +27,76 @@ export class LookSwitch {
         this.button.className = 'look-switch';
         this.button.style.cssText = STYLE + (atBottom ? BOTTOM : MIDDLE);
         this.button.addEventListener('click', () => {
-            this.next();
-            this.button.blur(); // Space and Enter belong to the swing
+            this.isOpen ? this.close() : this.open();
         });
+        this.button.setAttribute('aria-haspopup', 'true');
+        this.key = this.key.bind(this);
+        this.outside = event => !this.menu.contains(event.target) && event.target !== this.button && this.close();
         container.appendChild(this.button);
         this.label();
     }
 
-    /** Automatic, then each look the device can draw, lightest first */
-    next() {
-        const { look } = this;
-        const stops = ['auto', ...LOOKS.filter(name => look.allowed(name) === name)];
-        const name = stops[(stops.indexOf(look.isAutomatic ? 'auto' : look.name) + 1) % stops.length];
+    get isOpen() {
+        return Boolean(this.menu);
+    }
+
+    open() {
+        const { look } = this, current = look.isAutomatic ? 'auto' : look.name;
+        this.menu = document.createElement('div');
+        this.menu.className = 'look-menu';
+        this.menu.style.cssText = MENU;
+        for (const [name, title, about] of CHOICES) {
+            const choice = document.createElement('button');
+            const isAllowed = name === 'auto' || look.allowed(name) === name;
+            choice.type = 'button';
+            choice.disabled = !isAllowed;
+            choice.dataset.look = name;
+            choice.textContent = `${title}${name === current ? ' ✓' : ''}\n${isAllowed ? about : 'This device cannot draw it'}`;
+            choice.style.cssText = `${CHOICE}background:${name === current ? '#2f6b3f' : 'rgba(255,255,255,.09)'};opacity:${isAllowed ? 1 : 0.45};`;
+            choice.addEventListener('click', () => {
+                this.close();
+                this.choose(name);
+            });
+            this.menu.append(choice);
+        }
+        document.body.append(this.menu);
+        const at = this.button.getBoundingClientRect(), { offsetWidth, offsetHeight } = this.menu;
+        this.menu.style.left = `${Math.max(10, Math.min(at.left, innerWidth - offsetWidth - 10))}px`;
+        this.menu.style.top = `${Math.max(10, Math.min(at.top, innerHeight - offsetHeight - 10))}px`;
+        this.menu.querySelector(`[data-look="${current}"]`)?.focus();
+        window.addEventListener('keydown', this.key, true); // Ahead of the keys that aim, swing or move the TV menu
+        window.addEventListener('pointerdown', this.outside, true);
+    }
+
+    close() {
+        if (!this.menu) return;
+        window.removeEventListener('keydown', this.key, true);
+        window.removeEventListener('pointerdown', this.outside, true);
+        this.menu.remove();
+        this.menu = null;
+        this.button.blur(); // Space and Enter belong to the swing
+    }
+
+    key(event) {
+        event.stopImmediatePropagation();
+        const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+        if (event.key === 'Escape' || event.key === 'GoBack' || event.key === 'BrowserBack') this.close();
+        else if (step) {
+            const stops = [...this.menu.children].filter(choice => !choice.disabled);
+            stops[(stops.indexOf(document.activeElement) + step + stops.length) % stops.length].focus();
+        } else return; // Enter and Space press the choice
+        event.preventDefault();
+    }
+
+    /** Changing look can hold the page up for a while, so it says so first */
+    choose(name) {
+        this.button.textContent = 'Graphics: changing…';
+        setTimeout(() => this.apply(name), 60); // Long enough to show the words
+    }
+
+    apply(name) {
         if (name !== 'auto') return this.pick(name);
+        const { look } = this;
         saveLook(null);
         look.isAutomatic = true;
         look.isRemembered = false;
@@ -68,10 +134,10 @@ export class LookSwitch {
         this.label();
     }
 
-    /** SuperGFX and automatic choices give way when the device turns out too slow for it */
+    /** Automatic choices give way when the device turns out too slow; the player's own choice stays */
     tooSlow() {
         const { look } = this;
-        if (look.name === 'super') { // Back to automatic, so a device too slow for enhanced can step down further
+        if (look.name === 'super' && look.shaderFailed) { // Back to automatic, so a device too slow for enhanced can step down further
             saveLook(null);
             look.isAutomatic = true;
             return this.pick('enhanced', { remember: false });
@@ -101,6 +167,7 @@ export class LookSwitch {
     }
 
     remove() {
+        this.close();
         this.button.remove();
     }
 }

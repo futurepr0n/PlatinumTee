@@ -2,12 +2,13 @@
 import * as THREE from 'three';
 import { createRandom } from '../random.js';
 import { foliageTexture } from './foliage.js';
+import { solidTree } from './solidTrees.js';
 import { kindsOf } from './treePlacement.js';
 
 const BARK = { cypress: 0x75685b, pine: 0x6d4f3c, broadleaf: 0x6a5b4b, tallPine: 0x7d5a45, palm: 0x8a7a63, shrub: 0x4f4334 };
 const cache = new Map();
 
-const sized = (low, light, simple, full) => (low === 'light' ? light : low ? simple : full);
+const sized = (low, simple, full) => (low ? simple : full);
 
 /** Collects quads facing any way, each carrying the soft normal of the clump it belongs to */
 class Cards {
@@ -72,12 +73,11 @@ class Cards {
 }
 
 /** Tapered limbs between points, merged into one shape */
-function wood(limbs, low) {
+function wood(limbs) {
     const position = [], normal = [];
-    const kept = low === 'light' ? limbs.filter(([, , thick]) => thick > 0.0135) : limbs; // Twigs hide in the leaves
-    for (const [from, to, thick, thin] of kept) {
+    for (const [from, to, thick, thin] of limbs) {
         const span = to.clone().sub(from);
-        const limb = new THREE.CylinderGeometry(thin, thick, span.length(), low === 'light' ? 4 : 7, 1, true).toNonIndexed();
+        const limb = new THREE.CylinderGeometry(thin, thick, span.length(), 7, 1, true).toNonIndexed();
         limb.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), span.clone().normalize()));
         limb.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
         position.push(...limb.attributes.position.array);
@@ -104,25 +104,25 @@ function cypress(random, low) {
         const out = 0.3 * (1 - up * 0.8) * (0.5 + random() * 0.6);
         const centre = vec(Math.cos(angle) * out + lean.x * up, 0.42 + up * 0.5, Math.sin(angle) * out + lean.z * up);
         const width = 0.13 + random() * 0.05 + 0.03 * (1 - up);
-        cards.clump(centre, vec(width, 0.055, width), sized(low, 3, 6, 20), sized(low, 0.15, 0.115, 0.068), tone(random, 0x82a35c));
+        cards.clump(centre, vec(width, 0.055, width), sized(low, 6, 20), sized(low, 0.115, 0.068), tone(random, 0x82a35c));
         limbs.push([fork.clone().lerp(lean, Math.max(0, up * 0.9 - 0.1)), centre.clone().add(vec(0, -0.03, 0)), 0.011, 0.004]);
     }
-    return { leaves: cards.geometry(), wood: wood(limbs, low), texture: 'sprays', bark: BARK.cypress };
+    return { leaves: cards.geometry(), wood: wood(limbs), texture: 'sprays', bark: BARK.cypress };
 }
 
 /** Pine: whorls of drooping boughs around a straight trunk */
 function pine(random, low) {
     const cards = new Cards(random);
-    const whorls = sized(low, 9, 13, 23);
+    const whorls = sized(low, 13, 23);
     for (let i = 0; i < whorls; i++) {
         const up = i / (whorls - 1), y = 0.17 + up * 0.76;
         const reach = (0.24 * (1 - up) ** 0.8 + 0.035) * (0.85 + random() * 0.3);
-        const boughs = up > 0.85 ? 4 : sized(low, 4, 5, 6);
+        const boughs = up > 0.85 ? 4 : sized(low, 5, 6);
         for (let b = 0; b < boughs; b++) {
             const angle = b / boughs * Math.PI * 2 + i * 1.3 + random() * 0.4;
             const droop = 0.5 - up * 0.75 + random() * 0.2;
             const out = vec(Math.cos(angle), -droop, Math.sin(angle)).normalize();
-            const half = reach * (0.42 + random() * 0.14) * sized(low, 1.2, 1, 1);
+            const half = reach * (0.42 + random() * 0.14);
             const side = vec(-Math.sin(angle), (b % 2 ? 0.75 : -0.75) + (random() - 0.5) * 0.4, Math.cos(angle)).normalize();
             const centre = out.clone().multiplyScalar(half * 0.95).add(vec(0, y, 0));
             const colour = tone(random, 0x7ba466).multiplyScalar(0.72 + 0.3 * up + random() * 0.12);
@@ -131,7 +131,7 @@ function pine(random, low) {
     }
     cards.add(vec(0, 0.95, 0), vec(0, 0.07, 0), vec(0.045, 0, 0), vec(0, 1, 0), tone(random, 0x55794a));
     cards.add(vec(0, 0.95, 0), vec(0, 0.07, 0), vec(0, 0, 0.045), vec(0, 1, 0), tone(random, 0x55794a));
-    return { leaves: cards.geometry(), wood: wood([[vec(0, -0.04, 0), vec(0, 0.96, 0), 0.021, 0.003]], low), texture: 'needles', bark: BARK.pine };
+    return { leaves: cards.geometry(), wood: wood([[vec(0, -0.04, 0), vec(0, 0.96, 0), 0.021, 0.003]]), texture: 'needles', bark: BARK.pine };
 }
 
 /** Oak-like: forked trunk under a crown of overlapping rounded clumps */
@@ -144,10 +144,10 @@ function broadleaf(random, low) {
         const y = 1 - 1.7 * (i + 0.5) / clumps, ring = Math.sqrt(1 - Math.min(1, y * y)), angle = i * 2.4 + random() * 0.6;
         const centre = vec(Math.cos(angle) * ring * 0.21, 0.62 + y * 0.19, Math.sin(angle) * ring * 0.21);
         const size = 0.125 + random() * 0.05;
-        cards.clump(centre, vec(size, size * 0.85, size), sized(low, 3, 7, 22), sized(low, 0.14, 0.1, 0.062), tone(random, 0x8cba5e));
+        cards.clump(centre, vec(size, size * 0.85, size), sized(low, 7, 22), sized(low, 0.1, 0.062), tone(random, 0x8cba5e));
         if (i % 2) limbs.push([fork, centre, 0.015, 0.004]);
     }
-    return { leaves: cards.geometry(), wood: wood(limbs, low), texture: 'leaves', bark: BARK.broadleaf };
+    return { leaves: cards.geometry(), wood: wood(limbs), texture: 'leaves', bark: BARK.broadleaf };
 }
 
 /** Loblolly pine: a long bare trunk with loose clouds of needles at the top */
@@ -160,10 +160,10 @@ function tallPine(random, low) {
         const out = 0.115 * (1 - up * 0.75) * (0.7 + random() * 0.5);
         const centre = vec(Math.cos(angle) * out + lean * y, y, Math.sin(angle) * out);
         const size = 0.062 + 0.022 * (1 - up);
-        cards.clump(centre, vec(size, size * 0.62, size), sized(low, 3, 6, 14), sized(low, 0.08, 0.062, 0.045), tone(random, 0x6f9455));
+        cards.clump(centre, vec(size, size * 0.62, size), sized(low, 6, 14), sized(low, 0.062, 0.045), tone(random, 0x6f9455));
         limbs.push([vec(lean * y, y - 0.04, 0), centre, 0.006, 0.002]);
     }
-    return { leaves: cards.geometry(), wood: wood(limbs, low), texture: 'sprays', bark: BARK.tallPine };
+    return { leaves: cards.geometry(), wood: wood(limbs), texture: 'sprays', bark: BARK.tallPine };
 }
 
 /** Palm: a slim curved trunk under a crown of arching fronds */
@@ -173,7 +173,7 @@ function palm(random, low) {
     const spine = t => vec(bend * t * t, t * 0.87, 0);
     const limbs = Array.from({ length: 5 }, (_, i) => [spine(i / 5 - (i ? 0 : 0.03)), spine((i + 1) / 5), 0.019 - i * 0.0015, 0.0175 - i * 0.0015]);
     const top = spine(1);
-    const fronds = sized(low, 8, 10, 18);
+    const fronds = sized(low, 10, 18);
     for (let i = 0; i < fronds; i++) {
         const angle = i * 2.4 + random() * 0.4, lift = 0.75 - 1.5 * i / fronds + random() * 0.15;
         const outward = vec(Math.cos(angle), 0, Math.sin(angle)), side = vec(-Math.sin(angle), 0, Math.cos(angle));
@@ -182,40 +182,38 @@ function palm(random, low) {
         const elbow = inner.clone().multiplyScalar(0.125).add(top), tip = outer.clone().multiplyScalar(0.115).add(elbow);
         cards.strip([top, elbow, tip], side.multiplyScalar(0.052), vec(outward.x * 0.4, 0.9, outward.z * 0.4), colour);
     }
-    return { leaves: cards.geometry(), wood: wood(limbs, low), texture: 'frond', bark: BARK.palm };
+    return { leaves: cards.geometry(), wood: wood(limbs), texture: 'frond', bark: BARK.palm };
 }
 
 /** Gorse: a dense dark mound covered in yellow flowers */
 function gorse(random, low) {
     const cards = new Cards(random);
-    cards.clump(vec(0, 0.42, 0), vec(0.78, 0.55, 0.78), sized(low, 7, 16, 34), sized(low, 0.55, 0.42, 0.3), tone(random, 0x5d7038));
-    cards.clump(vec(0, 0.5, 0), vec(0.86, 0.58, 0.86), sized(low, 5, 8, 22), sized(low, 0.22, 0.17, 0.17), tone(random, 0xe0bd35));
-    return { leaves: cards.geometry(), wood: wood([[vec(0, -0.1, 0), vec(0, 0.4, 0), 0.05, 0.02]], low), texture: 'sprays', bark: BARK.shrub };
+    cards.clump(vec(0, 0.42, 0), vec(0.78, 0.55, 0.78), sized(low, 16, 34), sized(low, 0.42, 0.3), tone(random, 0x5d7038));
+    cards.clump(vec(0, 0.5, 0), vec(0.86, 0.58, 0.86), sized(low, 8, 22), sized(low, 0.17, 0.17), tone(random, 0xe0bd35));
+    return { leaves: cards.geometry(), wood: wood([[vec(0, -0.1, 0), vec(0, 0.4, 0), 0.05, 0.02]]), texture: 'sprays', bark: BARK.shrub };
 }
 
 const MAKERS = { cypress, pine, broadleaf, tallPine, palm, gorse };
 
 /**
- * How simple a view's trees are: false for the finest, true for simple, 'light' for the simplest.
- * Below the enhanced look they are always a step simpler than it would draw on the same device.
+ * How a view's trees are made: true or false for simple or fine leafy ones, 'plain' or 'light' for solid ones.
+ * Only the enhanced looks have leaves; the others trade them for speed.
  * @param {Object} view - {rich, simple} from the look, low for phones and TVs, near for the hole's own trees
  */
 export function treeDetail({ rich, simple, low, near }) {
-    if (simple) return 'light';
-    const plain = low || !near;
-    if (rich) return plain;
-    return plain ? 'light' : true;
+    if (rich) return low || !near;
+    return simple || !near ? 'light' : 'plain';
 }
 
 /**
  * @returns {Array} Variants of {leaves, wood, texture, bark}; geometry is shared by every hole
  */
-export function treeShapes(theme, low = false) { // low is true for simple trees, 'light' for the simplest
+export function treeShapes(theme, low = false) { // low as given by treeDetail
     const kinds = kindsOf(theme);
     const key = `${kinds}:${low}`;
     if (!cache.has(key)) {
         const random = createRandom(97);
-        cache.set(key, kinds.map(name => MAKERS[name](random, low)));
+        cache.set(key, kinds.map(name => typeof low === 'string' ? solidTree(name, low) : MAKERS[name](random, low)));
     }
     return cache.get(key);
 }
@@ -250,9 +248,8 @@ export function leafDepth(material, time, sway) {
 }
 
 /** @param {Object} [sway] - {value}; 1 moves the leaves as an ordinary breeze does */
-export function leafMaterial(kind, time, sway = { value: 1 }, simple = false) {
-    const shared = { map: foliageTexture(kind), vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide };
-    const material = simple ? new THREE.MeshLambertMaterial(shared) : new THREE.MeshStandardMaterial({ ...shared, roughness: 0.9 });
+export function leafMaterial(kind, time, sway = { value: 1 }) {
+    const material = new THREE.MeshStandardMaterial({ map: foliageTexture(kind), vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 });
     material.onBeforeCompile = shader => {
         leafSilhouette(shader, time, sway);
         shader.fragmentShader = shader.fragmentShader
@@ -265,8 +262,8 @@ export function leafMaterial(kind, time, sway = { value: 1 }, simple = false) {
     return material;
 }
 
-export function barkMaterial(colour, simple = false) {
-    const material = simple ? new THREE.MeshLambertMaterial({ color: colour }) : new THREE.MeshStandardMaterial({ color: colour, roughness: 1 });
+export function barkMaterial(colour) {
+    const material = new THREE.MeshStandardMaterial({ color: colour, roughness: 1 });
     material.onBeforeCompile = shader => {
         shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${NEAR_FADE}`);
     };

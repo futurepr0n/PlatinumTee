@@ -10,6 +10,7 @@ import { placeOf } from '../looks/places.js';
 import { weatheredTheme } from '../looks/weatherLight.js';
 import { createPrecipitation } from '../weather/Precipitation.js';
 import { treeShapes, treeDetail, leafMaterial, leafDepth, barkMaterial } from './trees.js';
+import { solidMaterial } from './solidTrees.js';
 import { treeAt, standsOf, isRevealed } from './treePlacement.js';
 import { createGrass } from './grass.js';
 import { Crowns, treeBlocks, shadeTree } from '../looks/superTrees.js';
@@ -106,7 +107,7 @@ export class HoleView {
         this.addWater();
         this.addLandmarks();
         this.addTrees();
-        if (!this.low) this.addGrass();
+        if (this.look && !this.low) this.addGrass(); // Single blades belong to the enhanced looks
         if (this.superGfx) {
             this.contact = new THREE.Vector3(0, -10000, 0);
             finishTurf(ground.material, this.grass?.mesh.material, hole.grid, look.place, this.contact);
@@ -342,20 +343,21 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
             placed.flatMap((trees, v) => stands(trees).map(stand => [stand, v])).forEach(([stand, v]) => {
                 const { members } = stand;
                 const shape = shapes[v];
-                const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => this.finished(leafMaterial(shape.texture, this.time, this.breeze, plain), 'leaves', { through: 0.75, shade: 0.62 })), members.length));
-                const trunk = this.add('trees', new THREE.InstancedMesh(shape.wood, remember(bark, shape.bark, () => this.finished(barkMaterial(shape.bark, plain), 'bark')), members.length));
+                const crown = this.add('trees', new THREE.InstancedMesh(shape.leaves, remember(leaves, shape.texture, () => plain ? solidMaterial() : this.finished(leafMaterial(shape.texture, this.time, this.breeze), 'leaves', { through: 0.75, shade: 0.62 })), members.length));
+                const trunk = shape.wood && this.add('trees', new THREE.InstancedMesh(shape.wood, remember(bark, shape.bark, () => this.finished(barkMaterial(shape.bark), 'bark')), members.length));
+                const meshes = trunk ? [crown, trunk] : [crown];
                 members.forEach(({ x, z, height, spin, wideX, wideZ }, slot) => {
                     dummy.position.set(x, heightAt(x, z) - 0.1, z);
                     dummy.rotation.set(Math.sin(spin * 7) * 0.04, spin, Math.cos(spin * 5) * 0.04);
                     dummy.scale.set(wideX, height, wideZ);
                     dummy.updateMatrix();
                     crown.setMatrixAt(slot, dummy.matrix);
-                    trunk.setMatrixAt(slot, dummy.matrix);
+                    trunk?.setMatrixAt(slot, dummy.matrix);
                     const age = Math.abs(Math.sin(spin * 11));
                     crown.setColorAt(slot, tint.setRGB(0.88 + 0.3 * age, 0.9 + 0.2 * age, 0.86 + 0.12 * age));
                 });
-                crown.castShadow = trunk.castShadow = near && !this.low;
-                crown.frustumCulled = trunk.frustumCulled = plain || fine; // Stands behind the camera cost nothing
+                for (const mesh of meshes) mesh.castShadow = near && !this.low;
+                for (const mesh of meshes) mesh.frustumCulled = plain || fine; // Stands behind the camera cost nothing
                 if (fine) {
                     crown.computeBoundingSphere();
                     crown.boundingSphere.radius += 1; // Include the tips blowing outside the still crown.
@@ -364,8 +366,8 @@ vGround = position.xz; vMaskUv = (position.xz - uBounds.xy) / uBounds.zw; vShade
                     if (crown.castShadow) crown.customDepthMaterial = remember(depths, crown.material, () => leafDepth(crown.material, this.time, this.breeze));
                 }
                 if (stand.outer) {
-                    crown.visible = trunk.visible = false;
-                    this.outer.push({ stand, meshes: [crown, trunk] });
+                    for (const mesh of meshes) mesh.visible = false;
+                    this.outer.push({ stand, meshes });
                 }
             });
         };

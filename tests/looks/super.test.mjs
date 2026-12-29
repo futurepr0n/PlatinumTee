@@ -30,12 +30,12 @@ test('SuperGFX is a manual choice only, including stored and stale measurements'
     assert.equal(rememberedAutomatic('gpu', { store }), null);
 });
 
-test('the button offers SuperGFX after Enhanced and skips it without enough support', () => {
+test('SuperGFX can be chosen, and is refused without enough support', () => {
     const { look } = view();
     look.set('enhanced');
     const button = {};
     const control = Object.assign(Object.create(LookSwitch.prototype), { look, button, onChange() {} });
-    control.next();
+    control.apply('super');
     assert.equal(look.name, 'super');
     assert.equal(look.rich, true);
     assert.equal(look.pace, 0);
@@ -45,22 +45,21 @@ test('the button offers SuperGFX after Enhanced and skips it without enough supp
     assert.equal(view({ floats: false }).look.allowed('super'), 'original');
 });
 
-test('sustained struggles at the resolution floor step manual SuperGFX down once', () => {
+test('a look the player chose stays, however slow; automatic steps down', () => {
     const { look, renderer } = view();
-    look.set('super');
-    let redraws = 0;
-    const control = Object.assign(Object.create(LookSwitch.prototype), { look, button: {}, onChange: () => redraws++ });
+    const control = Object.assign(Object.create(LookSwitch.prototype), { look, button: {}, onChange() {} });
     const resolution = new AdaptiveResolution(renderer, 2, () => control.tooSlow(), () => look.pace);
     let now = 0;
-    while (look.name === 'super' && now < 60000) resolution.tick(now += 55);
-    assert.equal(look.name, 'enhanced');
-    assert.equal(redraws, 1);
-    resolution.tick(now += 16);
-    assert.equal(resolution.ratio, 2); // Enhanced starts at its own full sharpness
-
-    assert.equal(look.isAutomatic, true); // Still too slow, so it goes on down
-    for (const end = now + 60000; look.name === 'enhanced' && now < end;) resolution.tick(now += 55);
-    assert.equal(look.name, 'original');
+    const struggle = () => { for (const end = now + 60000; now < end;) resolution.tick(now += 300); };
+    for (const name of ['super', 'enhanced', 'original']) {
+        control.apply(name);
+        struggle();
+        assert.equal(look.name, name);
+    }
+    look.isAutomatic = true;
+    look.set('enhanced');
+    struggle();
+    assert.equal(look.name, 'light');
 });
 
 test('a driver rejecting a shader falls back outside rendering and restores the debug handler', () => {

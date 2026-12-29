@@ -39,7 +39,7 @@ export function treeAt(trees, i, theme) {
     };
 }
 
-const BESIDE_PLAY = 30; // units from the line of play; further trees are hidden in the light look
+const BESIDE_PLAY = 22; // units from the line of play; further trees are hidden in the light look
 const STAND_LENGTH = 120; // Shorter stands hide more but cost more draw calls
 const OUTER_STAND = 80;
 const REVEAL_WITHIN = 45;
